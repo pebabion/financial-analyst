@@ -4,27 +4,17 @@ default:
 
 # ─── Database ──────────────────────────────────────────────────────
 
-db_dir := justfile_directory() / "pgdata"
-db_port := "54321"
-
-# Initialize local PostgreSQL data directory
-db-init:
-    initdb {{db_dir}}
-
-# Start local PostgreSQL
+# Start PostgreSQL container
 db-start:
-    pg_ctl -D {{db_dir}} -l {{db_dir}}/postgres.log -o "-p {{db_port}}" start
+    docker compose up -d db
 
-# Stop local PostgreSQL
+# Stop PostgreSQL container
 db-stop:
-    pg_ctl -D {{db_dir}} stop
+    docker compose down
 
-# Create the app database
-db-create:
-    createdb -p {{db_port}} app
-
-# Full database setup (init + start + create + migrate)
-db-setup: db-init db-start db-create backend-migrate
+# Stop PostgreSQL and delete all data
+db-reset:
+    docker compose down -v
 
 # ─── Frontend ───────────────────────────────────────────────────────
 

@@ -17,7 +17,7 @@ A production-ready fullstack application template.
 - Node.js 22+
 - pnpm 10+
 - Python 3.11+
-- PostgreSQL 16+
+- Docker
 - [Just](https://github.com/casey/just) command runner
 
 ## Getting Started
@@ -28,12 +28,10 @@ git clone <repo-url> && cd fullstack-template
 cp .env.example .env    # Fill in your keys
 just install             # Install all dependencies
 
-# Set up database (first time only)
-just db-setup            # Init local Postgres, create DB, run migrations
-
-# Run
-just db-start            # Start local Postgres (if not already running)
-just dev                 # Start frontend + backend
+# Start database, run migrations, then dev servers
+just db-start
+just backend-migrate
+just dev
 ```
 
 ### Clerk Setup
@@ -46,12 +44,12 @@ just dev                 # Start frontend + backend
 
 ### Database
 
-The project uses a **project-local PostgreSQL** instance that stores data in a `pgdata/` directory at the project root. This keeps it isolated from other projects. You need PostgreSQL 16+ installed (`brew install postgresql@16`) but no globally running server.
+PostgreSQL runs via Docker Compose. Data persists in a Docker volume.
 
 ```bash
-just db-setup    # First time: init + start + create DB + migrate
-just db-start    # Start the local Postgres
-just db-stop     # Stop it when done
+just db-start    # Start PostgreSQL container
+just db-stop     # Stop container (data persists)
+just db-reset    # Stop and wipe all data
 ```
 
 ## Commands
@@ -64,9 +62,9 @@ Run `just` to see all available commands. Key ones:
 | `just test`          | Run all tests                      |
 | `just lint`          | Run all linters                    |
 | `just check`         | Lint + typecheck + test            |
-| `just db-setup`      | Full local DB setup (first time)   |
-| `just db-start`      | Start local PostgreSQL             |
-| `just db-stop`       | Stop local PostgreSQL              |
+| `just db-start`      | Start PostgreSQL container         |
+| `just db-stop`       | Stop PostgreSQL container          |
+| `just db-reset`      | Stop and wipe database data        |
 | `just backend-migrate` | Run database migrations          |
 | `just backend-migration "msg"` | Create new migration    |
 
