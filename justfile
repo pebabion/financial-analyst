@@ -5,7 +5,7 @@ default:
 # ─── Database ──────────────────────────────────────────────────────
 
 db_dir := justfile_directory() / "pgdata"
-db_port := "5433"
+db_port := "54321"
 
 # Initialize local PostgreSQL data directory
 db-init:
