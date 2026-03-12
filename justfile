@@ -2,6 +2,30 @@
 default:
     @just --list
 
+# ─── Database ──────────────────────────────────────────────────────
+
+db_dir := justfile_directory() / "pgdata"
+db_port := "5433"
+
+# Initialize local PostgreSQL data directory
+db-init:
+    initdb {{db_dir}}
+
+# Start local PostgreSQL
+db-start:
+    pg_ctl -D {{db_dir}} -l {{db_dir}}/postgres.log -o "-p {{db_port}}" start
+
+# Stop local PostgreSQL
+db-stop:
+    pg_ctl -D {{db_dir}} stop
+
+# Create the app database
+db-create:
+    createdb -p {{db_port}} app
+
+# Full database setup (init + start + create + migrate)
+db-setup: db-init db-start db-create backend-migrate
+
 # ─── Frontend ───────────────────────────────────────────────────────
 
 # Install frontend dependencies

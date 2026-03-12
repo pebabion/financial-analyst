@@ -28,7 +28,11 @@ git clone <repo-url> && cd fullstack-template
 cp .env.example .env    # Fill in your keys
 just install             # Install all dependencies
 
+# Set up database (first time only)
+just db-setup            # Init local Postgres, create DB, run migrations
+
 # Run
+just db-start            # Start local Postgres (if not already running)
 just dev                 # Start frontend + backend
 ```
 
@@ -40,14 +44,14 @@ just dev                 # Start frontend + backend
    - `VITE_CLERK_PUBLISHABLE_KEY` — from Clerk dashboard
    - `CLERK_SECRET_KEY` — from Clerk dashboard
 
-### Database Setup
+### Database
+
+The project uses a **project-local PostgreSQL** instance that stores data in a `pgdata/` directory at the project root. This keeps it isolated from other projects. You need PostgreSQL 16+ installed (`brew install postgresql@16`) but no globally running server.
 
 ```bash
-# Create database
-createdb app
-
-# Run migrations
-just backend-migrate
+just db-setup    # First time: init + start + create DB + migrate
+just db-start    # Start the local Postgres
+just db-stop     # Stop it when done
 ```
 
 ## Commands
@@ -60,6 +64,9 @@ Run `just` to see all available commands. Key ones:
 | `just test`          | Run all tests                      |
 | `just lint`          | Run all linters                    |
 | `just check`         | Lint + typecheck + test            |
+| `just db-setup`      | Full local DB setup (first time)   |
+| `just db-start`      | Start local PostgreSQL             |
+| `just db-stop`       | Stop local PostgreSQL              |
 | `just backend-migrate` | Run database migrations          |
 | `just backend-migration "msg"` | Create new migration    |
 
