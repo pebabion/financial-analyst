@@ -1,0 +1,51 @@
+"""Manage a local PostgreSQL server for development via pgserver.
+
+Usage:
+    python scripts/dev_db.py start   # Start server, create DB, print connection URL
+    python scripts/dev_db.py stop    # Stop server
+    python scripts/dev_db.py url     # Print connection URL (server must be running)
+"""
+
+import subprocess
+import sys
+from pathlib import Path
+
+import pgserver
+
+PGDATA = Path(__file__).resolve().parent.parent.parent / "pgdata"
+DB_NAME = "app"
+
+
+DB_URL_FILE = PGDATA.parent / ".db_url"
+
+
+def start():
+    pg = pgserver.get_server(pgdata=str(PGDATA), cleanup_mode=None)
+    try:
+        pg.psql(f"CREATE DATABASE {DB_NAME};")
+    except subprocess.CalledProcessError:
+        pass  # already exists
+    uri = pg.get_uri(database=DB_NAME)
+    DB_URL_FILE.write_text(uri)
+    print(uri)
+
+
+def stop():
+    pg = pgserver.get_server(pgdata=str(PGDATA), cleanup_mode="stop")
+    pg.cleanup()
+    DB_URL_FILE.unlink(missing_ok=True)
+    print("PostgreSQL stopped")
+
+
+def url():
+    pg = pgserver.get_server(pgdata=str(PGDATA), cleanup_mode=None)
+    print(pg.get_uri(database=DB_NAME))
+
+
+if __name__ == "__main__":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "start"
+    commands = {"start": start, "stop": stop, "url": url}
+    if cmd not in commands:
+        print(f"Unknown command: {cmd}. Use: {', '.join(commands)}")
+        sys.exit(1)
+    commands[cmd]()

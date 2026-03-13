@@ -17,7 +17,7 @@ A production-ready fullstack application template.
 - Node.js 22+
 - pnpm 10+
 - Python 3.11+
-- Docker
+- No Docker required (database runs via [pgserver](https://github.com/orm011/pgserver))
 - [Just](https://github.com/casey/just) command runner
 
 ## Getting Started
@@ -44,11 +44,11 @@ just dev
 
 ### Database
 
-PostgreSQL runs via Docker Compose. Data persists in a Docker volume.
+PostgreSQL runs locally via [pgserver](https://github.com/orm011/pgserver) — a pip-installable package that bundles Postgres binaries. No Docker or system Postgres install needed. Data persists in the `pgdata/` directory.
 
 ```bash
-just db-start    # Start PostgreSQL container
-just db-stop     # Stop container (data persists)
+just db-start    # Start PostgreSQL and create DB
+just db-stop     # Stop PostgreSQL (data persists)
 just db-reset    # Stop and wipe all data
 ```
 
@@ -62,9 +62,9 @@ Run `just` to see all available commands. Key ones:
 | `just test`          | Run all tests                      |
 | `just lint`          | Run all linters                    |
 | `just check`         | Lint + typecheck + test            |
-| `just db-start`      | Start PostgreSQL container         |
-| `just db-stop`       | Stop PostgreSQL container          |
-| `just db-reset`      | Stop and wipe database data        |
+| `just db-start`      | Start local PostgreSQL             |
+| `just db-stop`       | Stop local PostgreSQL              |
+| `just db-reset`      | Stop and wipe all database data    |
 | `just backend-migrate` | Run database migrations          |
 | `just backend-migration "msg"` | Create new migration    |
 

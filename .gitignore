@@ -35,5 +35,9 @@ Thumbs.db
 .pytest_cache/
 .ruff_cache/
 
+# Database
+pgdata/
+.db_url
+
 # Misc
 *.log

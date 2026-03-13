@@ -4,17 +4,17 @@ default:
 
 # ─── Database ──────────────────────────────────────────────────────
 
-# Start PostgreSQL container
+# Start local PostgreSQL (via pgserver)
 db-start:
-    docker compose up -d db
+    cd backend && . .venv/bin/activate && python scripts/dev_db.py start
 
-# Stop PostgreSQL container
+# Stop local PostgreSQL
 db-stop:
-    docker compose down
+    cd backend && . .venv/bin/activate && python scripts/dev_db.py stop
 
 # Stop PostgreSQL and delete all data
-db-reset:
-    docker compose down -v
+db-reset: db-stop
+    rm -rf pgdata
 
 # ─── Frontend ───────────────────────────────────────────────────────
 
