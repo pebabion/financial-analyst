@@ -12,6 +12,10 @@ db-start:
 db-stop:
     cd backend && . .venv/bin/activate && python scripts/dev_db.py stop
 
+# Check if PostgreSQL is running
+db-status:
+    cd backend && . .venv/bin/activate && python scripts/dev_db.py status
+
 # Stop PostgreSQL and delete all data
 db-reset: db-stop
     rm -rf pgdata

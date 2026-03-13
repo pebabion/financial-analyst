@@ -3,6 +3,7 @@
 Usage:
     python scripts/dev_db.py start   # Start server, create DB, print connection URL
     python scripts/dev_db.py stop    # Stop server
+    python scripts/dev_db.py status  # Check if server is running
     python scripts/dev_db.py url     # Print connection URL (server must be running)
 """
 
@@ -42,6 +43,22 @@ def stop():
     print("PostgreSQL stopped")
 
 
+def status():
+    pgdata = Path(PGDATA)
+    if not pgdata.exists():
+        print("Not initialized (run 'just db-start' first)")
+        sys.exit(1)
+    try:
+        engine = create_engine(DB_URL_FILE.read_text().strip())
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+        engine.dispose()
+        print("PostgreSQL is running")
+    except Exception:
+        print("PostgreSQL is not running")
+        sys.exit(1)
+
+
 def url():
     pg = pgserver.get_server(pgdata=str(PGDATA), cleanup_mode=None)
     print(pg.get_uri(database=DB_NAME))
@@ -49,7 +66,7 @@ def url():
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "start"
-    commands = {"start": start, "stop": stop, "url": url}
+    commands = {"start": start, "stop": stop, "status": status, "url": url}
     if cmd not in commands:
         print(f"Unknown command: {cmd}. Use: {', '.join(commands)}")
         sys.exit(1)
