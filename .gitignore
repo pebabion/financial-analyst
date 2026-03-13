@@ -39,5 +39,12 @@ Thumbs.db
 pgdata/
 .db_url
 
+# Redis
+redisdata/
+.redis_url
+
+# Certificates
+*.pem
+
 # Misc
 *.log

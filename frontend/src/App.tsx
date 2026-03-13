@@ -2,6 +2,7 @@ import { ClerkProvider, RedirectToSignIn, SignedIn, SignedOut } from "@clerk/cle
 import { BrowserRouter, Route, Routes } from "react-router-dom"
 import { DashboardPage } from "@/pages/DashboardPage"
 import { HomePage } from "@/pages/HomePage"
+import { WorkerStatusPage } from "@/pages/WorkerStatusPage"
 
 const clerkPubKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY
 
@@ -31,6 +32,14 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <DashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/worker"
+            element={
+              <ProtectedRoute>
+                <WorkerStatusPage />
               </ProtectedRoute>
             }
           />

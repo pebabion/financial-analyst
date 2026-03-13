@@ -2,7 +2,9 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.health import router as health_router
+from app.api.teller import router as teller_router
 from app.api.users import router as users_router
+from app.api.worker import router as worker_router
 from app.core.config import settings
 
 app = FastAPI(
@@ -21,4 +23,6 @@ app.add_middleware(
 )
 
 app.include_router(health_router, prefix="/api")
+app.include_router(teller_router, prefix="/api")
 app.include_router(users_router, prefix="/api")
+app.include_router(worker_router, prefix="/api")
