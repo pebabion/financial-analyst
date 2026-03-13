@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 import pgserver
+from sqlalchemy import create_engine, text
 
 PGDATA = Path(__file__).resolve().parent.parent.parent / "pgdata"
 DB_NAME = "app"
@@ -20,9 +21,15 @@ DB_URL_FILE = PGDATA.parent / ".db_url"
 
 def start():
     pg = pgserver.get_server(pgdata=str(PGDATA), cleanup_mode=None)
-    existing = pg.psql(f"SELECT 1 FROM pg_database WHERE datname='{DB_NAME}';")
-    if "1" not in existing:
-        pg.psql(f"CREATE DATABASE {DB_NAME};")
+    engine = create_engine(pg.get_uri())
+    with engine.connect() as conn:
+        exists = conn.execute(
+            text("SELECT 1 FROM pg_database WHERE datname = :name"), {"name": DB_NAME}
+        ).scalar()
+        if not exists:
+            conn.execute(text("COMMIT"))
+            conn.execute(text(f"CREATE DATABASE {DB_NAME}"))
+    engine.dispose()
     uri = pg.get_uri(database=DB_NAME)
     DB_URL_FILE.write_text(uri)
     print(uri)
