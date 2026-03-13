@@ -2,6 +2,42 @@
 default:
     @just --list
 
+# ─── Database ──────────────────────────────────────────────────────
+
+# Start local PostgreSQL (via pgserver)
+db-start:
+    cd backend && . .venv/bin/activate && python scripts/dev_db.py start
+
+# Stop local PostgreSQL
+db-stop:
+    cd backend && . .venv/bin/activate && python scripts/dev_db.py stop
+
+# Check if PostgreSQL is running
+db-status:
+    cd backend && . .venv/bin/activate && python scripts/dev_db.py status
+
+# Stop PostgreSQL and delete all data
+db-reset: db-stop
+    rm -rf pgdata
+
+# ─── Redis ─────────────────────────────────────────────────────────
+
+# Start local Redis
+redis-start:
+    cd backend && . .venv/bin/activate && python scripts/dev_redis.py start
+
+# Stop local Redis
+redis-stop:
+    cd backend && . .venv/bin/activate && python scripts/dev_redis.py stop
+
+# Check if Redis is running
+redis-status:
+    cd backend && . .venv/bin/activate && python scripts/dev_redis.py status
+
+# Stop Redis and delete all data
+redis-reset: redis-stop
+    rm -rf redisdata
+
 # ─── Frontend ───────────────────────────────────────────────────────
 
 # Install frontend dependencies
@@ -66,6 +102,10 @@ backend-lint:
 backend-lint-fix:
     cd backend && . .venv/bin/activate && ruff check --fix . && ruff format .
 
+# Run ARQ worker for background jobs
+backend-worker:
+    cd backend && . .venv/bin/activate && arq app.worker.WorkerSettings
+
 # Run Alembic migration
 backend-migrate:
     cd backend && . .venv/bin/activate && alembic upgrade head
@@ -79,9 +119,9 @@ backend-migration message:
 # Install all dependencies
 install: frontend-install backend-install
 
-# Start both frontend and backend dev servers
+# Start all dev services (db, redis, backend, worker, frontend)
 dev:
-    just frontend-dev & just backend-dev & wait
+    just db-start && just redis-start && just backend-migrate && (just frontend-dev & just backend-dev & just backend-worker & wait)
 
 # Run all tests
 test: frontend-test backend-test

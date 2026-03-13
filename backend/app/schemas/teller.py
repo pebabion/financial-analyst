@@ -1,0 +1,38 @@
+from decimal import Decimal
+
+from pydantic import BaseModel
+
+
+class InstitutionResponse(BaseModel):
+    id: str
+    name: str
+
+
+class AccountResponse(BaseModel):
+    id: str
+    enrollment_id: str
+    institution: InstitutionResponse
+    name: str
+    type: str
+    subtype: str
+    currency: str
+    last_four: str
+    status: str
+
+
+class BalanceResponse(BaseModel):
+    account_id: str
+    available: Decimal | None
+    ledger: Decimal | None
+
+
+class TransactionResponse(BaseModel):
+    id: str
+    account_id: str
+    date: str
+    description: str
+    amount: Decimal
+    status: str
+    type: str
+    category: str | None
+    details: dict | None

@@ -17,7 +17,7 @@ A production-ready fullstack application template.
 - Node.js 22+
 - pnpm 10+
 - Python 3.11+
-- PostgreSQL 16+
+- No Docker required (database runs via [pgserver](https://github.com/orm011/pgserver))
 - [Just](https://github.com/casey/just) command runner
 
 ## Getting Started
@@ -28,8 +28,10 @@ git clone <repo-url> && cd fullstack-template
 cp .env.example .env    # Fill in your keys
 just install             # Install all dependencies
 
-# Run
-just dev                 # Start frontend + backend
+# Start database, run migrations, then dev servers
+just db-start
+just backend-migrate
+just dev
 ```
 
 ### Clerk Setup
@@ -40,14 +42,14 @@ just dev                 # Start frontend + backend
    - `VITE_CLERK_PUBLISHABLE_KEY` — from Clerk dashboard
    - `CLERK_SECRET_KEY` — from Clerk dashboard
 
-### Database Setup
+### Database
+
+PostgreSQL runs locally via [pgserver](https://github.com/orm011/pgserver) — a pip-installable package that bundles Postgres binaries. No Docker or system Postgres install needed. Data persists in the `pgdata/` directory.
 
 ```bash
-# Create database
-createdb app
-
-# Run migrations
-just backend-migrate
+just db-start    # Start PostgreSQL and create DB
+just db-stop     # Stop PostgreSQL (data persists)
+just db-reset    # Stop and wipe all data
 ```
 
 ## Commands
@@ -60,6 +62,9 @@ Run `just` to see all available commands. Key ones:
 | `just test`          | Run all tests                      |
 | `just lint`          | Run all linters                    |
 | `just check`         | Lint + typecheck + test            |
+| `just db-start`      | Start local PostgreSQL             |
+| `just db-stop`       | Stop local PostgreSQL              |
+| `just db-reset`      | Stop and wipe all database data    |
 | `just backend-migrate` | Run database migrations          |
 | `just backend-migration "msg"` | Create new migration    |
 

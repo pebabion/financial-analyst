@@ -35,5 +35,16 @@ Thumbs.db
 .pytest_cache/
 .ruff_cache/
 
+# Database
+pgdata/
+.db_url
+
+# Redis
+redisdata/
+.redis_url
+
+# Certificates
+*.pem
+
 # Misc
 *.log
