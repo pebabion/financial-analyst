@@ -6,7 +6,6 @@ Usage:
     python scripts/dev_db.py url     # Print connection URL (server must be running)
 """
 
-import subprocess
 import sys
 from pathlib import Path
 
@@ -21,10 +20,9 @@ DB_URL_FILE = PGDATA.parent / ".db_url"
 
 def start():
     pg = pgserver.get_server(pgdata=str(PGDATA), cleanup_mode=None)
-    try:
+    existing = pg.psql(f"SELECT 1 FROM pg_database WHERE datname='{DB_NAME}';")
+    if "1" not in existing:
         pg.psql(f"CREATE DATABASE {DB_NAME};")
-    except subprocess.CalledProcessError:
-        pass  # already exists
     uri = pg.get_uri(database=DB_NAME)
     DB_URL_FILE.write_text(uri)
     print(uri)
