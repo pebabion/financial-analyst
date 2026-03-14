@@ -1,3 +1,14 @@
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { StatusBadge } from "@/components/ui/status-badge"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { formatCurrency } from "@/lib/formatters"
 import type { Transaction } from "@/types/teller"
 
 interface TransactionListProps {
@@ -5,49 +16,55 @@ interface TransactionListProps {
   loading: boolean
 }
 
-function formatCurrency(value: string) {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(
-    Number(value),
-  )
-}
-
 export function TransactionList({ transactions, loading }: TransactionListProps) {
   if (loading) {
-    return <div className="text-muted-foreground">Loading transactions...</div>
+    return (
+      <Card>
+        <CardContent className="py-6 text-muted-foreground">Loading transactions...</CardContent>
+      </Card>
+    )
   }
   if (!transactions || transactions.length === 0) {
-    return <div className="text-muted-foreground">No transactions found.</div>
+    return (
+      <Card>
+        <CardContent className="py-6 text-muted-foreground">No transactions found.</CardContent>
+      </Card>
+    )
   }
 
   return (
-    <div>
-      <h3 className="mb-3 text-lg font-semibold">Transactions</h3>
-      <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full text-sm">
-          <thead className="border-b bg-muted/50">
-            <tr>
-              <th className="px-4 py-2 text-left font-medium">Date</th>
-              <th className="px-4 py-2 text-left font-medium">Description</th>
-              <th className="px-4 py-2 text-right font-medium">Amount</th>
-              <th className="px-4 py-2 text-left font-medium">Status</th>
-              <th className="px-4 py-2 text-left font-medium">Category</th>
-            </tr>
-          </thead>
-          <tbody>
+    <Card>
+      <CardHeader>
+        <CardTitle>Transactions</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Date</TableHead>
+              <TableHead>Description</TableHead>
+              <TableHead className="text-right">Amount</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Category</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {transactions.map((txn) => (
-              <tr key={txn.id} className="border-b last:border-0">
-                <td className="whitespace-nowrap px-4 py-2">{txn.date}</td>
-                <td className="px-4 py-2">{txn.description}</td>
-                <td className="whitespace-nowrap px-4 py-2 text-right font-mono">
+              <TableRow key={txn.id}>
+                <TableCell className="whitespace-nowrap">{txn.date}</TableCell>
+                <TableCell>{txn.description}</TableCell>
+                <TableCell className="whitespace-nowrap text-right font-mono">
                   {formatCurrency(txn.amount)}
-                </td>
-                <td className="px-4 py-2 capitalize">{txn.status}</td>
-                <td className="px-4 py-2 capitalize">{txn.details?.category ?? "—"}</td>
-              </tr>
+                </TableCell>
+                <TableCell>
+                  <StatusBadge status={txn.status} />
+                </TableCell>
+                <TableCell className="capitalize">{txn.details?.category ?? "—"}</TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
   )
 }

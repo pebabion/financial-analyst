@@ -1,3 +1,4 @@
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import type { Account } from "@/types/teller"
 
 interface AccountListProps {
@@ -11,23 +12,25 @@ export function AccountList({ accounts, selectedId, onSelect }: AccountListProps
     <div className="space-y-3">
       <h2 className="text-lg font-semibold">Accounts</h2>
       {accounts.map((account) => (
-        <button
+        <Card
           key={account.id}
-          onClick={() => onSelect(account.id)}
-          className={`w-full rounded-lg border p-4 text-left transition-colors ${
+          className={`cursor-pointer transition-colors ${
             selectedId === account.id
               ? "border-primary bg-primary/5"
-              : "border-border hover:border-primary/50"
+              : "hover:border-primary/50"
           }`}
+          onClick={() => onSelect(account.id)}
         >
-          <div className="text-sm text-muted-foreground">{account.institution.name}</div>
-          <div className="font-medium">
-            {account.name} &middot;&middot;&middot;&middot; {account.last_four}
-          </div>
-          <div className="text-sm text-muted-foreground capitalize">
-            {account.type} &mdash; {account.subtype}
-          </div>
-        </button>
+          <CardContent className="p-4">
+            <div className="text-sm text-muted-foreground">{account.institution.name}</div>
+            <div className="font-medium">
+              {account.name} &middot;&middot;&middot;&middot; {account.last_four}
+            </div>
+            <div className="text-sm text-muted-foreground capitalize">
+              {account.type} &mdash; {account.subtype}
+            </div>
+          </CardContent>
+        </Card>
       ))}
     </div>
   )

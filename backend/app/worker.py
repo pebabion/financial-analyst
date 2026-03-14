@@ -26,3 +26,4 @@ class WorkerSettings:
         cron(sync_teller_job, hour={0, 6, 12, 18}, minute=0),
     ]
     redis_settings = RedisSettings.from_dsn(settings.REDIS_URL)
+    keep_result = 7 * 24 * 3600  # keep job results for 7 days

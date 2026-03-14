@@ -1,7 +1,8 @@
 import { ClerkProvider, RedirectToSignIn, SignedIn, SignedOut } from "@clerk/clerk-react"
 import { BrowserRouter, Route, Routes } from "react-router-dom"
+import { TooltipProvider } from "@/components/ui/tooltip"
+import { AppLayout } from "@/components/AppLayout"
 import { DashboardPage } from "@/pages/DashboardPage"
-import { HomePage } from "@/pages/HomePage"
 import { WorkerStatusPage } from "@/pages/WorkerStatusPage"
 
 const clerkPubKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY
@@ -24,27 +25,22 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 export default function App() {
   return (
     <ClerkProvider publishableKey={clerkPubKey}>
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<HomePage />} />
-          <Route
-            path="/dashboard"
-            element={
-              <ProtectedRoute>
-                <DashboardPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/worker"
-            element={
-              <ProtectedRoute>
-                <WorkerStatusPage />
-              </ProtectedRoute>
-            }
-          />
-        </Routes>
-      </BrowserRouter>
+      <TooltipProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route
+              element={
+                <ProtectedRoute>
+                  <AppLayout />
+                </ProtectedRoute>
+              }
+            >
+              <Route path="/" element={<DashboardPage />} />
+              <Route path="/worker" element={<WorkerStatusPage />} />
+            </Route>
+          </Routes>
+        </BrowserRouter>
+      </TooltipProvider>
     </ClerkProvider>
   )
 }
