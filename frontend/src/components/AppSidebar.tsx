@@ -1,5 +1,5 @@
 import { UserButton, useUser } from "@clerk/clerk-react"
-import { CreditCard, Activity, Landmark, Link2 } from "lucide-react"
+import { Activity, CreditCard, Landmark, Link2 } from "lucide-react"
 import { Link, useLocation } from "react-router-dom"
 import {
   Sidebar,
@@ -75,9 +75,7 @@ export function AppSidebar() {
                 }}
               />
               <div className="grid flex-1 text-left text-sm leading-tight">
-                <span className="truncate font-semibold">
-                  {user?.fullName ?? "User"}
-                </span>
+                <span className="truncate font-semibold">{user?.fullName ?? "User"}</span>
                 <span className="truncate text-xs text-muted-foreground">
                   {user?.primaryEmailAddress?.emailAddress ?? ""}
                 </span>

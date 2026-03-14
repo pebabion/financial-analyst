@@ -1,7 +1,7 @@
 import { ClerkProvider, RedirectToSignIn, SignedIn, SignedOut } from "@clerk/clerk-react"
 import { BrowserRouter, Route, Routes } from "react-router-dom"
-import { TooltipProvider } from "@/components/ui/tooltip"
 import { AppLayout } from "@/components/AppLayout"
+import { TooltipProvider } from "@/components/ui/tooltip"
 import { ConnectionsPage } from "@/pages/ConnectionsPage"
 import { DashboardPage } from "@/pages/DashboardPage"
 import { WorkerStatusPage } from "@/pages/WorkerStatusPage"

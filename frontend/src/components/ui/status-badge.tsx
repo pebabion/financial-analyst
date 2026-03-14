@@ -2,7 +2,10 @@ import { Badge } from "@/components/ui/badge"
 
 type Status = "success" | "failed" | "queued" | "pending" | "posted"
 
-const statusConfig: Record<Status, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
+const statusConfig: Record<
+  Status,
+  { label: string; variant: "default" | "secondary" | "destructive" | "outline" }
+> = {
   success: { label: "Success", variant: "default" },
   posted: { label: "Posted", variant: "default" },
   failed: { label: "Failed", variant: "destructive" },

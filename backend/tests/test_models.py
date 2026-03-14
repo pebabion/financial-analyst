@@ -11,8 +11,13 @@ def test_enrollment_model():
     assert Enrollment.__tablename__ == "enrollments"
     columns = {c.name for c in Enrollment.__table__.columns}
     assert columns == {
-        "id", "user_id", "access_token", "institution_id",
-        "institution_name", "created_at", "disconnected_at",
+        "id",
+        "user_id",
+        "access_token",
+        "institution_id",
+        "institution_name",
+        "created_at",
+        "disconnected_at",
     }
 
 

@@ -76,14 +76,16 @@ async def list_jobs(user_id: str = CurrentUserId):
             except Exception:
                 continue
 
-            results.append(JobResponse(
-                job_id=data.get("id", ""),
-                function=data.get("f", ""),
-                success=data.get("s"),
-                enqueue_time=_ms_to_datetime(data.get("et")),
-                start_time=_ms_to_datetime(data.get("st")),
-                finish_time=_ms_to_datetime(data.get("ft")),
-            ))
+            results.append(
+                JobResponse(
+                    job_id=data.get("id", ""),
+                    function=data.get("f", ""),
+                    success=data.get("s"),
+                    enqueue_time=_ms_to_datetime(data.get("et")),
+                    start_time=_ms_to_datetime(data.get("st")),
+                    finish_time=_ms_to_datetime(data.get("ft")),
+                )
+            )
 
         # Scan for queued jobs (also pickle)
         queue_jobs = await redis.lrange(default_queue_name, 0, -1)
@@ -92,14 +94,16 @@ async def list_jobs(user_id: str = CurrentUserId):
                 data = pickle.loads(raw_job)
             except Exception:
                 continue
-            results.append(JobResponse(
-                job_id=data.get("id", ""),
-                function=data.get("f", ""),
-                success="queued",
-                enqueue_time=_ms_to_datetime(data.get("et")),
-                start_time=None,
-                finish_time=None,
-            ))
+            results.append(
+                JobResponse(
+                    job_id=data.get("id", ""),
+                    function=data.get("f", ""),
+                    success="queued",
+                    enqueue_time=_ms_to_datetime(data.get("et")),
+                    start_time=None,
+                    finish_time=None,
+                )
+            )
 
         results.sort(
             key=lambda r: r.finish_time or r.enqueue_time or datetime.min.replace(tzinfo=UTC),

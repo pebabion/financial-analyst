@@ -20,11 +20,7 @@ def sync_all() -> None:
     logger.info("Starting Teller sync")
 
     with SessionLocal() as db:
-        enrollments = (
-            db.query(Enrollment)
-            .filter(Enrollment.disconnected_at.is_(None))
-            .all()
-        )
+        enrollments = db.query(Enrollment).filter(Enrollment.disconnected_at.is_(None)).all()
         logger.info("Found %d active enrollments", len(enrollments))
 
         for enrollment in enrollments:
@@ -35,9 +31,7 @@ def sync_all() -> None:
 
 def _sync_enrollment(db: Session, enrollment: Enrollment) -> None:
     """Sync all data for a single enrollment."""
-    logger.info(
-        "Syncing enrollment %s (%s)", enrollment.id, enrollment.institution_name
-    )
+    logger.info("Syncing enrollment %s (%s)", enrollment.id, enrollment.institution_name)
     now = datetime.now(UTC)
 
     with get_teller_client(enrollment.access_token) as client:
@@ -77,9 +71,13 @@ def _upsert_account(db: Session, data: dict, now: datetime) -> None:
         "status": data["status"],
         "synced_at": now,
     }
-    stmt = insert(Account).values(values).on_conflict_do_update(
-        index_elements=["id"],
-        set_={k: v for k, v in values.items() if k != "id"},
+    stmt = (
+        insert(Account)
+        .values(values)
+        .on_conflict_do_update(
+            index_elements=["id"],
+            set_={k: v for k, v in values.items() if k != "id"},
+        )
     )
     db.execute(stmt)
 
@@ -91,9 +89,13 @@ def _upsert_balance(db: Session, data: dict, now: datetime) -> None:
         "ledger": data.get("ledger"),
         "updated_at": now,
     }
-    stmt = insert(Balance).values(values).on_conflict_do_update(
-        index_elements=["account_id"],
-        set_={k: v for k, v in values.items() if k != "account_id"},
+    stmt = (
+        insert(Balance)
+        .values(values)
+        .on_conflict_do_update(
+            index_elements=["account_id"],
+            set_={k: v for k, v in values.items() if k != "account_id"},
+        )
     )
     db.execute(stmt)
 
@@ -143,8 +145,12 @@ def _upsert_transaction(db: Session, data: dict, now: datetime) -> None:
         "details": data.get("details"),
         "synced_at": now,
     }
-    stmt = insert(Transaction).values(values).on_conflict_do_update(
-        index_elements=["id"],
-        set_={k: v for k, v in values.items() if k != "id"},
+    stmt = (
+        insert(Transaction)
+        .values(values)
+        .on_conflict_do_update(
+            index_elements=["id"],
+            set_={k: v for k, v in values.items() if k != "id"},
+        )
     )
     db.execute(stmt)

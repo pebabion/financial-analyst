@@ -91,10 +91,26 @@ export function WorkerStatusPage() {
               </div>
               {health.status === "online" && (
                 <div className="flex gap-6 rounded-md bg-muted/50 px-4 py-3">
-                  <StatCard label="Completed" value={health.jobs_complete ?? 0} className="text-center" />
-                  <StatCard label="Failed" value={health.jobs_failed ?? 0} className="text-center" />
-                  <StatCard label="Retried" value={health.jobs_retried ?? 0} className="text-center" />
-                  <StatCard label="In Progress" value={health.jobs_ongoing ?? 0} className="text-center" />
+                  <StatCard
+                    label="Completed"
+                    value={health.jobs_complete ?? 0}
+                    className="text-center"
+                  />
+                  <StatCard
+                    label="Failed"
+                    value={health.jobs_failed ?? 0}
+                    className="text-center"
+                  />
+                  <StatCard
+                    label="Retried"
+                    value={health.jobs_retried ?? 0}
+                    className="text-center"
+                  />
+                  <StatCard
+                    label="In Progress"
+                    value={health.jobs_ongoing ?? 0}
+                    className="text-center"
+                  />
                   <StatCard label="Queued" value={health.queued ?? 0} className="text-center" />
                 </div>
               )}
@@ -151,8 +167,12 @@ export function WorkerStatusPage() {
                     <TableCell>
                       <StatusBadge status={jobStatus(job.success)} />
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">{formatDateTime(job.enqueue_time)}</TableCell>
-                    <TableCell className="whitespace-nowrap">{formatDateTime(job.finish_time)}</TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {formatDateTime(job.enqueue_time)}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {formatDateTime(job.finish_time)}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>

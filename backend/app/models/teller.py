@@ -25,9 +25,7 @@ class Account(Base):
     __tablename__ = "accounts"
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
-    enrollment_id: Mapped[str] = mapped_column(
-        String, ForeignKey("enrollments.id"), nullable=False
-    )
+    enrollment_id: Mapped[str] = mapped_column(String, ForeignKey("enrollments.id"), nullable=False)
     institution_id: Mapped[str] = mapped_column(String, nullable=False)
     institution_name: Mapped[str] = mapped_column(String, nullable=False)
     name: Mapped[str] = mapped_column(String, nullable=False)
@@ -42,9 +40,7 @@ class Account(Base):
 class Balance(Base):
     __tablename__ = "balances"
 
-    account_id: Mapped[str] = mapped_column(
-        String, ForeignKey("accounts.id"), primary_key=True
-    )
+    account_id: Mapped[str] = mapped_column(String, ForeignKey("accounts.id"), primary_key=True)
     available: Mapped[str | None] = mapped_column(Numeric(12, 2), nullable=True)
     ledger: Mapped[str | None] = mapped_column(Numeric(12, 2), nullable=True)
     updated_at: Mapped[datetime.datetime] = mapped_column(nullable=False)

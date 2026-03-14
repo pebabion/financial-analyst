@@ -17,9 +17,7 @@ interface Enrollment {
 export function ConnectionsPage() {
   const { getToken } = useAuth()
   const [refreshKey, setRefreshKey] = useState(0)
-  const { data: enrollments, loading } = useApi<Enrollment[]>(
-    `/connections?_r=${refreshKey}`,
-  )
+  const { data: enrollments, loading } = useApi<Enrollment[]>(`/connections?_r=${refreshKey}`)
 
   const refresh = useCallback(() => setRefreshKey((k) => k + 1), [])
 
@@ -69,14 +67,8 @@ export function ConnectionsPage() {
                 <Card key={enrollment.id}>
                   <CardHeader>
                     <div className="flex items-center justify-between">
-                      <CardTitle className="text-base">
-                        {enrollment.institution_name}
-                      </CardTitle>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => disconnect(enrollment.id)}
-                      >
+                      <CardTitle className="text-base">{enrollment.institution_name}</CardTitle>
+                      <Button variant="outline" size="sm" onClick={() => disconnect(enrollment.id)}>
                         Disconnect
                       </Button>
                     </div>
@@ -93,20 +85,16 @@ export function ConnectionsPage() {
 
           {disconnected.length > 0 && (
             <div className="flex flex-col gap-3">
-              <h2 className="text-sm font-medium text-muted-foreground">
-                Disconnected
-              </h2>
+              <h2 className="text-sm font-medium text-muted-foreground">Disconnected</h2>
               {disconnected.map((enrollment) => (
                 <Card key={enrollment.id} className="opacity-60">
                   <CardHeader>
-                    <CardTitle className="text-base">
-                      {enrollment.institution_name}
-                    </CardTitle>
+                    <CardTitle className="text-base">{enrollment.institution_name}</CardTitle>
                   </CardHeader>
                   <CardContent>
                     <p className="text-sm text-muted-foreground">
-                      Connected {formatDate(enrollment.created_at)} &middot;
-                      Disconnected {formatDate(enrollment.disconnected_at!)}
+                      Connected {formatDate(enrollment.created_at)} &middot; Disconnected{" "}
+                      {formatDate(enrollment.disconnected_at!)}
                     </p>
                   </CardContent>
                 </Card>

@@ -8,8 +8,11 @@ import type { Account, Balance, Transaction } from "@/types/teller"
 export function DashboardPage() {
   const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null)
 
-  const { data: accounts, loading: accountsLoading, error: accountsError } =
-    useApi<Account[]>("/teller/accounts")
+  const {
+    data: accounts,
+    loading: accountsLoading,
+    error: accountsError,
+  } = useApi<Account[]>("/teller/accounts")
 
   const { data: balance, loading: balanceLoading } = useApi<Balance>(
     selectedAccountId ? `/teller/accounts/${selectedAccountId}/balances` : null,

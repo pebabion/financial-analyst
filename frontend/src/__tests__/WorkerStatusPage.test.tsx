@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { describe, expect, it, vi, beforeEach } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const mockGetToken = vi.fn().mockResolvedValue("test-token")
 
@@ -80,7 +80,15 @@ describe("WorkerStatusPage", () => {
       .mockResolvedValueOnce({
         ok: true,
         status: 200,
-        json: () => Promise.resolve({ status: "online", jobs_complete: 0, jobs_failed: 0, jobs_retried: 0, jobs_ongoing: 0, queued: 0 }),
+        json: () =>
+          Promise.resolve({
+            status: "online",
+            jobs_complete: 0,
+            jobs_failed: 0,
+            jobs_retried: 0,
+            jobs_ongoing: 0,
+            queued: 0,
+          }),
       })
       .mockResolvedValueOnce({
         ok: true,
@@ -111,7 +119,15 @@ describe("WorkerStatusPage", () => {
       .mockResolvedValueOnce({
         ok: true,
         status: 200,
-        json: () => Promise.resolve({ status: "online", jobs_complete: 0, jobs_failed: 0, jobs_retried: 0, jobs_ongoing: 0, queued: 0 }),
+        json: () =>
+          Promise.resolve({
+            status: "online",
+            jobs_complete: 0,
+            jobs_failed: 0,
+            jobs_retried: 0,
+            jobs_ongoing: 0,
+            queued: 0,
+          }),
       })
       .mockResolvedValueOnce({
         ok: true,
@@ -133,7 +149,15 @@ describe("WorkerStatusPage", () => {
       .mockResolvedValueOnce({
         ok: true,
         status: 200,
-        json: () => Promise.resolve({ status: "online", jobs_complete: 0, jobs_failed: 0, jobs_retried: 0, jobs_ongoing: 0, queued: 0 }),
+        json: () =>
+          Promise.resolve({
+            status: "online",
+            jobs_complete: 0,
+            jobs_failed: 0,
+            jobs_retried: 0,
+            jobs_ongoing: 0,
+            queued: 0,
+          }),
       })
       .mockResolvedValueOnce({
         ok: true,

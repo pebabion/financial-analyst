@@ -17,7 +17,8 @@ _db_url_file = os.path.join(os.path.dirname(__file__), "..", "..", ".db_url")
 if os.environ.get("DATABASE_URL"):
     _test_db_url = os.environ["DATABASE_URL"]
 elif os.path.exists(_db_url_file):
-    _base_url = open(_db_url_file).read().strip()
+    with open(_db_url_file) as f:
+        _base_url = f.read().strip()
     # Replace database name in URL (handles both socket and TCP URLs)
     _test_db_url = re.sub(r"/app(\b)", r"/app_test\1", _base_url)
 else:

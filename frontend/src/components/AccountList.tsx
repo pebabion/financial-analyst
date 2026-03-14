@@ -1,4 +1,4 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent } from "@/components/ui/card"
 import type { Account } from "@/types/teller"
 
 interface AccountListProps {
@@ -15,9 +15,7 @@ export function AccountList({ accounts, selectedId, onSelect }: AccountListProps
         <Card
           key={account.id}
           className={`cursor-pointer transition-colors ${
-            selectedId === account.id
-              ? "border-primary bg-primary/5"
-              : "hover:border-primary/50"
+            selectedId === account.id ? "border-primary bg-primary/5" : "hover:border-primary/50"
           }`}
           onClick={() => onSelect(account.id)}
         >

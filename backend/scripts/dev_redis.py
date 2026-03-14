@@ -34,6 +34,7 @@ def start():
         pid = int(REDIS_PID_FILE.read_text().strip())
         try:
             import os
+
             os.kill(pid, 0)
             url = f"redis://localhost:{REDIS_PORT}/0"
             REDIS_URL_FILE.write_text(url)
@@ -47,11 +48,16 @@ def start():
     subprocess.Popen(
         [
             redis_server,
-            "--port", str(REDIS_PORT),
-            "--dir", str(REDIS_DIR),
-            "--daemonize", "yes",
-            "--pidfile", str(REDIS_PID_FILE),
-            "--loglevel", "warning",
+            "--port",
+            str(REDIS_PORT),
+            "--dir",
+            str(REDIS_DIR),
+            "--daemonize",
+            "yes",
+            "--pidfile",
+            str(REDIS_PID_FILE),
+            "--loglevel",
+            "warning",
         ],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -68,6 +74,7 @@ def stop():
         pid = int(REDIS_PID_FILE.read_text().strip())
         try:
             import os
+
             os.kill(pid, signal.SIGTERM)
             print("Redis stopped")
         except OSError:
@@ -85,6 +92,7 @@ def status():
     pid = int(REDIS_PID_FILE.read_text().strip())
     try:
         import os
+
         os.kill(pid, 0)
         print(f"Redis is running (pid {pid}, port {REDIS_PORT})")
     except OSError:

@@ -13,7 +13,11 @@ const transactions: Transaction[] = [
     status: "posted",
     type: "card_payment",
     category: "food",
-    details: { processing_status: "complete", category: "food", counterparty: { name: "Starbucks", type: "merchant" } },
+    details: {
+      processing_status: "complete",
+      category: "food",
+      counterparty: { name: "Starbucks", type: "merchant" },
+    },
   },
   {
     id: "txn_2",

@@ -33,12 +33,15 @@ def test_list_connections_empty(client: TestClient):
 
 
 def test_create_connection(client: TestClient):
-    resp = client.post("/api/connections", json={
-        "enrollment_id": "enr_new",
-        "access_token": "token_new",
-        "institution_id": "inst_1",
-        "institution_name": "New Bank",
-    })
+    resp = client.post(
+        "/api/connections",
+        json={
+            "enrollment_id": "enr_new",
+            "access_token": "token_new",
+            "institution_id": "inst_1",
+            "institution_name": "New Bank",
+        },
+    )
     assert resp.status_code == 201
     data = resp.json()
     assert data["id"] == "enr_new"
