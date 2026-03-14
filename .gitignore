@@ -45,6 +45,7 @@ redisdata/
 
 # Certificates
 *.pem
+certs/
 
 # Misc
 *.log

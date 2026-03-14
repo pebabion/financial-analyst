@@ -1,0 +1,57 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+    secrets: inherit
+
+  deploy:
+    name: Deploy to VPS
+    needs: [ci]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: frontend
+      - run: pnpm build
+        working-directory: frontend
+        env:
+          VITE_CLERK_PUBLISHABLE_KEY: ${{ secrets.VITE_CLERK_PUBLISHABLE_KEY }}
+          VITE_TELLER_APPLICATION_ID: ${{ secrets.VITE_TELLER_APPLICATION_ID }}
+
+      - name: Deploy
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H 77.42.24.61 >> ~/.ssh/known_hosts
+
+          # Sync frontend build
+          rsync -avz --delete -e "ssh -i ~/.ssh/deploy_key" \
+            frontend/dist/ deploy@77.42.24.61:/opt/financial-analyst/frontend/dist/
+
+          # Pull code and rebuild on server
+          ssh -i ~/.ssh/deploy_key deploy@77.42.24.61 << 'EOF'
+            cd /opt/financial-analyst
+            git pull origin main
+            docker compose build backend
+            docker compose up -d --remove-orphans
+          EOF
