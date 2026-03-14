@@ -11,6 +11,7 @@ interface TellerConnectSuccessPayload {
 
 interface TellerConnectOptions {
   applicationId: string
+  environment?: "sandbox" | "development" | "production"
   onSuccess: (payload: TellerConnectSuccessPayload) => void
   onExit?: () => void
 }

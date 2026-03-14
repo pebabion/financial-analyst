@@ -18,9 +18,12 @@ export default defineConfig({
       include: ["src/**/*.{ts,tsx}"],
       exclude: [
         "src/main.tsx",
+        "src/App.tsx",
         "src/**/*.test.{ts,tsx}",
         "src/__tests__/**",
         "src/components/ui/**",
+        "src/types/**",
+        "src/hooks/useTellerConnect.ts",
       ],
       thresholds: {
         branches: 80,

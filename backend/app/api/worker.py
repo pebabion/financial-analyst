@@ -3,7 +3,7 @@
 import pickle
 from datetime import UTC, datetime
 
-from arq.connections import ArqRedis, create_pool, RedisSettings
+from arq.connections import ArqRedis, RedisSettings, create_pool
 from arq.constants import (
     default_queue_name,
     health_check_key_suffix,

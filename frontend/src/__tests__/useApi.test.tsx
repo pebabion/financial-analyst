@@ -1,0 +1,67 @@
+import { renderHook, waitFor } from "@testing-library/react"
+import { describe, expect, it, vi, beforeEach } from "vitest"
+
+const mockGetToken = vi.fn().mockResolvedValue("test-token")
+
+vi.mock("@clerk/clerk-react", () => ({
+  useAuth: () => ({ getToken: mockGetToken }),
+}))
+
+const mockFetch = vi.fn()
+global.fetch = mockFetch
+
+import { useApi } from "@/hooks/useApi"
+
+describe("useApi", () => {
+  beforeEach(() => {
+    mockFetch.mockReset()
+    mockGetToken.mockResolvedValue("test-token")
+  })
+
+  it("fetches data successfully", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ id: 1, name: "test" }),
+    })
+
+    const { result } = renderHook(() => useApi("/test"))
+
+    await waitFor(() => {
+      expect(result.current.data).toEqual({ id: 1, name: "test" })
+    })
+    expect(result.current.loading).toBe(false)
+    expect(result.current.error).toBeNull()
+  })
+
+  it("does not fetch when path is null", () => {
+    const { result } = renderHook(() => useApi(null))
+    expect(result.current.data).toBeNull()
+    expect(result.current.loading).toBe(false)
+  })
+
+  it("sets error on failure", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 500,
+      text: () => Promise.resolve("Server Error"),
+    })
+
+    const { result } = renderHook(() => useApi("/test"))
+
+    await waitFor(() => {
+      expect(result.current.error).toBe("API error 500: Server Error")
+    })
+    expect(result.current.data).toBeNull()
+  })
+
+  it("sets error when not authenticated", async () => {
+    mockGetToken.mockResolvedValue(null)
+
+    const { result } = renderHook(() => useApi("/test"))
+
+    await waitFor(() => {
+      expect(result.current.error).toBe("Not authenticated")
+    })
+  })
+})

@@ -1,0 +1,141 @@
+import { render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { describe, expect, it, vi, beforeEach } from "vitest"
+
+const mockGetToken = vi.fn().mockResolvedValue("test-token")
+
+vi.mock("@clerk/clerk-react", () => ({
+  useAuth: () => ({ getToken: mockGetToken }),
+}))
+
+vi.mock("react-router-dom", () => ({
+  Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
+    <a href={to}>{children}</a>
+  ),
+}))
+
+// Mock fetch globally
+const mockFetch = vi.fn()
+global.fetch = mockFetch
+
+import { ConnectionsPage } from "@/pages/ConnectionsPage"
+
+describe("ConnectionsPage", () => {
+  beforeEach(() => {
+    mockFetch.mockReset()
+  })
+
+  it("renders empty state", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve([]),
+    })
+
+    render(<ConnectionsPage />)
+
+    await waitFor(() => {
+      expect(screen.getByText(/no bank connections/i)).toBeInTheDocument()
+    })
+  })
+
+  it("renders connection list", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: () =>
+        Promise.resolve([
+          {
+            id: "enr_1",
+            institution_name: "Chase",
+            created_at: "2026-03-01T00:00:00",
+            disconnected_at: null,
+          },
+        ]),
+    })
+
+    render(<ConnectionsPage />)
+
+    await waitFor(() => {
+      expect(screen.getByText("Chase")).toBeInTheDocument()
+    })
+    expect(screen.getByText(/disconnect/i)).toBeInTheDocument()
+  })
+
+  it("shows disconnected enrollments separately", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: () =>
+        Promise.resolve([
+          {
+            id: "enr_2",
+            institution_name: "Wells Fargo",
+            created_at: "2026-01-01T00:00:00",
+            disconnected_at: "2026-02-01T00:00:00",
+          },
+        ]),
+    })
+
+    render(<ConnectionsPage />)
+
+    await waitFor(() => {
+      expect(screen.getByText("Wells Fargo")).toBeInTheDocument()
+      expect(screen.getByText("Disconnected")).toBeInTheDocument()
+    })
+  })
+
+  it("has connect button", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve([]),
+    })
+
+    render(<ConnectionsPage />)
+
+    expect(screen.getByRole("button", { name: /connect a bank/i })).toBeInTheDocument()
+  })
+
+  it("calls disconnect endpoint", async () => {
+    const user = userEvent.setup()
+
+    // Initial load
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: () =>
+        Promise.resolve([
+          {
+            id: "enr_1",
+            institution_name: "Chase",
+            created_at: "2026-03-01T00:00:00",
+            disconnected_at: null,
+          },
+        ]),
+    })
+
+    render(<ConnectionsPage />)
+
+    await waitFor(() => {
+      expect(screen.getByText("Chase")).toBeInTheDocument()
+    })
+
+    // Mock disconnect + refresh
+    mockFetch.mockResolvedValueOnce({ ok: true, status: 204 })
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve([]),
+    })
+
+    await user.click(screen.getByText(/disconnect/i))
+
+    await waitFor(() => {
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining("/connections/enr_1"),
+        expect.objectContaining({ method: "DELETE" }),
+      )
+    })
+  })
+})

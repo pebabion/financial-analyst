@@ -7,6 +7,7 @@ vi.mock("@clerk/clerk-react", () => ({
   SignedIn: () => null,
   SignedOut: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   UserButton: () => null,
+  useAuth: () => ({ isLoaded: true }),
 }))
 
 vi.mock("react-router-dom", () => ({

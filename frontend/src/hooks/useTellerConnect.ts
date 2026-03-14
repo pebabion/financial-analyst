@@ -3,6 +3,10 @@ import { useCallback, useRef } from "react"
 import { apiFetch } from "@/lib/api"
 
 const applicationId = import.meta.env.VITE_TELLER_APPLICATION_ID
+const environment = (import.meta.env.VITE_TELLER_ENVIRONMENT ?? "sandbox") as
+  | "sandbox"
+  | "development"
+  | "production"
 
 export function useTellerConnect(onSuccess?: () => void) {
   const { getToken } = useAuth()
@@ -16,6 +20,7 @@ export function useTellerConnect(onSuccess?: () => void) {
 
     const instance = TellerConnect.setup({
       applicationId,
+      environment,
       onSuccess: async (payload) => {
         try {
           const token = await getToken()

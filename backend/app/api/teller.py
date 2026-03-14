@@ -1,9 +1,9 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import desc
 from sqlalchemy.orm import Session
 
-from app.core.auth import CurrentUserId
-from app.core.database import get_db
+from app.core.authorization import AuthorizedAccount, UserAccountIds
+from app.core.database import CurrentDB
 from app.models.teller import Account, Balance, Transaction
 from app.schemas.teller import (
     AccountResponse,
@@ -16,8 +16,16 @@ router = APIRouter(prefix="/teller", tags=["teller"])
 
 
 @router.get("/accounts", response_model=list[AccountResponse])
-def list_accounts(user_id: str = CurrentUserId, db: Session = Depends(get_db)):
-    accounts = db.query(Account).order_by(Account.institution_name, Account.name).all()
+def list_accounts(
+    account_ids: list[str] = UserAccountIds,
+    db: Session = CurrentDB,
+):
+    accounts = (
+        db.query(Account)
+        .filter(Account.id.in_(account_ids))
+        .order_by(Account.institution_name, Account.name)
+        .all()
+    )
     return [
         AccountResponse(
             id=a.id,
@@ -36,7 +44,8 @@ def list_accounts(user_id: str = CurrentUserId, db: Session = Depends(get_db)):
 
 @router.get("/accounts/{account_id}/balances", response_model=BalanceResponse)
 def get_balances(
-    account_id: str, user_id: str = CurrentUserId, db: Session = Depends(get_db)
+    account_id: str = AuthorizedAccount,
+    db: Session = CurrentDB,
 ):
     balance = db.query(Balance).filter(Balance.account_id == account_id).first()
     if not balance:
@@ -50,11 +59,10 @@ def get_balances(
 
 @router.get("/accounts/{account_id}/transactions", response_model=list[TransactionResponse])
 def list_transactions(
-    account_id: str,
     count: int = Query(default=100),
     offset: int = Query(default=0),
-    user_id: str = CurrentUserId,
-    db: Session = Depends(get_db),
+    account_id: str = AuthorizedAccount,
+    db: Session = CurrentDB,
 ):
     txns = (
         db.query(Transaction)

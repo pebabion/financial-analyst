@@ -58,7 +58,11 @@ addopts = [
 
 [tool.coverage.run]
 source = ["app"]
-omit = ["app/core/config.py"]
+omit = [
+    "app/core/config.py",
+    "app/core/teller.py",   # thin httpx wrapper, tested via integration
+    "app/worker.py",        # ARQ worker config, requires Redis
+]
 
 [tool.coverage.report]
 fail_under = 80

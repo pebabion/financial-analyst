@@ -1,11 +1,11 @@
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.auth import CurrentUserId
 from app.core.config import settings
-from app.core.database import get_db
+from app.core.database import CurrentDB
 from app.models.teller import Enrollment
 from app.schemas.teller import CreateEnrollmentRequest, EnrollmentResponse
 
@@ -18,7 +18,7 @@ def get_config():
 
 
 @router.get("", response_model=list[EnrollmentResponse])
-def list_connections(user_id: str = CurrentUserId, db: Session = Depends(get_db)):
+def list_connections(user_id: str = CurrentUserId, db: Session = CurrentDB):
     enrollments = (
         db.query(Enrollment)
         .filter(Enrollment.user_id == user_id)
@@ -40,7 +40,7 @@ def list_connections(user_id: str = CurrentUserId, db: Session = Depends(get_db)
 def create_connection(
     body: CreateEnrollmentRequest,
     user_id: str = CurrentUserId,
-    db: Session = Depends(get_db),
+    db: Session = CurrentDB,
 ):
     enrollment = Enrollment(
         id=body.enrollment_id,
@@ -64,7 +64,7 @@ def create_connection(
 def delete_connection(
     enrollment_id: str,
     user_id: str = CurrentUserId,
-    db: Session = Depends(get_db),
+    db: Session = CurrentDB,
 ):
     enrollment = (
         db.query(Enrollment)

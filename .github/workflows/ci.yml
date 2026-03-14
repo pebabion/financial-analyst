@@ -2,11 +2,10 @@ name: CI
 
 on:
   workflow_dispatch:
-  # Uncomment the triggers below when you create a project from this template:
-  # push:
-  #   branches: [main]
-  # pull_request:
-  #   branches: [main]
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -62,6 +61,8 @@ jobs:
     defaults:
       run:
         working-directory: frontend
+    env:
+      VITE_CLERK_PUBLISHABLE_KEY: ${{ secrets.VITE_CLERK_PUBLISHABLE_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -136,6 +137,7 @@ jobs:
           --health-retries 5
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/app_test
+      CLERK_SECRET_KEY: sk_test_placeholder
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
