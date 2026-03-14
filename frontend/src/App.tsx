@@ -2,6 +2,7 @@ import { ClerkProvider, RedirectToSignIn, SignedIn, SignedOut } from "@clerk/cle
 import { BrowserRouter, Route, Routes } from "react-router-dom"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { AppLayout } from "@/components/AppLayout"
+import { ConnectionsPage } from "@/pages/ConnectionsPage"
 import { DashboardPage } from "@/pages/DashboardPage"
 import { WorkerStatusPage } from "@/pages/WorkerStatusPage"
 
@@ -36,6 +37,7 @@ export default function App() {
               }
             >
               <Route path="/" element={<DashboardPage />} />
+              <Route path="/connections" element={<ConnectionsPage />} />
               <Route path="/worker" element={<WorkerStatusPage />} />
             </Route>
           </Routes>

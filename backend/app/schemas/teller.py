@@ -1,3 +1,4 @@
+from datetime import datetime
 from decimal import Decimal
 
 from pydantic import BaseModel
@@ -6,6 +7,20 @@ from pydantic import BaseModel
 class InstitutionResponse(BaseModel):
     id: str
     name: str
+
+
+class CreateEnrollmentRequest(BaseModel):
+    enrollment_id: str
+    access_token: str
+    institution_id: str
+    institution_name: str
+
+
+class EnrollmentResponse(BaseModel):
+    id: str
+    institution_name: str
+    created_at: datetime
+    disconnected_at: datetime | None
 
 
 class AccountResponse(BaseModel):

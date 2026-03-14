@@ -1,5 +1,5 @@
 import { UserButton, useUser } from "@clerk/clerk-react"
-import { CreditCard, Activity, Landmark } from "lucide-react"
+import { CreditCard, Activity, Landmark, Link2 } from "lucide-react"
 import { Link, useLocation } from "react-router-dom"
 import {
   Sidebar,
@@ -17,6 +17,7 @@ import {
 
 const navItems = [
   { title: "Accounts", href: "/", icon: CreditCard },
+  { title: "Connections", href: "/connections", icon: Link2 },
   { title: "Worker", href: "/worker", icon: Activity },
 ]
 

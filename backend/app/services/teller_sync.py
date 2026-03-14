@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal
 from app.core.teller import get_teller_client
-from app.models.teller import Account, Balance, Transaction
+from app.models.teller import Account, Balance, Enrollment, Transaction
 
 logger = logging.getLogger(__name__)
 
@@ -16,11 +16,31 @@ MAX_TXN_PER_PAGE = 500
 
 
 def sync_all() -> None:
-    """Fetch all accounts, balances, and transactions from Teller and upsert to DB."""
+    """Fetch all accounts, balances, and transactions from Teller for all active enrollments."""
     logger.info("Starting Teller sync")
+
+    with SessionLocal() as db:
+        enrollments = (
+            db.query(Enrollment)
+            .filter(Enrollment.disconnected_at.is_(None))
+            .all()
+        )
+        logger.info("Found %d active enrollments", len(enrollments))
+
+        for enrollment in enrollments:
+            _sync_enrollment(db, enrollment)
+
+    logger.info("Teller sync complete")
+
+
+def _sync_enrollment(db: Session, enrollment: Enrollment) -> None:
+    """Sync all data for a single enrollment."""
+    logger.info(
+        "Syncing enrollment %s (%s)", enrollment.id, enrollment.institution_name
+    )
     now = datetime.now(UTC)
 
-    with get_teller_client() as client, SessionLocal() as db:
+    with get_teller_client(enrollment.access_token) as client:
         # 1. Sync accounts
         resp = client.get("/accounts")
         resp.raise_for_status()
@@ -41,8 +61,6 @@ def sync_all() -> None:
             _sync_transactions(client, db, account_id, now)
 
         db.commit()
-
-    logger.info("Teller sync complete")
 
 
 def _upsert_account(db: Session, data: dict, now: datetime) -> None:

@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     CLERK_SECRET_KEY: str = ""
     CORS_ORIGINS: list[str] = ["http://localhost:5173"]
 
+    TELLER_APPLICATION_ID: str = ""
     TELLER_ACCESS_TOKEN: str = ""
     TELLER_CERT_PATH: str = ""
     TELLER_KEY_PATH: str = ""

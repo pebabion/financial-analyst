@@ -7,11 +7,27 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.database import Base
 
 
+class Enrollment(Base):
+    __tablename__ = "enrollments"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    user_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    access_token: Mapped[str] = mapped_column(String, nullable=False)
+    institution_id: Mapped[str] = mapped_column(String, nullable=False)
+    institution_name: Mapped[str] = mapped_column(String, nullable=False)
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        nullable=False, default=lambda: datetime.datetime.now(datetime.UTC)
+    )
+    disconnected_at: Mapped[datetime.datetime | None] = mapped_column(nullable=True)
+
+
 class Account(Base):
     __tablename__ = "accounts"
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
-    enrollment_id: Mapped[str] = mapped_column(String, nullable=False)
+    enrollment_id: Mapped[str] = mapped_column(
+        String, ForeignKey("enrollments.id"), nullable=False
+    )
     institution_id: Mapped[str] = mapped_column(String, nullable=False)
     institution_name: Mapped[str] = mapped_column(String, nullable=False)
     name: Mapped[str] = mapped_column(String, nullable=False)
