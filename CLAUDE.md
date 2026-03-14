@@ -40,6 +40,14 @@ just redis-start / redis-stop / redis-status / redis-reset
 Run a single backend test: `cd backend && .venv/bin/pytest tests/test_file.py::test_name`
 Run a single frontend test: `cd frontend && pnpm vitest run src/path/to/file.test.ts`
 
+## Pre-commit Hooks
+
+Git hooks live in `.githooks/`. Set them up with:
+```bash
+git config core.hooksPath .githooks
+```
+The pre-commit hook runs biome (frontend) and ruff (backend) on staged files.
+
 ## Architecture
 
 Full-stack financial dashboard that syncs bank data via the Teller API.

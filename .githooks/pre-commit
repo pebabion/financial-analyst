@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Colors
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[0;33m'
+NC='\033[0m'
+
+failed=0
+
+step() {
+  printf "${YELLOW}▶ %s${NC}\n" "$1"
+}
+
+pass() {
+  printf "${GREEN}✓ %s${NC}\n" "$1"
+}
+
+fail() {
+  printf "${RED}✗ %s${NC}\n" "$1"
+  failed=1
+}
+
+# Detect which parts of the repo changed
+frontend_changed=false
+backend_changed=false
+
+changed_files=$(git diff --cached --name-only --diff-filter=ACMR)
+
+if echo "$changed_files" | grep -q "^frontend/"; then
+  frontend_changed=true
+fi
+if echo "$changed_files" | grep -q "^backend/"; then
+  backend_changed=true
+fi
+
+# --- Frontend checks ---
+if [ "$frontend_changed" = true ]; then
+  step "Frontend: biome check"
+  if (cd frontend && pnpm biome check .); then
+    pass "Frontend: biome check"
+  else
+    fail "Frontend: biome check — run 'cd frontend && pnpm lint:fix' to fix"
+  fi
+
+  step "Frontend: typecheck"
+  if (cd frontend && pnpm tsc --noEmit); then
+    pass "Frontend: typecheck"
+  else
+    fail "Frontend: typecheck"
+  fi
+fi
+
+# --- Backend checks ---
+if [ "$backend_changed" = true ]; then
+  step "Backend: ruff check"
+  if (cd backend && ruff check .); then
+    pass "Backend: ruff check"
+  else
+    fail "Backend: ruff check — run 'cd backend && ruff check --fix .' to fix"
+  fi
+
+  step "Backend: ruff format"
+  if (cd backend && ruff format --check .); then
+    pass "Backend: ruff format"
+  else
+    fail "Backend: ruff format — run 'cd backend && ruff format .' to fix"
+  fi
+fi
+
+# --- Result ---
+if [ "$failed" -ne 0 ]; then
+  printf "\n${RED}Pre-commit checks failed. Fix the issues above or use --no-verify to skip.${NC}\n"
+  exit 1
+fi
+
+if [ "$frontend_changed" = false ] && [ "$backend_changed" = false ]; then
+  printf "${GREEN}No frontend/backend files changed, skipping checks.${NC}\n"
+fi
