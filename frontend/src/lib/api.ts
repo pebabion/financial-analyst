@@ -1,4 +1,4 @@
-const API_BASE = "http://localhost:8000/api"
+const API_BASE = import.meta.env.DEV ? "http://localhost:8000/api" : "/api"
 
 export async function apiFetch<T>(path: string, token: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
