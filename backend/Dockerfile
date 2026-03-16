@@ -10,6 +10,8 @@ RUN pip install --no-cache-dir \
 
 COPY . .
 
+ENV PYTHONPATH=/app
+
 COPY entrypoint.sh .
 RUN chmod +x entrypoint.sh
 
