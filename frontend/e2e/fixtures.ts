@@ -1,21 +1,23 @@
-import { clerk } from "@clerk/testing/playwright"
+import { setupClerkTestingToken } from "@clerk/testing/playwright"
 import { test as base, expect } from "@playwright/test"
 
 /**
  * Extended test fixture that signs in via Clerk before each test.
- * Requires E2E_CLERK_USER_EMAIL and E2E_CLERK_USER_PASSWORD env vars.
+ * Uses setupClerkTestingToken to bypass bot detection, then signs in
+ * through the Clerk UI form.
  */
 export const test = base.extend({
   page: async ({ page }, use) => {
+    await setupClerkTestingToken({ page })
     await page.goto("/")
-    await clerk.signIn({
-      page,
-      signInParams: {
-        strategy: "password",
-        identifier: process.env.E2E_CLERK_USER_EMAIL!,
-        password: process.env.E2E_CLERK_USER_PASSWORD!,
-      },
-    })
+
+    // Fill the Clerk sign-in form
+    await page.getByRole("textbox", { name: /email/i }).fill(process.env.E2E_CLERK_USER_EMAIL!)
+    await page.getByRole("button", { name: /continue/i }).click()
+    await page.getByLabel(/password/i).fill(process.env.E2E_CLERK_USER_PASSWORD!)
+    await page.getByRole("button", { name: /continue/i }).click()
+
+    // Wait for the dashboard to load after sign-in
     await expect(page.getByText("Accounts")).toBeVisible({ timeout: 15000 })
     await use(page)
   },
