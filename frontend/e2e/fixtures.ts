@@ -16,7 +16,7 @@ export const test = base.extend({
         password: process.env.E2E_CLERK_USER_PASSWORD!,
       },
     })
-    await page.waitForURL("/")
+    await expect(page.getByText("Accounts")).toBeVisible({ timeout: 15000 })
     await use(page)
   },
 })

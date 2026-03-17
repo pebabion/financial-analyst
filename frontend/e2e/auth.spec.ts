@@ -2,9 +2,9 @@ import { clerk } from "@clerk/testing/playwright"
 import { expect, test } from "@playwright/test"
 
 test.describe("Authentication", () => {
-  test("redirects unauthenticated users to sign-in", async ({ page }) => {
+  test("shows sign-in form for unauthenticated users", async ({ page }) => {
     await page.goto("/")
-    await expect(page).toHaveURL(/clerk/)
+    await expect(page.locator(".cl-signIn-root")).toBeVisible()
   })
 
   test("can sign in and see the dashboard", async ({ page }) => {

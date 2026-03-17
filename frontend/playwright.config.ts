@@ -10,6 +10,7 @@ export default defineConfig({
   workers: isCI ? 1 : undefined,
   reporter: isCI ? "github" : "html",
   globalSetup: "./e2e/global.setup.ts",
+  timeout: isCI ? 60000 : 30000,
   use: {
     baseURL: "http://localhost:5173",
     trace: "on-first-retry",

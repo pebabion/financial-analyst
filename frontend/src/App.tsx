@@ -1,4 +1,4 @@
-import { ClerkProvider, RedirectToSignIn, SignedIn, SignedOut } from "@clerk/clerk-react"
+import { ClerkProvider, SignedIn, SignedOut, SignIn } from "@clerk/clerk-react"
 import { BrowserRouter, Route, Routes } from "react-router-dom"
 import { AppLayout } from "@/components/AppLayout"
 import { TooltipProvider } from "@/components/ui/tooltip"
@@ -20,7 +20,9 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
     <>
       <SignedIn>{children}</SignedIn>
       <SignedOut>
-        <RedirectToSignIn />
+        <div className="flex min-h-svh items-center justify-center">
+          <SignIn />
+        </div>
       </SignedOut>
     </>
   )
