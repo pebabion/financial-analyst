@@ -13,7 +13,7 @@ export default defineConfig({
   timeout: isCI ? 60000 : 30000,
   use: {
     baseURL: "http://localhost:5173",
-    trace: "on",
+    trace: "on-first-retry",
     screenshot: "only-on-failure",
   },
   projects: isCI
