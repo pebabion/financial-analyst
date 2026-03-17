@@ -77,8 +77,8 @@ describe("AppSidebar", () => {
 
   it("renders user info", () => {
     render(<AppSidebar />)
-    expect(screen.getAllByText("Test User").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("test@example.com").length).toBeGreaterThan(0)
+    expect(screen.getByText("Test User")).toBeInTheDocument()
+    expect(screen.getByText("test@example.com")).toBeInTheDocument()
   })
 
   it("renders app title and environment badge", () => {
