@@ -86,4 +86,11 @@ describe("AppSidebar", () => {
     expect(screen.getByText("Finance")).toBeInTheDocument()
     expect(screen.getByText("Demo")).toBeInTheDocument()
   })
+
+  it("renders dropdown menu items", () => {
+    render(<AppSidebar />)
+    expect(screen.getByText("Settings")).toBeInTheDocument()
+    expect(screen.getByText("Subscription")).toBeInTheDocument()
+    expect(screen.getByText("Log out")).toBeInTheDocument()
+  })
 })
