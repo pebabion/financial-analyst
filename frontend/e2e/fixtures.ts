@@ -13,9 +13,9 @@ export const test = base.extend({
 
     // Fill the Clerk sign-in form
     await page.getByRole("textbox", { name: /email/i }).fill(process.env.E2E_CLERK_USER_EMAIL!)
-    await page.getByRole("button", { name: /continue/i }).click()
-    await page.getByLabel(/password/i).fill(process.env.E2E_CLERK_USER_PASSWORD!)
-    await page.getByRole("button", { name: /continue/i }).click()
+    await page.getByRole("button", { name: "Continue", exact: true }).click()
+    await page.locator("input[type='password']").fill(process.env.E2E_CLERK_USER_PASSWORD!)
+    await page.getByRole("button", { name: "Continue", exact: true }).click()
 
     // Wait for the dashboard to load after sign-in
     await expect(page.getByText("Accounts")).toBeVisible({ timeout: 15000 })

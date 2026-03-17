@@ -39,6 +39,7 @@ jobs:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/app
       REDIS_URL: redis://localhost:6379/0
       CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
+      CLERK_PUBLISHABLE_KEY: ${{ secrets.VITE_CLERK_PUBLISHABLE_KEY }}
       VITE_CLERK_PUBLISHABLE_KEY: ${{ secrets.VITE_CLERK_PUBLISHABLE_KEY }}
       VITE_TELLER_APPLICATION_ID: ${{ secrets.VITE_TELLER_APPLICATION_ID }}
       VITE_CLERK_PRO_PLAN_ID: ${{ secrets.VITE_CLERK_PRO_PLAN_ID }}

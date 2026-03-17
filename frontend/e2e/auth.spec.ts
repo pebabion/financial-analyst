@@ -13,9 +13,9 @@ test.describe("Authentication", () => {
     await page.goto("/")
 
     await page.getByRole("textbox", { name: /email/i }).fill(process.env.E2E_CLERK_USER_EMAIL!)
-    await page.getByRole("button", { name: /continue/i }).click()
-    await page.getByLabel(/password/i).fill(process.env.E2E_CLERK_USER_PASSWORD!)
-    await page.getByRole("button", { name: /continue/i }).click()
+    await page.getByRole("button", { name: "Continue", exact: true }).click()
+    await page.locator("input[type='password']").fill(process.env.E2E_CLERK_USER_PASSWORD!)
+    await page.getByRole("button", { name: "Continue", exact: true }).click()
 
     await expect(page.getByText("Accounts")).toBeVisible()
     await expect(page.getByText("Finance")).toBeVisible()

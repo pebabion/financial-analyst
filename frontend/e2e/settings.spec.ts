@@ -5,7 +5,7 @@ test.describe("Settings page", () => {
     await page.goto("/settings")
     await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible()
     await expect(page.getByText("Environment")).toBeVisible()
-    await expect(page.getByText("Demo")).toBeVisible()
+    await expect(page.getByRole("button", { name: /Demo/ })).toBeVisible()
     await expect(page.getByText("Live")).toBeVisible()
   })
 })

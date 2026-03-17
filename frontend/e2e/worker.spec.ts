@@ -4,7 +4,7 @@ test.describe("Worker Status page", () => {
   test("renders health and job history sections", async ({ page }) => {
     await page.goto("/worker")
     await expect(page.getByRole("heading", { name: "Worker Status" })).toBeVisible()
-    await expect(page.getByText("Health")).toBeVisible()
-    await expect(page.getByText("Job History")).toBeVisible()
+    await expect(page.getByText("Health", { exact: true })).toBeVisible()
+    await expect(page.getByText("Job History", { exact: true })).toBeVisible()
   })
 })
