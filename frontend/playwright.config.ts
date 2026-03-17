@@ -13,7 +13,8 @@ export default defineConfig({
   timeout: isCI ? 60000 : 30000,
   use: {
     baseURL: "http://localhost:5173",
-    trace: "on-first-retry",
+    trace: "on",
+    screenshot: "only-on-failure",
   },
   projects: isCI
     ? [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }]

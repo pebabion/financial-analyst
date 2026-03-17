@@ -8,8 +8,14 @@ import { test as base, expect } from "@playwright/test"
  */
 export const test = base.extend({
   page: async ({ page }, use) => {
+    // Log browser console and errors for debugging CI issues
+    if (process.env.CI) {
+      page.on("console", (msg) => console.log(`[browser] ${msg.type()}: ${msg.text()}`))
+      page.on("pageerror", (err) => console.error(`[browser error] ${err.message}`))
+    }
+
     await setupClerkTestingToken({ page })
-    await page.goto("/", { waitUntil: "networkidle" })
+    await page.goto("/", { waitUntil: "domcontentloaded" })
 
     // Wait for Clerk JS to fully initialize before signing in
     await page.waitForFunction(() => (window as any).Clerk?.loaded, null, { timeout: 30000 })
