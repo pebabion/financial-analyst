@@ -25,6 +25,7 @@ htmlcov/
 .coverage
 coverage.lcov
 playwright-report/
+playwright/.clerk/
 test-results/
 
 # OS
