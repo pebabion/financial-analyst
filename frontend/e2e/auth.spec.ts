@@ -11,6 +11,7 @@ test.describe("Authentication", () => {
   test("can sign in and see the dashboard", async ({ page }) => {
     await setupClerkTestingToken({ page })
     await page.goto("/", { waitUntil: "networkidle" })
+    await page.waitForFunction(() => (window as any).Clerk?.loaded, null, { timeout: 30000 })
     await clerk.signIn({
       page,
       signInParams: {

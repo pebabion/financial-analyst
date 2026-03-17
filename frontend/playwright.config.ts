@@ -23,8 +23,9 @@ export default defineConfig({
         { name: "webkit", use: { ...devices["Desktop Safari"] } },
       ],
   webServer: {
-    command: "pnpm dev",
+    command: isCI ? "pnpm preview --port 5173" : "pnpm dev",
     url: "http://localhost:5173",
     reuseExistingServer: !isCI,
+    timeout: isCI ? 120000 : 60000,
   },
 })

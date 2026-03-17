@@ -10,6 +10,10 @@ export const test = base.extend({
   page: async ({ page }, use) => {
     await setupClerkTestingToken({ page })
     await page.goto("/", { waitUntil: "networkidle" })
+
+    // Wait for Clerk JS to fully initialize before signing in
+    await page.waitForFunction(() => (window as any).Clerk?.loaded, null, { timeout: 30000 })
+
     await clerk.signIn({
       page,
       signInParams: {
