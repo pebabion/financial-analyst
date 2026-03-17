@@ -1,8 +1,14 @@
-import { PricingTable, useAuth } from "@clerk/clerk-react"
-import { SubscriptionDetailsButton, useSubscription } from "@clerk/clerk-react/experimental"
+import { useAuth } from "@clerk/clerk-react"
+import {
+  CheckoutButton,
+  SubscriptionDetailsButton,
+  useSubscription,
+} from "@clerk/clerk-react/experimental"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { useSettings } from "@/contexts/SettingsContext"
+
+const PRO_PLAN_ID = import.meta.env.VITE_CLERK_PRO_PLAN_ID ?? ""
 
 export function SubscriptionPage() {
   const { has, isLoaded } = useAuth()
@@ -129,7 +135,23 @@ export function SubscriptionPage() {
 
           <div className="flex flex-col gap-3">
             <h2 className="text-sm font-medium">Upgrade</h2>
-            <PricingTable />
+            <div className="rounded-lg border border-border p-5">
+              <div className="flex items-center gap-2">
+                <Badge className="bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 border-0 text-sm px-2.5 py-0.5">
+                  Pro
+                </Badge>
+              </div>
+              <p className="mt-3 text-sm text-muted-foreground">
+                Connect your real bank accounts, sync live financial data, and access all features.
+              </p>
+              <CheckoutButton
+                planId={PRO_PLAN_ID}
+                planPeriod="month"
+                onSubscriptionComplete={() => setEnvironment("production")}
+              >
+                <Button className="mt-4">Upgrade to Pro</Button>
+              </CheckoutButton>
+            </div>
           </div>
         </div>
       )}
