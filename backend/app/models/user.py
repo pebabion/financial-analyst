@@ -10,3 +10,6 @@ class User(Base):
     id: Mapped[str] = mapped_column(String, primary_key=True)
     email: Mapped[str] = mapped_column(String, unique=True, nullable=False)
     name: Mapped[str | None] = mapped_column(String, nullable=True)
+    teller_environment: Mapped[str] = mapped_column(
+        String, nullable=False, server_default="sandbox"
+    )

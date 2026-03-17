@@ -2,10 +2,14 @@ import { render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 vi.mock("@clerk/clerk-react", () => ({
-  UserButton: () => <div data-testid="user-button" />,
   useUser: () => ({
-    user: { fullName: "Test User", primaryEmailAddress: { emailAddress: "test@example.com" } },
+    user: {
+      fullName: "Test User",
+      imageUrl: "https://example.com/avatar.png",
+      primaryEmailAddress: { emailAddress: "test@example.com" },
+    },
   }),
+  useClerk: () => ({ signOut: vi.fn() }),
 }))
 
 vi.mock("react-router-dom", () => ({
@@ -15,6 +19,11 @@ vi.mock("react-router-dom", () => ({
     </a>
   ),
   useLocation: () => ({ pathname: "/" }),
+  useNavigate: () => vi.fn(),
+}))
+
+vi.mock("@/contexts/SettingsContext", () => ({
+  useSettings: () => ({ environment: "sandbox" }),
 }))
 
 vi.mock("@/components/ui/sidebar", () => ({
@@ -40,6 +49,22 @@ vi.mock("@/components/ui/sidebar", () => ({
   SidebarRail: () => null,
 }))
 
+vi.mock("@/components/ui/badge", () => ({
+  Badge: ({ children, ...props }: { children: React.ReactNode }) => (
+    <span {...props}>{children}</span>
+  ),
+}))
+
+vi.mock("@/components/ui/dropdown-menu", () => ({
+  DropdownMenu: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  DropdownMenuContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  DropdownMenuGroup: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  DropdownMenuItem: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  DropdownMenuLabel: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  DropdownMenuSeparator: () => <hr />,
+  DropdownMenuTrigger: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}))
+
 import { AppSidebar } from "@/components/AppSidebar"
 
 describe("AppSidebar", () => {
@@ -52,12 +77,13 @@ describe("AppSidebar", () => {
 
   it("renders user info", () => {
     render(<AppSidebar />)
-    expect(screen.getByText("Test User")).toBeInTheDocument()
-    expect(screen.getByText("test@example.com")).toBeInTheDocument()
+    expect(screen.getAllByText("Test User").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("test@example.com").length).toBeGreaterThan(0)
   })
 
-  it("renders app title", () => {
+  it("renders app title and environment badge", () => {
     render(<AppSidebar />)
     expect(screen.getByText("Finance")).toBeInTheDocument()
+    expect(screen.getByText("Demo")).toBeInTheDocument()
   })
 })

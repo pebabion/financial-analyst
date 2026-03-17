@@ -36,6 +36,7 @@ jobs:
         env:
           VITE_CLERK_PUBLISHABLE_KEY: ${{ secrets.VITE_CLERK_PUBLISHABLE_KEY }}
           VITE_TELLER_APPLICATION_ID: ${{ secrets.VITE_TELLER_APPLICATION_ID }}
+          VITE_CLERK_PRO_PLAN_ID: ${{ secrets.VITE_CLERK_PRO_PLAN_ID }}
 
       - name: Deploy
         run: |

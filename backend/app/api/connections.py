@@ -7,6 +7,7 @@ from app.core.auth import CurrentUserId
 from app.core.config import settings
 from app.core.database import CurrentDB
 from app.models.teller import Enrollment
+from app.models.user import User
 from app.schemas.teller import CreateEnrollmentRequest, EnrollmentResponse
 
 router = APIRouter(prefix="/connections", tags=["connections"])
@@ -19,9 +20,11 @@ def get_config():
 
 @router.get("", response_model=list[EnrollmentResponse])
 def list_connections(user_id: str = CurrentUserId, db: Session = CurrentDB):
+    user = db.query(User).filter(User.id == user_id).first()
+    env = user.teller_environment if user else "sandbox"
     enrollments = (
         db.query(Enrollment)
-        .filter(Enrollment.user_id == user_id)
+        .filter(Enrollment.user_id == user_id, Enrollment.environment == env)
         .order_by(Enrollment.created_at.desc())
         .all()
     )
@@ -42,12 +45,15 @@ def create_connection(
     user_id: str = CurrentUserId,
     db: Session = CurrentDB,
 ):
+    user = db.query(User).filter(User.id == user_id).first()
+    env = user.teller_environment if user else "sandbox"
     enrollment = Enrollment(
         id=body.enrollment_id,
         user_id=user_id,
         access_token=body.access_token,
         institution_id=body.institution_id,
         institution_name=body.institution_name,
+        environment=env,
     )
     db.add(enrollment)
     db.commit()

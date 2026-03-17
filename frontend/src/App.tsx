@@ -2,8 +2,10 @@ import { ClerkProvider, RedirectToSignIn, SignedIn, SignedOut } from "@clerk/cle
 import { BrowserRouter, Route, Routes } from "react-router-dom"
 import { AppLayout } from "@/components/AppLayout"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { SettingsProvider } from "@/contexts/SettingsContext"
 import { ConnectionsPage } from "@/pages/ConnectionsPage"
 import { DashboardPage } from "@/pages/DashboardPage"
+import { SettingsPage } from "@/pages/SettingsPage"
 import { WorkerStatusPage } from "@/pages/WorkerStatusPage"
 
 const clerkPubKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY
@@ -28,19 +30,22 @@ export default function App() {
     <ClerkProvider publishableKey={clerkPubKey}>
       <TooltipProvider>
         <BrowserRouter>
-          <Routes>
-            <Route
-              element={
-                <ProtectedRoute>
-                  <AppLayout />
-                </ProtectedRoute>
-              }
-            >
-              <Route path="/" element={<DashboardPage />} />
-              <Route path="/connections" element={<ConnectionsPage />} />
-              <Route path="/worker" element={<WorkerStatusPage />} />
-            </Route>
-          </Routes>
+          <SettingsProvider>
+            <Routes>
+              <Route
+                element={
+                  <ProtectedRoute>
+                    <AppLayout />
+                  </ProtectedRoute>
+                }
+              >
+                <Route path="/" element={<DashboardPage />} />
+                <Route path="/connections" element={<ConnectionsPage />} />
+                <Route path="/settings" element={<SettingsPage />} />
+                <Route path="/worker" element={<WorkerStatusPage />} />
+              </Route>
+            </Routes>
+          </SettingsProvider>
         </BrowserRouter>
       </TooltipProvider>
     </ClerkProvider>

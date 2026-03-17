@@ -6,17 +6,24 @@ from sqlalchemy.orm import Session
 from app.core.auth import CurrentUserId
 from app.core.database import CurrentDB
 from app.models.teller import Account, Enrollment
+from app.models.user import User
 
 
 def get_user_account_ids(
     user_id: str = CurrentUserId,
     db: Session = CurrentDB,
 ) -> list[str]:
-    """Return all account IDs belonging to the current user (via active enrollments)."""
+    """Return account IDs for the current user's active enrollments in current env."""
+    user = db.query(User).filter(User.id == user_id).first()
+    env = user.teller_environment if user else "sandbox"
     rows = (
         db.query(Account.id)
         .join(Enrollment, Account.enrollment_id == Enrollment.id)
-        .filter(Enrollment.user_id == user_id, Enrollment.disconnected_at.is_(None))
+        .filter(
+            Enrollment.user_id == user_id,
+            Enrollment.disconnected_at.is_(None),
+            Enrollment.environment == env,
+        )
         .all()
     )
     return [r[0] for r in rows]

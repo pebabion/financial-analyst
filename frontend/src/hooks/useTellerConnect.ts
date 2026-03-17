@@ -1,15 +1,13 @@
 import { useAuth } from "@clerk/clerk-react"
 import { useCallback, useRef } from "react"
+import { useSettings } from "@/contexts/SettingsContext"
 import { apiFetch } from "@/lib/api"
 
 const applicationId = import.meta.env.VITE_TELLER_APPLICATION_ID
-const environment = (import.meta.env.VITE_TELLER_ENVIRONMENT ?? "sandbox") as
-  | "sandbox"
-  | "development"
-  | "production"
 
 export function useTellerConnect(onSuccess?: () => void) {
   const { getToken } = useAuth()
+  const { environment } = useSettings()
   const instanceRef = useRef<TellerConnectInstance | null>(null)
 
   const open = useCallback(() => {
@@ -44,7 +42,7 @@ export function useTellerConnect(onSuccess?: () => void) {
 
     instanceRef.current = instance
     instance.open()
-  }, [getToken, onSuccess])
+  }, [getToken, onSuccess, environment])
 
   return { open }
 }
