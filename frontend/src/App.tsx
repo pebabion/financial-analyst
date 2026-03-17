@@ -6,6 +6,7 @@ import { SettingsProvider } from "@/contexts/SettingsContext"
 import { ConnectionsPage } from "@/pages/ConnectionsPage"
 import { DashboardPage } from "@/pages/DashboardPage"
 import { SettingsPage } from "@/pages/SettingsPage"
+import { SubscriptionPage } from "@/pages/SubscriptionPage"
 import { WorkerStatusPage } from "@/pages/WorkerStatusPage"
 
 const clerkPubKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY
@@ -42,6 +43,7 @@ export default function App() {
                 <Route path="/" element={<DashboardPage />} />
                 <Route path="/connections" element={<ConnectionsPage />} />
                 <Route path="/settings" element={<SettingsPage />} />
+                <Route path="/subscription" element={<SubscriptionPage />} />
                 <Route path="/worker" element={<WorkerStatusPage />} />
               </Route>
             </Routes>

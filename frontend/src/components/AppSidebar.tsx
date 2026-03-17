@@ -7,6 +7,7 @@ import {
   Link2,
   LogOut,
   Settings,
+  Sparkles,
 } from "lucide-react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
 import { Badge } from "@/components/ui/badge"
@@ -126,6 +127,10 @@ export function AppSidebar() {
                   <DropdownMenuItem onClick={() => navigate("/settings")}>
                     <Settings />
                     Settings
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => navigate("/subscription")}>
+                    <Sparkles />
+                    Subscription
                   </DropdownMenuItem>
                 </DropdownMenuGroup>
                 <DropdownMenuSeparator />
