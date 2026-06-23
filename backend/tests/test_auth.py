@@ -1,57 +1,90 @@
-import base64
-import json
+"""Tests for Clerk request verification (app/core/auth.py).
+
+`authenticate_request` (network + signature verification) is mocked; these
+tests assert how its result is translated into a user id / 401.
+"""
+
+import types
 
 import pytest
 from fastapi import HTTPException
+from starlette.requests import Request
 
-from app.core.auth import get_current_user_id
-
-
-def _make_jwt(payload: dict) -> str:
-    """Create a fake JWT with the given payload (no signature verification)."""
-    header = base64.urlsafe_b64encode(json.dumps({"alg": "RS256"}).encode()).rstrip(b"=")
-    body = base64.urlsafe_b64encode(json.dumps(payload).encode()).rstrip(b"=")
-    sig = base64.urlsafe_b64encode(b"fakesig").rstrip(b"=")
-    return f"{header.decode()}.{body.decode()}.{sig.decode()}"
+from app.core import auth
+from app.core.config import settings
 
 
-class FakeRequest:
-    def __init__(self, auth_header: str | None = None):
-        self.headers = {}
-        if auth_header is not None:
-            self.headers["Authorization"] = auth_header
+def _request(headers: dict[str, str] | None = None) -> Request:
+    raw = [(k.lower().encode(), v.encode()) for k, v in (headers or {}).items()]
+    scope = {
+        "type": "http",
+        "method": "GET",
+        "path": "/api/resource",
+        "raw_path": b"/api/resource",
+        "query_string": b"",
+        "headers": raw,
+        "scheme": "http",
+        "server": ("testserver", 80),
+    }
+    return Request(scope)
 
 
-def test_extracts_sub_from_jwt():
-    token = _make_jwt({"sub": "user_abc123", "iss": "clerk"})
-    request = FakeRequest(f"Bearer {token}")
-    assert get_current_user_id(request) == "user_abc123"
+def _state(*, signed_in: bool, payload: dict | None = None, reason: str = "token-invalid"):
+    return types.SimpleNamespace(is_signed_in=signed_in, payload=payload, reason=reason)
 
 
-def test_missing_header():
-    request = FakeRequest()
-    with pytest.raises(HTTPException) as exc_info:
-        get_current_user_id(request)
-    assert exc_info.value.status_code == 401
+def test_returns_sub_for_valid_token(monkeypatch):
+    monkeypatch.setattr(
+        auth._clerk,
+        "authenticate_request",
+        lambda req, opts: _state(signed_in=True, payload={"sub": "user_abc", "pla": "u:pro"}),
+    )
+    assert auth.get_current_user_id(_request({"Authorization": "Bearer x"})) == "user_abc"
 
 
-def test_invalid_scheme():
-    request = FakeRequest("Basic abc123")
-    with pytest.raises(HTTPException) as exc_info:
-        get_current_user_id(request)
-    assert exc_info.value.status_code == 401
+def test_rejects_unauthenticated_request(monkeypatch):
+    monkeypatch.setattr(
+        auth._clerk, "authenticate_request", lambda req, opts: _state(signed_in=False)
+    )
+    with pytest.raises(HTTPException) as exc:
+        auth.get_current_user_id(_request())
+    assert exc.value.status_code == 401
 
 
-def test_malformed_token():
-    request = FakeRequest("Bearer not-a-jwt")
-    with pytest.raises(HTTPException) as exc_info:
-        get_current_user_id(request)
-    assert exc_info.value.status_code == 401
+def test_rejects_when_sub_claim_missing(monkeypatch):
+    monkeypatch.setattr(
+        auth._clerk, "authenticate_request", lambda req, opts: _state(signed_in=True, payload={})
+    )
+    with pytest.raises(HTTPException) as exc:
+        auth.get_current_user_id(_request({"Authorization": "Bearer x"}))
+    assert exc.value.status_code == 401
 
 
-def test_missing_sub_claim():
-    token = _make_jwt({"iss": "clerk"})
-    request = FakeRequest(f"Bearer {token}")
-    with pytest.raises(HTTPException) as exc_info:
-        get_current_user_id(request)
-    assert exc_info.value.status_code == 401
+def test_forwards_authorized_parties_and_bearer_token(monkeypatch):
+    captured: dict = {}
+
+    def fake(req, opts):
+        captured["opts"] = opts
+        captured["authorization"] = req.headers.get("authorization")
+        return _state(signed_in=True, payload={"sub": "u1"})
+
+    monkeypatch.setattr(auth._clerk, "authenticate_request", fake)
+    auth.get_current_user_id(_request({"Authorization": "Bearer tok123"}))
+
+    assert captured["opts"].authorized_parties == settings.CLERK_AUTHORIZED_PARTIES
+    assert captured["authorization"] == "Bearer tok123"
+
+
+def test_payload_is_cached_on_request_state(monkeypatch):
+    calls = {"n": 0}
+
+    def fake(req, opts):
+        calls["n"] += 1
+        return _state(signed_in=True, payload={"sub": "u1"})
+
+    monkeypatch.setattr(auth._clerk, "authenticate_request", fake)
+    request = _request({"Authorization": "Bearer x"})
+
+    assert auth.verify_request(request)["sub"] == "u1"
+    assert auth.get_current_user_id(request) == "u1"
+    assert calls["n"] == 1  # second lookup served from request.state cache

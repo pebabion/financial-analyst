@@ -25,6 +25,11 @@ class Settings(BaseSettings):
     DATABASE_URL: str = _default_database_url()
     CLERK_SECRET_KEY: str = ""
     CORS_ORIGINS: list[str] = ["http://localhost:5173"]
+    # Origins allowed to mint Clerk session tokens (checked against the JWT `azp` claim).
+    CLERK_AUTHORIZED_PARTIES: list[str] = [
+        "http://localhost:5173",
+        "https://financier.pebabion.com",
+    ]
 
     TELLER_APPLICATION_ID: str = ""
     TELLER_ACCESS_TOKEN: str = ""
