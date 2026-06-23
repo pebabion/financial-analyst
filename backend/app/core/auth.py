@@ -1,8 +1,8 @@
-import json
 import logging
-from base64 import urlsafe_b64decode
 
+import httpx
 from clerk_backend_api import Clerk
+from clerk_backend_api.security.types import AuthenticateRequestOptions
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
@@ -15,28 +15,51 @@ logger = logging.getLogger(__name__)
 _clerk = Clerk(bearer_auth=settings.CLERK_SECRET_KEY)
 
 
-def get_current_user_id(request: Request) -> str:
-    """Extract the Clerk user ID (sub claim) from the JWT in the Authorization header.
+def verify_request(request: Request) -> dict:
+    """Verify the Clerk session token and return its (trusted) claims.
 
-    TODO: Verify JWT signature with Clerk's public keys in production.
+    Uses Clerk's ``authenticate_request`` which checks the JWT signature against
+    Clerk's JWKS and validates the ``azp`` claim against ``CLERK_AUTHORIZED_PARTIES``.
+    The verified payload is cached on ``request.state`` so multiple dependencies
+    within one request don't re-verify.
     """
-    auth_header = request.headers.get("Authorization")
-    if not auth_header or not auth_header.startswith("Bearer "):
+    cached = getattr(request.state, "clerk_payload", None)
+    if cached is not None:
+        return cached
+
+    # Clerk's SDK expects an httpx-style request; adapt the Starlette request.
+    httpx_request = httpx.Request(
+        method=request.method,
+        url=str(request.url),
+        headers=dict(request.headers),
+    )
+    request_state = _clerk.authenticate_request(
+        httpx_request,
+        AuthenticateRequestOptions(authorized_parties=settings.CLERK_AUTHORIZED_PARTIES),
+    )
+
+    if not request_state.is_signed_in:
+        logger.info("Clerk request authentication failed: %s", request_state.reason)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Missing or invalid authorization header",
+            detail="Invalid or missing authentication token",
         )
-    token = auth_header.removeprefix("Bearer ")
-    try:
-        payload_b64 = token.split(".")[1]
-        payload_b64 += "=" * (-len(payload_b64) % 4)
-        payload = json.loads(urlsafe_b64decode(payload_b64))
-        return payload["sub"]
-    except (IndexError, KeyError, ValueError, json.JSONDecodeError) as e:
+
+    payload = request_state.payload or {}
+    request.state.clerk_payload = payload
+    return payload
+
+
+def get_current_user_id(request: Request) -> str:
+    """Return the verified Clerk user ID (``sub`` claim)."""
+    payload = verify_request(request)
+    user_id = payload.get("sub")
+    if not user_id:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid token",
-        ) from e
+        )
+    return user_id
 
 
 _CurrentUserIdRaw = Depends(get_current_user_id)
