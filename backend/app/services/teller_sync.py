@@ -7,7 +7,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal
-from app.core.teller import get_teller_client
+from app.core.teller import TellerCertificateError, get_teller_client
 from app.models.teller import Account, Balance, Enrollment, Transaction
 
 logger = logging.getLogger(__name__)
@@ -24,7 +24,19 @@ def sync_all() -> None:
         logger.info("Found %d active enrollments", len(enrollments))
 
         for enrollment in enrollments:
-            _sync_enrollment(db, enrollment)
+            try:
+                _sync_enrollment(db, enrollment)
+            except TellerCertificateError as e:
+                db.rollback()
+                logger.warning("Skipping enrollment %s: %s", enrollment.id, e)
+            except Exception:
+                # Isolate failures so one bad enrollment can't abort the batch.
+                db.rollback()
+                logger.exception(
+                    "Failed to sync enrollment %s (%s)",
+                    enrollment.id,
+                    enrollment.institution_name,
+                )
 
     logger.info("Teller sync complete")
 
@@ -34,7 +46,7 @@ def _sync_enrollment(db: Session, enrollment: Enrollment) -> None:
     logger.info("Syncing enrollment %s (%s)", enrollment.id, enrollment.institution_name)
     now = datetime.now(UTC)
 
-    with get_teller_client(enrollment.access_token) as client:
+    with get_teller_client(enrollment.access_token, enrollment.environment) as client:
         # 1. Sync accounts
         resp = client.get("/accounts")
         resp.raise_for_status()

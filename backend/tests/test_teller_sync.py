@@ -8,7 +8,6 @@ import base64
 import datetime
 
 import httpx
-import pytest
 import respx
 
 from app.models.teller import Account, Balance, Transaction
@@ -174,13 +173,9 @@ def test_sync_skips_disconnected_enrollments(db, enrollment_factory, sync_uses_t
     assert db.query(Account).count() == 0
 
 
-@pytest.mark.xfail(
-    reason="per-enrollment isolation lands in Workstream C (#11); sync_all currently aborts the "
-    "whole batch when one enrollment errors",
-    strict=True,
-)
 @respx.mock
 def test_sync_isolates_failing_enrollment(db, enrollment_factory, sync_uses_test_db):
+    """One enrollment erroring must not abort the rest of the batch (#11)."""
     enrollment_factory(id="enr_bad", access_token="bad")
     enrollment_factory(id="enr_good", access_token="good")
 
@@ -199,7 +194,41 @@ def test_sync_isolates_failing_enrollment(db, enrollment_factory, sync_uses_test
         return_value=httpx.Response(200, json=[])
     )
 
-    sync_all()  # must not raise once C lands
+    sync_all()  # must not raise
 
     db.expire_all()
     assert db.get(Account, "acc_good") is not None
+
+
+@respx.mock
+def test_sync_skips_live_enrollment_without_certs(
+    db, enrollment_factory, sync_uses_test_db, monkeypatch
+):
+    """A live enrollment is skipped cleanly when certs aren't configured, while
+    sandbox enrollments still sync (keeps Demo working before Workstream A)."""
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "TELLER_CERT_PATH", "")
+    monkeypatch.setattr(settings, "TELLER_KEY_PATH", "")
+    enrollment_factory(id="enr_sand", access_token="sand", environment="sandbox")
+    enrollment_factory(id="enr_live", access_token="live", environment="production")
+
+    # Only the sandbox enrollment should ever reach the API.
+    def _accounts(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, json=[_account_json(account_id="acc_sand", enrollment_id="enr_sand")]
+        )
+
+    respx.get(f"{TELLER}/accounts").mock(side_effect=_accounts)
+    respx.get(f"{TELLER}/accounts/acc_sand/balances").mock(
+        return_value=httpx.Response(200, json=_balance_json("acc_sand"))
+    )
+    respx.get(f"{TELLER}/accounts/acc_sand/transactions").mock(
+        return_value=httpx.Response(200, json=[])
+    )
+
+    sync_all()  # must not raise even though live certs are missing
+
+    db.expire_all()
+    assert db.get(Account, "acc_sand") is not None
+    assert db.query(Account).count() == 1  # live enrollment produced nothing
