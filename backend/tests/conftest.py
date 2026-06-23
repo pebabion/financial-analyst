@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.core.auth import ensure_user_synced
+from app.core.auth import ensure_user_synced, get_auth_claims
 from app.core.database import Base, get_db
 from app.main import app
 from app.models.teller import Account, Balance, Enrollment, Transaction
@@ -53,18 +53,26 @@ def db():
 
 
 @pytest.fixture
-def client(db: Session) -> TestClient:
+def auth_claims() -> dict:
+    """Verified Clerk claims injected into requests. Default: free user.
+
+    Mutate in a test (e.g. ``auth_claims["pla"] = "u:pro"``) before making a
+    request to run "as Pro". Shared by reference with the `client` override.
+    """
+    return {"sub": TEST_USER_ID}
+
+
+@pytest.fixture
+def client(db: Session, auth_claims: dict) -> TestClient:
     def _override_db():
         try:
             yield db
         finally:
             pass
 
-    def _override_auth():
-        return TEST_USER_ID
-
     app.dependency_overrides[get_db] = _override_db
-    app.dependency_overrides[ensure_user_synced] = _override_auth
+    app.dependency_overrides[ensure_user_synced] = lambda: TEST_USER_ID
+    app.dependency_overrides[get_auth_claims] = lambda: auth_claims
 
     yield TestClient(app)
 

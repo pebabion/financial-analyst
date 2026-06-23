@@ -3,19 +3,26 @@
 from fastapi import Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.core.auth import CurrentUserId
+from app.core.auth import CurrentClaims, CurrentUserId
 from app.core.database import CurrentDB
+from app.core.entitlements import effective_environment
 from app.models.teller import Account, Enrollment
 from app.models.user import User
 
 
+def _active_environment(user_id: str, claims: dict, db: Session) -> str:
+    """The user's stored environment, clamped to what they're entitled to."""
+    user = db.query(User).filter(User.id == user_id).first()
+    return effective_environment(user.teller_environment if user else None, claims)
+
+
 def get_user_account_ids(
+    claims: dict = CurrentClaims,
     user_id: str = CurrentUserId,
     db: Session = CurrentDB,
 ) -> list[str]:
     """Return account IDs for the current user's active enrollments in current env."""
-    user = db.query(User).filter(User.id == user_id).first()
-    env = user.teller_environment if user else "sandbox"
+    env = _active_environment(user_id, claims, db)
     rows = (
         db.query(Account.id)
         .join(Enrollment, Account.enrollment_id == Enrollment.id)
@@ -31,14 +38,20 @@ def get_user_account_ids(
 
 def authorize_account(
     account_id: str,
+    claims: dict = CurrentClaims,
     user_id: str = CurrentUserId,
     db: Session = CurrentDB,
 ) -> str:
-    """Verify the account belongs to the current user. Returns the account_id or raises 404."""
+    """Verify the account belongs to the current user in the active env, or 404."""
+    env = _active_environment(user_id, claims, db)
     exists = (
         db.query(Account.id)
         .join(Enrollment, Account.enrollment_id == Enrollment.id)
-        .filter(Account.id == account_id, Enrollment.user_id == user_id)
+        .filter(
+            Account.id == account_id,
+            Enrollment.user_id == user_id,
+            Enrollment.environment == env,
+        )
         .first()
     )
     if not exists:

@@ -8,8 +8,9 @@ def _ids(resp):
 
 
 def test_connections_filtered_by_active_environment(
-    client: TestClient, user_factory, enrollment_factory
+    client: TestClient, user_factory, enrollment_factory, auth_claims
 ):
+    auth_claims["pla"] = "u:pro"  # production access requires Pro
     user_factory(teller_environment="production")
     enrollment_factory(id="enr_sand", environment="sandbox", institution_name="Sandbox Bank")
     enrollment_factory(id="enr_prod", environment="production", institution_name="Prod Bank")
@@ -44,8 +45,9 @@ def test_accounts_default_to_sandbox_without_user(
 
 
 def test_switching_environment_changes_visible_accounts(
-    client: TestClient, user_factory, enrollment_factory, account_factory
+    client: TestClient, user_factory, enrollment_factory, account_factory, auth_claims
 ):
+    auth_claims["pla"] = "u:pro"  # switching to / viewing production requires Pro
     user_factory(teller_environment="sandbox")
     sand = enrollment_factory(id="enr_sand", environment="sandbox")
     prod = enrollment_factory(id="enr_prod", environment="production")
