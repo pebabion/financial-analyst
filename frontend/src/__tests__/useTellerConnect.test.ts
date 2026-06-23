@@ -3,13 +3,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const mockGetToken = vi.fn()
 const mockApiFetch = vi.fn()
+// Hoisted so the (also hoisted) vi.mock factory can read it.
+const { settings } = vi.hoisted(() => ({
+  settings: { environment: "sandbox" as "sandbox" | "production" },
+}))
 
 vi.mock("@clerk/clerk-react", () => ({
   useAuth: () => ({ getToken: mockGetToken }),
 }))
 
 vi.mock("@/contexts/SettingsContext", () => ({
-  useSettings: () => ({ environment: "sandbox" }),
+  useSettings: () => ({ environment: settings.environment }),
 }))
 
 vi.mock("@/lib/api", () => ({
@@ -21,6 +25,8 @@ interface SuccessPayload {
   accessToken: string
 }
 interface SetupConfig {
+  applicationId: string
+  environment?: "sandbox" | "development" | "production"
   onSuccess: (payload: SuccessPayload) => Promise<void>
 }
 
@@ -43,6 +49,7 @@ describe("useTellerConnect", () => {
     mockApiFetch.mockReset().mockResolvedValue({})
     openSpy.mockReset()
     capturedConfig = undefined
+    settings.environment = "sandbox"
     installTellerConnect()
   })
 
@@ -76,6 +83,31 @@ describe("useTellerConnect", () => {
       institution_name: "Test Bank",
     })
     expect(userOnSuccess).toHaveBeenCalled()
+  })
+
+  it("connects the sandbox tier in Teller's sandbox environment", async () => {
+    vi.stubEnv("VITE_TELLER_APPLICATION_ID", "app_test")
+    settings.environment = "sandbox"
+    const { useTellerConnect } = await import("@/hooks/useTellerConnect")
+    renderHook(() => useTellerConnect()).result.current.open()
+    expect(capturedConfig?.environment).toBe("sandbox")
+  })
+
+  it("maps the Live tier to Teller's development environment by default", async () => {
+    vi.stubEnv("VITE_TELLER_APPLICATION_ID", "app_test")
+    settings.environment = "production"
+    const { useTellerConnect } = await import("@/hooks/useTellerConnect")
+    renderHook(() => useTellerConnect()).result.current.open()
+    expect(capturedConfig?.environment).toBe("development")
+  })
+
+  it("respects VITE_TELLER_LIVE_ENVIRONMENT to flip Live to production", async () => {
+    vi.stubEnv("VITE_TELLER_APPLICATION_ID", "app_test")
+    vi.stubEnv("VITE_TELLER_LIVE_ENVIRONMENT", "production")
+    settings.environment = "production"
+    const { useTellerConnect } = await import("@/hooks/useTellerConnect")
+    renderHook(() => useTellerConnect()).result.current.open()
+    expect(capturedConfig?.environment).toBe("production")
   })
 
   it("does nothing when the application id is missing", async () => {

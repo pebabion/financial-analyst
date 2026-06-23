@@ -5,6 +5,13 @@ import { apiFetch } from "@/lib/api"
 
 const applicationId = import.meta.env.VITE_TELLER_APPLICATION_ID
 
+// Teller environment that the app's "Live" tier connects in. Defaults to
+// development (free, real banks, <=100 connections); set to "production" to use
+// the paid tier. Sandbox always maps to Teller's sandbox.
+const liveEnvironment = (import.meta.env.VITE_TELLER_LIVE_ENVIRONMENT || "development") as
+  | "development"
+  | "production"
+
 export function useTellerConnect(onSuccess?: () => void) {
   const { getToken } = useAuth()
   const { environment } = useSettings()
@@ -16,9 +23,11 @@ export function useTellerConnect(onSuccess?: () => void) {
       return
     }
 
+    const tellerEnvironment = environment === "sandbox" ? "sandbox" : liveEnvironment
+
     const instance = TellerConnect.setup({
       applicationId,
-      environment,
+      environment: tellerEnvironment,
       onSuccess: async (payload) => {
         try {
           const token = await getToken()
