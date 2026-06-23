@@ -1,8 +1,14 @@
 import { render, screen } from "@testing-library/react"
-import { describe, expect, it, vi } from "vitest"
+import userEvent from "@testing-library/user-event"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const mockHas = vi.fn()
 const mockNavigate = vi.fn()
+const settings = {
+  environment: "sandbox" as "sandbox" | "production",
+  setEnvironment: vi.fn(),
+  loading: false,
+}
 
 vi.mock("@clerk/clerk-react", () => ({
   useAuth: () => ({ has: mockHas, isLoaded: true }),
@@ -13,16 +19,20 @@ vi.mock("react-router-dom", () => ({
 }))
 
 vi.mock("@/contexts/SettingsContext", () => ({
-  useSettings: () => ({
-    environment: "sandbox",
-    setEnvironment: vi.fn(),
-    loading: false,
-  }),
+  useSettings: () => settings,
 }))
 
 import { SettingsPage } from "@/pages/SettingsPage"
 
 describe("SettingsPage", () => {
+  beforeEach(() => {
+    mockHas.mockReset()
+    mockNavigate.mockReset()
+    settings.environment = "sandbox"
+    settings.loading = false
+    settings.setEnvironment = vi.fn()
+  })
+
   it("renders heading and environment options", () => {
     mockHas.mockReturnValue(false)
     render(<SettingsPage />)
@@ -31,10 +41,24 @@ describe("SettingsPage", () => {
     expect(screen.getByText("Live")).toBeInTheDocument()
   })
 
+  it("shows a loading state", () => {
+    settings.loading = true
+    mockHas.mockReturnValue(false)
+    render(<SettingsPage />)
+    expect(screen.getByText("Loading...")).toBeInTheDocument()
+  })
+
   it("shows upgrade button linking to subscription when user has no Pro plan", () => {
     mockHas.mockReturnValue(false)
     render(<SettingsPage />)
     expect(screen.getByText("Upgrade to Pro")).toBeInTheDocument()
+  })
+
+  it("navigates to subscription when clicking upgrade", async () => {
+    mockHas.mockReturnValue(false)
+    render(<SettingsPage />)
+    await userEvent.click(screen.getByText("Upgrade to Pro"))
+    expect(mockNavigate).toHaveBeenCalledWith("/subscription")
   })
 
   it("shows clickable Live option when user has Pro plan", () => {
@@ -43,9 +67,18 @@ describe("SettingsPage", () => {
     expect(screen.queryByText("Upgrade to Pro")).not.toBeInTheDocument()
   })
 
-  it("shows Pro badge when user has no plan", () => {
-    mockHas.mockReturnValue(false)
+  it("clicking Demo selects the sandbox environment", async () => {
+    mockHas.mockReturnValue(true)
+    settings.environment = "production"
     render(<SettingsPage />)
-    expect(screen.getByText("Pro")).toBeInTheDocument()
+    await userEvent.click(screen.getByText("Demo"))
+    expect(settings.setEnvironment).toHaveBeenCalledWith("sandbox")
+  })
+
+  it("clicking Live selects the production environment when Pro", async () => {
+    mockHas.mockReturnValue(true)
+    render(<SettingsPage />)
+    await userEvent.click(screen.getByText("Live"))
+    expect(settings.setEnvironment).toHaveBeenCalledWith("production")
   })
 })

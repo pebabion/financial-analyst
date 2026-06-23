@@ -23,7 +23,6 @@ export default defineConfig({
         "src/__tests__/**",
         "src/components/ui/**",
         "src/types/**",
-        "src/hooks/useTellerConnect.ts",
       ],
       thresholds: {
         branches: 80,

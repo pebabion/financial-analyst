@@ -47,7 +47,9 @@ jobs:
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      - run: pnpm test -- --coverage
+      # NOTE: must be `test:coverage`, not `test -- --coverage` — the latter passes
+      # `--coverage` as a positional filter, silently skipping coverage collection.
+      - run: pnpm test:coverage
       - name: Upload coverage
         uses: actions/upload-artifact@v4
         with:
@@ -150,3 +152,39 @@ jobs:
         with:
           name: backend-coverage
           path: backend/coverage.lcov
+
+  patch-coverage:
+    name: Patch Coverage
+    runs-on: ubuntu-latest
+    needs: [backend-test, frontend-test]
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install "diff-cover>=9.0.0"
+      - name: Download backend coverage
+        uses: actions/download-artifact@v4
+        with:
+          name: backend-coverage
+          path: backend-cov
+      - name: Download frontend coverage
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-coverage
+          path: frontend-cov
+      # lcov SF: paths are relative to each stack dir; rewrite them to repo-root
+      # relative so they match `git diff` paths, then merge into one report.
+      - name: Normalize and merge lcov reports
+        run: |
+          sed 's|^SF:|SF:backend/|' backend-cov/coverage.lcov > combined.lcov
+          sed 's|^SF:|SF:frontend/|' frontend-cov/lcov.info >> combined.lcov
+      - name: Enforce coverage on changed lines
+        run: |
+          git fetch origin "${{ github.base_ref }}" --depth=1
+          diff-cover combined.lcov \
+            --compare-branch "origin/${{ github.base_ref }}" \
+            --fail-under=90

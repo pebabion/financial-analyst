@@ -1,3 +1,4 @@
+import datetime
 import os
 import re
 
@@ -9,6 +10,8 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.core.auth import ensure_user_synced
 from app.core.database import Base, get_db
 from app.main import app
+from app.models.teller import Account, Balance, Enrollment, Transaction
+from app.models.user import User
 
 TEST_USER_ID = "user_test123"
 
@@ -66,3 +69,145 @@ def client(db: Session) -> TestClient:
     yield TestClient(app)
 
     app.dependency_overrides.clear()
+
+
+# ─── Data factories ────────────────────────────────────────────────
+# Reusable builders so tests can seed users/enrollments/accounts in a
+# chosen environment without re-declaring column boilerplate per file.
+
+
+def _now() -> datetime.datetime:
+    return datetime.datetime.now(datetime.UTC)
+
+
+@pytest.fixture
+def user_factory(db: Session):
+    """Create a `users` row. Defaults to the authenticated TEST_USER_ID."""
+
+    def _make(
+        user_id: str = TEST_USER_ID,
+        *,
+        email: str | None = None,
+        name: str | None = None,
+        teller_environment: str = "sandbox",
+    ) -> User:
+        user = User(
+            id=user_id,
+            email=email or f"{user_id}@test.dev",
+            name=name,
+            teller_environment=teller_environment,
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+        return user
+
+    return _make
+
+
+@pytest.fixture
+def enrollment_factory(db: Session):
+    """Create an `enrollments` row tagged with an environment."""
+    counter = {"n": 0}
+
+    def _make(
+        *,
+        user_id: str = TEST_USER_ID,
+        environment: str = "sandbox",
+        institution_id: str = "inst_1",
+        institution_name: str = "Test Bank",
+        access_token: str | None = None,
+        disconnected_at: datetime.datetime | None = None,
+        id: str | None = None,
+    ) -> Enrollment:
+        counter["n"] += 1
+        enr_id = id or f"enr_{counter['n']}"
+        enrollment = Enrollment(
+            id=enr_id,
+            user_id=user_id,
+            access_token=access_token or f"token_{enr_id}",
+            institution_id=institution_id,
+            institution_name=institution_name,
+            environment=environment,
+            disconnected_at=disconnected_at,
+        )
+        db.add(enrollment)
+        db.commit()
+        db.refresh(enrollment)
+        return enrollment
+
+    return _make
+
+
+@pytest.fixture
+def account_factory(db: Session):
+    """Create an `accounts` row (+ optional balance/transaction) for an enrollment."""
+    counter = {"n": 0}
+
+    def _make(
+        enrollment: Enrollment,
+        *,
+        name: str = "Checking",
+        type: str = "depository",
+        subtype: str = "checking",
+        currency: str = "USD",
+        last_four: str = "1234",
+        status: str = "open",
+        id: str | None = None,
+        with_balance: bool = False,
+        with_transaction: bool = False,
+    ) -> Account:
+        counter["n"] += 1
+        acc_id = id or f"acc_{counter['n']}"
+        account = Account(
+            id=acc_id,
+            enrollment_id=enrollment.id,
+            institution_id=enrollment.institution_id,
+            institution_name=enrollment.institution_name,
+            name=name,
+            type=type,
+            subtype=subtype,
+            currency=currency,
+            last_four=last_four,
+            status=status,
+            synced_at=_now(),
+        )
+        db.add(account)
+        db.flush()
+        if with_balance:
+            db.add(Balance(account_id=acc_id, available=1000.00, ledger=1050.00, updated_at=_now()))
+        if with_transaction:
+            db.add(
+                Transaction(
+                    id=f"txn_{acc_id}",
+                    account_id=acc_id,
+                    date=datetime.date(2026, 3, 1),
+                    description="Coffee Shop",
+                    amount=-4.50,
+                    status="posted",
+                    type="card_payment",
+                    category="food_and_drink",
+                    details=None,
+                    synced_at=_now(),
+                )
+            )
+        db.commit()
+        db.refresh(account)
+        return account
+
+    return _make
+
+
+@pytest.fixture
+def sync_uses_test_db(monkeypatch):
+    """Point teller_sync's own SessionLocal at the test database.
+
+    `sync_all()` opens its own session via `app.core.database.SessionLocal`
+    (bound to the real `app` DB), so without this it would never touch
+    `app_test`. Rebinding the name imported into the service module is the
+    standard seam for testing it against the test DB.
+    """
+    import app.services.teller_sync as teller_sync
+
+    monkeypatch.setattr(teller_sync, "SessionLocal", TestSession)
+    return TestSession
