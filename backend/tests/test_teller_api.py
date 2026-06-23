@@ -96,6 +96,17 @@ def test_get_balances_not_found(client: TestClient):
     assert resp.status_code == 404
 
 
+def test_get_balances_authorized_but_missing(
+    client: TestClient, enrollment_factory, account_factory
+):
+    """Account exists and is owned by the user, but has no balance row -> 404."""
+    enr = enrollment_factory()
+    account_factory(enr, id="acc_nobal", with_balance=False)
+    resp = client.get("/api/teller/accounts/acc_nobal/balances")
+    assert resp.status_code == 404
+    assert resp.json()["detail"] == "Balance not found"
+
+
 def test_list_transactions(client: TestClient, db: Session):
     _seed_data(db)
     resp = client.get("/api/teller/accounts/acc_1/transactions")
