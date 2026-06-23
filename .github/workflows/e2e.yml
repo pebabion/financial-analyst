@@ -38,9 +38,12 @@ jobs:
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/app
       REDIS_URL: redis://localhost:6379/0
+      # E2E runs against the *development* Clerk instance (where the test user
+      # lives). VITE_CLERK_PUBLISHABLE_KEY now holds the production pk_live (used
+      # by deploy), so E2E must use the dedicated test key + matching dev secret.
       CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
-      CLERK_PUBLISHABLE_KEY: ${{ secrets.VITE_CLERK_PUBLISHABLE_KEY }}
-      VITE_CLERK_PUBLISHABLE_KEY: ${{ secrets.VITE_CLERK_PUBLISHABLE_KEY }}
+      CLERK_PUBLISHABLE_KEY: ${{ secrets.VITE_CLERK_PUBLISHABLE_KEY_TEST }}
+      VITE_CLERK_PUBLISHABLE_KEY: ${{ secrets.VITE_CLERK_PUBLISHABLE_KEY_TEST }}
       VITE_TELLER_APPLICATION_ID: ${{ secrets.VITE_TELLER_APPLICATION_ID }}
       VITE_CLERK_PRO_PLAN_ID: ${{ secrets.VITE_CLERK_PRO_PLAN_ID }}
       E2E_CLERK_USER_EMAIL: ${{ secrets.E2E_CLERK_USER_EMAIL }}
