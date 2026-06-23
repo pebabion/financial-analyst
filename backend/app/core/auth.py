@@ -62,6 +62,12 @@ def get_current_user_id(request: Request) -> str:
     return user_id
 
 
+def get_auth_claims(request: Request) -> dict:
+    """Return the verified Clerk session claims (incl. billing `pla`/`fea`)."""
+    return verify_request(request)
+
+
+CurrentClaims = Depends(get_auth_claims)
 _CurrentUserIdRaw = Depends(get_current_user_id)
 _CurrentDBForAuth = Depends(get_db)
 

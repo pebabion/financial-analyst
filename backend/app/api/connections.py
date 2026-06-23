@@ -1,11 +1,12 @@
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.core.auth import CurrentUserId
+from app.core.auth import CurrentClaims, CurrentUserId
 from app.core.config import settings
 from app.core.database import CurrentDB
+from app.core.entitlements import effective_environment, has_live_access
 from app.models.teller import Enrollment
 from app.models.user import User
 from app.schemas.teller import CreateEnrollmentRequest, EnrollmentResponse
@@ -19,9 +20,13 @@ def get_config():
 
 
 @router.get("", response_model=list[EnrollmentResponse])
-def list_connections(user_id: str = CurrentUserId, db: Session = CurrentDB):
+def list_connections(
+    claims: dict = CurrentClaims,
+    user_id: str = CurrentUserId,
+    db: Session = CurrentDB,
+):
     user = db.query(User).filter(User.id == user_id).first()
-    env = user.teller_environment if user else "sandbox"
+    env = effective_environment(user.teller_environment if user else None, claims)
     enrollments = (
         db.query(Enrollment)
         .filter(Enrollment.user_id == user_id, Enrollment.environment == env)
@@ -42,11 +47,18 @@ def list_connections(user_id: str = CurrentUserId, db: Session = CurrentDB):
 @router.post("", response_model=EnrollmentResponse, status_code=201)
 def create_connection(
     body: CreateEnrollmentRequest,
+    claims: dict = CurrentClaims,
     user_id: str = CurrentUserId,
     db: Session = CurrentDB,
 ):
     user = db.query(User).filter(User.id == user_id).first()
     env = user.teller_environment if user else "sandbox"
+    # Defense in depth: don't persist a live enrollment without entitlement.
+    if env == "production" and not has_live_access(claims):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Live access requires a Pro subscription",
+        )
     enrollment = Enrollment(
         id=body.enrollment_id,
         user_id=user_id,
