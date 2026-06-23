@@ -10,7 +10,7 @@ import {
   Sparkles,
 } from "lucide-react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
-import { Badge } from "@/components/ui/badge"
+import { EnvironmentBadge } from "@/components/EnvironmentBadge"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -32,7 +32,6 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from "@/components/ui/sidebar"
-import { useSettings } from "@/contexts/SettingsContext"
 
 const navItems = [
   { title: "Accounts", href: "/", icon: CreditCard },
@@ -45,7 +44,6 @@ export function AppSidebar() {
   const navigate = useNavigate()
   const { user } = useUser()
   const { signOut } = useClerk()
-  const { environment } = useSettings()
 
   return (
     <Sidebar collapsible="icon">
@@ -58,12 +56,7 @@ export function AppSidebar() {
               </div>
               <div className="grid flex-1 text-left text-sm leading-tight">
                 <span className="truncate font-semibold">Finance</span>
-                <Badge
-                  variant={environment === "sandbox" ? "secondary" : "default"}
-                  className="w-fit text-[10px] px-1.5 py-0"
-                >
-                  {environment === "sandbox" ? "Demo" : "Live"}
-                </Badge>
+                <EnvironmentBadge className="text-[10px] px-1.5 py-0" />
               </div>
             </SidebarMenuButton>
           </SidebarMenuItem>

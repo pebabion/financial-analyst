@@ -16,6 +16,10 @@ vi.mock("@/components/ui/sidebar", () => ({
   SidebarTrigger: () => <button type="button">trigger</button>,
 }))
 
+vi.mock("@/contexts/SettingsContext", () => ({
+  useSettings: () => ({ environment: "sandbox" }),
+}))
+
 import { AppLayout } from "@/components/AppLayout"
 
 describe("AppLayout", () => {
@@ -23,5 +27,10 @@ describe("AppLayout", () => {
     render(<AppLayout />)
     expect(screen.getByTestId("sidebar")).toBeInTheDocument()
     expect(screen.getByTestId("outlet")).toBeInTheDocument()
+  })
+
+  it("shows the environment badge in the header", () => {
+    render(<AppLayout />)
+    expect(screen.getByText("Demo")).toBeInTheDocument()
   })
 })
