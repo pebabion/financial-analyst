@@ -1,0 +1,49 @@
+/* ─────────────────────────────────────────────────────────────────────────
+ * Typography scale — named type styles exposed as Tailwind utilities.
+ * Prefer these over ad-hoc `text-xl font-semibold` combinations so headings
+ * stay consistent. Usage: <h1 class="type-title">…</h1>
+ * ───────────────────────────────────────────────────────────────────────── */
+
+@utility type-display {
+  font-size: 2.25rem; /* 36px */
+  line-height: 2.5rem;
+  letter-spacing: -0.02em;
+  font-weight: 600;
+}
+
+@utility type-title {
+  font-size: 1.5rem; /* 24px */
+  line-height: 2rem;
+  letter-spacing: -0.01em;
+  font-weight: 600;
+}
+
+@utility type-heading {
+  font-size: 1.125rem; /* 18px */
+  line-height: 1.75rem;
+  font-weight: 600;
+}
+
+@utility type-body {
+  font-size: 0.875rem; /* 14px */
+  line-height: 1.25rem;
+  font-weight: 400;
+}
+
+@utility type-label {
+  font-size: 0.875rem; /* 14px */
+  line-height: 1.25rem;
+  font-weight: 500;
+}
+
+@utility type-caption {
+  font-size: 0.75rem; /* 12px */
+  line-height: 1rem;
+  color: var(--muted-foreground);
+}
+
+/* Tabular figures — use on any monetary / numeric column so digits align. */
+@utility numeric {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
