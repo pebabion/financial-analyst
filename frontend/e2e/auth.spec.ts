@@ -22,7 +22,7 @@ test.describe("Authentication", () => {
     })
 
     await expect(page.getByRole("link", { name: "Chat" })).toBeVisible()
-    await expect(page.getByText("Finance")).toBeVisible()
+    await expect(page.getByText("Finance", { exact: true })).toBeVisible()
     await expect(
       page.getByRole("heading", { name: "Chat about your finances" }),
     ).toBeVisible()

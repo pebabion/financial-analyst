@@ -2,7 +2,7 @@ import { expect, test } from "./fixtures"
 
 test.describe("Navigation", () => {
   test("sidebar shows all nav items", async ({ page }) => {
-    await expect(page.getByText("Finance")).toBeVisible()
+    await expect(page.getByText("Finance", { exact: true })).toBeVisible()
     await expect(page.getByRole("link", { name: "Chat" })).toBeVisible()
     await expect(page.getByRole("link", { name: "Settings" })).toBeVisible()
   })
