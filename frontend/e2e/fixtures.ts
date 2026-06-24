@@ -21,8 +21,8 @@ export const test = base.extend({
       },
     })
 
-    // Wait for the dashboard to load after sign-in
-    await expect(page.getByRole("link", { name: "Accounts" })).toBeVisible({ timeout: 15000 })
+    // Wait for the app shell to load after sign-in
+    await expect(page.getByRole("link", { name: "Chat" })).toBeVisible({ timeout: 15000 })
     await use(page)
   },
 })
