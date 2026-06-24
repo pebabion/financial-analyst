@@ -22,7 +22,7 @@ export const test = base.extend({
     })
 
     // Wait for the app shell to load after sign-in
-    await expect(page.getByRole("link", { name: "Chat" })).toBeVisible({ timeout: 15000 })
+    await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible({ timeout: 15000 })
     await use(page)
   },
 })
