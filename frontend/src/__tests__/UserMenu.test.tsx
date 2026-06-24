@@ -1,17 +1,18 @@
 import { render, screen } from "@testing-library/react"
-import { describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const mockNavigate = vi.fn()
 const mockSignOut = vi.fn()
 
+const fullUser = {
+  fullName: "Test User",
+  imageUrl: "https://example.com/avatar.png",
+  primaryEmailAddress: { emailAddress: "test@example.com" },
+}
+let mockUser: Record<string, unknown> | null = fullUser
+
 vi.mock("@clerk/clerk-react", () => ({
-  useUser: () => ({
-    user: {
-      fullName: "Test User",
-      imageUrl: "https://example.com/avatar.png",
-      primaryEmailAddress: { emailAddress: "test@example.com" },
-    },
-  }),
+  useUser: () => ({ user: mockUser }),
   useClerk: () => ({ signOut: mockSignOut }),
 }))
 
@@ -51,11 +52,25 @@ import userEvent from "@testing-library/user-event"
 import { UserMenu } from "@/components/UserMenu"
 
 describe("UserMenu", () => {
+  beforeEach(() => {
+    mockUser = fullUser
+    mockNavigate.mockReset()
+    mockSignOut.mockReset()
+  })
+
   it("shows the user identity and environment", () => {
     render(<UserMenu />)
     expect(screen.getByText("Test User")).toBeInTheDocument()
     expect(screen.getByText("test@example.com")).toBeInTheDocument()
     expect(screen.getByText("Demo")).toBeInTheDocument()
+  })
+
+  it("falls back gracefully when user details are missing", () => {
+    mockUser = null
+    render(<UserMenu />)
+    // Name falls back to "User"; missing email renders nothing extra.
+    expect(screen.getByText("User")).toBeInTheDocument()
+    expect(screen.getByRole("img", { name: "User" })).toBeInTheDocument()
   })
 
   it("navigates to Settings and Subscription", async () => {
