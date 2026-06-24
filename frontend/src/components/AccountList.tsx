@@ -10,7 +10,7 @@ interface AccountListProps {
 export function AccountList({ accounts, selectedId, onSelect }: AccountListProps) {
   return (
     <div className="space-y-3">
-      <h2 className="text-lg font-semibold">Accounts</h2>
+      <h2 className="type-heading">Accounts</h2>
       {accounts.map((account) => (
         <Card
           key={account.id}
