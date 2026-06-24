@@ -2,7 +2,7 @@ import { expect, test } from "./fixtures"
 
 test.describe("Navigation", () => {
   test("chat landing shows the account menu", async ({ page }) => {
-    await expect(page.getByRole("heading", { name: "Chat about your finances" })).toBeVisible()
+    await expect(page.getByText("What can I help you with today?")).toBeVisible()
     await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible()
   })
 
@@ -28,6 +28,6 @@ test.describe("Navigation", () => {
     await page.goto("/settings/accounts")
     await page.getByRole("link", { name: "Back to chat" }).click()
     await expect(page).toHaveURL("/")
-    await expect(page.getByRole("heading", { name: "Chat about your finances" })).toBeVisible()
+    await expect(page.getByText("What can I help you with today?")).toBeVisible()
   })
 })

@@ -1,20 +1,43 @@
 import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import { ChatPage } from "@/pages/ChatPage"
+let mockUser: { firstName?: string | null } | null = { firstName: "Kelvin" }
+
+vi.mock("@clerk/clerk-react", () => ({
+  useUser: () => ({ user: mockUser }),
+}))
+
+import { ChatPage, greetingForHour } from "@/pages/ChatPage"
+
+describe("greetingForHour", () => {
+  it("returns a greeting for each part of the day", () => {
+    expect(greetingForHour(8)).toBe("Good morning")
+    expect(greetingForHour(13)).toBe("Good afternoon")
+    expect(greetingForHour(20)).toBe("Good evening")
+  })
+})
 
 describe("ChatPage", () => {
-  it("renders the empty state with prompt suggestions", () => {
+  beforeEach(() => {
+    mockUser = { firstName: "Kelvin" }
+  })
+
+  it("greets the user by name with a prompt and suggestions", () => {
     render(<ChatPage />)
-    expect(
-      screen.getByRole("heading", { level: 1, name: "Chat about your finances" }),
-    ).toBeInTheDocument()
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/, Kelvin$/)
+    expect(screen.getByText("What can I help you with today?")).toBeInTheDocument()
     expect(
       screen.getByRole("button", { name: "How much did I spend last month?" }),
     ).toBeInTheDocument()
     // No message thread before the user sends anything.
     expect(screen.queryByTestId("chat-messages")).not.toBeInTheDocument()
+  })
+
+  it("falls back to a generic greeting when the name is missing", () => {
+    mockUser = null
+    render(<ChatPage />)
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/, there$/)
   })
 
   it("disables the send button until there is input", async () => {

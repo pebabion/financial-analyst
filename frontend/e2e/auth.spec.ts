@@ -22,8 +22,6 @@ test.describe("Authentication", () => {
     })
 
     await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible()
-    await expect(
-      page.getByRole("heading", { name: "Chat about your finances" }),
-    ).toBeVisible()
+    await expect(page.getByText("What can I help you with today?")).toBeVisible()
   })
 })
