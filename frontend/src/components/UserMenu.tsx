@@ -7,7 +7,6 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
@@ -34,15 +33,13 @@ export function UserMenu() {
         />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" sideOffset={8} className="min-w-56">
-        <DropdownMenuLabel>
-          <div className="flex flex-col gap-1">
-            <span className="truncate font-medium text-sm">{user?.fullName ?? "User"}</span>
-            <span className="truncate text-muted-foreground text-xs">
-              {user?.primaryEmailAddress?.emailAddress ?? ""}
-            </span>
-            <EnvironmentBadge className="mt-1 text-[10px]" />
-          </div>
-        </DropdownMenuLabel>
+        <div className="flex flex-col gap-1 px-1.5 py-1">
+          <span className="truncate font-medium text-sm">{user?.fullName ?? "User"}</span>
+          <span className="truncate text-muted-foreground text-xs">
+            {user?.primaryEmailAddress?.emailAddress ?? ""}
+          </span>
+          <EnvironmentBadge className="mt-1 text-[10px]" />
+        </div>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
           <DropdownMenuItem onClick={() => navigate("/settings")}>
