@@ -20,7 +20,7 @@ export function SubscriptionPage() {
   if (!isLoaded || isLoading) {
     return (
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 py-8">
-        <h1 className="text-2xl font-bold">Subscription</h1>
+        <h1 className="type-title">Subscription</h1>
         <p className="text-muted-foreground">Loading...</p>
       </div>
     )
@@ -29,7 +29,7 @@ export function SubscriptionPage() {
   if (error) {
     return (
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 py-8">
-        <h1 className="text-2xl font-bold">Subscription</h1>
+        <h1 className="type-title">Subscription</h1>
         <div className="rounded-lg border border-destructive/50 bg-destructive/5 p-5">
           <p className="text-sm font-medium text-destructive">Failed to load subscription</p>
           <p className="mt-1 text-sm text-muted-foreground">{error.message}</p>
@@ -44,7 +44,7 @@ export function SubscriptionPage() {
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-8 py-8">
       <div>
-        <h1 className="text-2xl font-bold">Subscription</h1>
+        <h1 className="type-title">Subscription</h1>
         <p className="mt-1 text-sm text-muted-foreground">Manage your plan and billing</p>
       </div>
 
@@ -82,7 +82,7 @@ export function SubscriptionPage() {
               <h2 className="text-sm font-medium">Next payment</h2>
               <div className="rounded-lg border border-border p-5">
                 <div className="flex items-center justify-between">
-                  <span className="text-2xl font-semibold">
+                  <span className="type-title numeric">
                     {subscription.nextPayment.amount.amountFormatted}
                   </span>
                   <span className="text-sm text-muted-foreground">

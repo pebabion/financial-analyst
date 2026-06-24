@@ -9,6 +9,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { formatCurrency } from "@/lib/formatters"
+import { cn } from "@/lib/utils"
 import type { Transaction } from "@/types/teller"
 
 interface TransactionListProps {
@@ -53,7 +54,12 @@ export function TransactionList({ transactions, loading }: TransactionListProps)
               <TableRow key={txn.id}>
                 <TableCell className="whitespace-nowrap">{txn.date}</TableCell>
                 <TableCell>{txn.description}</TableCell>
-                <TableCell className="whitespace-nowrap text-right font-mono">
+                <TableCell
+                  className={cn(
+                    "numeric whitespace-nowrap text-right",
+                    Number(txn.amount) < 0 ? "text-negative" : "text-positive",
+                  )}
+                >
                   {formatCurrency(txn.amount)}
                 </TableCell>
                 <TableCell>

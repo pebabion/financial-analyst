@@ -16,7 +16,7 @@ export function SettingsPage() {
   if (loading || !isLoaded) {
     return (
       <div className="mx-auto flex w-full max-w-xl flex-col gap-6 py-8">
-        <h1 className="text-2xl font-bold">Settings</h1>
+        <h1 className="type-title">Settings</h1>
         <p className="text-muted-foreground">Loading...</p>
       </div>
     )
@@ -25,7 +25,7 @@ export function SettingsPage() {
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-8 py-8">
       <div>
-        <h1 className="text-2xl font-bold">Settings</h1>
+        <h1 className="type-title">Settings</h1>
         <p className="mt-1 text-sm text-muted-foreground">Manage your account preferences</p>
       </div>
 

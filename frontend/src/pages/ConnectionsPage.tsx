@@ -45,7 +45,7 @@ export function ConnectionsPage() {
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Connections</h1>
+        <h1 className="type-title">Connections</h1>
         <Button onClick={open}>Connect a Bank</Button>
       </div>
 
