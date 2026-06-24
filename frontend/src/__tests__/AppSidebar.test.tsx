@@ -70,9 +70,9 @@ import { AppSidebar } from "@/components/AppSidebar"
 describe("AppSidebar", () => {
   it("renders navigation items", () => {
     render(<AppSidebar />)
-    expect(screen.getByText("Accounts")).toBeInTheDocument()
-    expect(screen.getByText("Connections")).toBeInTheDocument()
-    expect(screen.getByText("Worker")).toBeInTheDocument()
+    expect(screen.getByText("Chat")).toBeInTheDocument()
+    // "Settings" appears both as a nav item and in the footer dropdown.
+    expect(screen.getAllByText("Settings")).toHaveLength(2)
   })
 
   it("renders user info", () => {
@@ -89,7 +89,6 @@ describe("AppSidebar", () => {
 
   it("renders dropdown menu items", () => {
     render(<AppSidebar />)
-    expect(screen.getByText("Settings")).toBeInTheDocument()
     expect(screen.getByText("Subscription")).toBeInTheDocument()
     expect(screen.getByText("Log out")).toBeInTheDocument()
   })
