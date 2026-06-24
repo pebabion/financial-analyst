@@ -67,6 +67,7 @@ Full-stack financial dashboard that syncs bank data via the Teller API.
 - `hooks/useApi.ts` — Generic data fetching hook that injects Clerk auth token.
 - `hooks/useTellerConnect.ts` — Wraps Teller Connect widget; posts enrollment to backend on success.
 - `lib/api.ts` — `apiFetch()` helper: base URL `http://localhost:8000/api`, adds Bearer token.
+- `components/ui/` — design-system component library (barrel: `@/components/ui`). Layered tokens in `src/styles/` (primitives → semantic → typography). Conventions, token rules, and Storybook usage: **`docs/design-system.md`**. Follow it when adding/editing UI.
 - Path alias: `@/` maps to `src/`.
 
 **Data flow:** Users link banks via Teller Connect → enrollment saved to DB → ARQ worker syncs accounts/balances/transactions on schedule → frontend reads from backend API.
