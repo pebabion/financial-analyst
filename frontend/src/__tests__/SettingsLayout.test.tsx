@@ -1,0 +1,46 @@
+import { render, screen } from "@testing-library/react"
+import { describe, expect, it, vi } from "vitest"
+
+vi.mock("react-router-dom", () => ({
+  NavLink: ({
+    children,
+    to,
+    className,
+  }: {
+    children: React.ReactNode
+    to: string
+    className?: (state: { isActive: boolean }) => string
+  }) => (
+    <a
+      href={to}
+      className={typeof className === "function" ? className({ isActive: false }) : undefined}
+    >
+      {children}
+    </a>
+  ),
+  Outlet: () => <div data-testid="outlet" />,
+}))
+
+import { SettingsLayout } from "@/components/SettingsLayout"
+
+describe("SettingsLayout", () => {
+  it("renders the heading and routed outlet", () => {
+    render(<SettingsLayout />)
+    expect(screen.getByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument()
+    expect(screen.getByTestId("outlet")).toBeInTheDocument()
+  })
+
+  it("renders a tab for each settings sub-route", () => {
+    render(<SettingsLayout />)
+    const tabs: [string, string][] = [
+      ["Accounts", "/settings/accounts"],
+      ["Connections", "/settings/connections"],
+      ["Environment", "/settings/environment"],
+      ["Worker", "/settings/worker"],
+    ]
+    for (const [label, href] of tabs) {
+      const link = screen.getByRole("link", { name: label })
+      expect(link).toHaveAttribute("href", href)
+    }
+  })
+})

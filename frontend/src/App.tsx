@@ -1,8 +1,10 @@
 import { ClerkProvider, SignedIn, SignedOut, SignIn } from "@clerk/clerk-react"
-import { BrowserRouter, Route, Routes } from "react-router-dom"
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom"
 import { AppLayout } from "@/components/AppLayout"
+import { SettingsLayout } from "@/components/SettingsLayout"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { SettingsProvider } from "@/contexts/SettingsContext"
+import { ChatPage } from "@/pages/ChatPage"
 import { ConnectionsPage } from "@/pages/ConnectionsPage"
 import { DashboardPage } from "@/pages/DashboardPage"
 import { SettingsPage } from "@/pages/SettingsPage"
@@ -42,11 +44,19 @@ export default function App() {
                   </ProtectedRoute>
                 }
               >
-                <Route path="/" element={<DashboardPage />} />
-                <Route path="/connections" element={<ConnectionsPage />} />
-                <Route path="/settings" element={<SettingsPage />} />
+                {/* Landing: finance chat */}
+                <Route path="/" element={<ChatPage />} />
+
+                {/* Settings hub with sub-routes */}
+                <Route path="/settings" element={<SettingsLayout />}>
+                  <Route index element={<Navigate to="/settings/accounts" replace />} />
+                  <Route path="accounts" element={<DashboardPage />} />
+                  <Route path="connections" element={<ConnectionsPage />} />
+                  <Route path="environment" element={<SettingsPage />} />
+                  <Route path="worker" element={<WorkerStatusPage />} />
+                </Route>
+
                 <Route path="/subscription" element={<SubscriptionPage />} />
-                <Route path="/worker" element={<WorkerStatusPage />} />
               </Route>
             </Routes>
           </SettingsProvider>

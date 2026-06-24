@@ -1,14 +1,5 @@
 import { useClerk, useUser } from "@clerk/clerk-react"
-import {
-  Activity,
-  ChevronsUpDown,
-  CreditCard,
-  Landmark,
-  Link2,
-  LogOut,
-  Settings,
-  Sparkles,
-} from "lucide-react"
+import { ChevronsUpDown, Landmark, LogOut, MessageSquare, Settings, Sparkles } from "lucide-react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
 import { EnvironmentBadge } from "@/components/EnvironmentBadge"
 import {
@@ -34,9 +25,8 @@ import {
 } from "@/components/ui/sidebar"
 
 const navItems = [
-  { title: "Accounts", href: "/", icon: CreditCard },
-  { title: "Connections", href: "/connections", icon: Link2 },
-  { title: "Worker", href: "/worker", icon: Activity },
+  { title: "Chat", href: "/", icon: MessageSquare },
+  { title: "Settings", href: "/settings", icon: Settings },
 ]
 
 export function AppSidebar() {
@@ -71,7 +61,7 @@ export function AppSidebar() {
               {navItems.map((item) => (
                 <SidebarMenuItem key={item.href}>
                   <SidebarMenuButton
-                    isActive={pathname === item.href}
+                    isActive={item.href === "/" ? pathname === "/" : pathname.startsWith(item.href)}
                     tooltip={item.title}
                     render={<Link to={item.href} />}
                   >

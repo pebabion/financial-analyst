@@ -36,7 +36,7 @@ describe("SettingsPage", () => {
   it("renders heading and environment options", () => {
     mockHas.mockReturnValue(false)
     render(<SettingsPage />)
-    expect(screen.getByText("Settings")).toBeInTheDocument()
+    expect(screen.getByRole("heading", { level: 1, name: "Environment" })).toBeInTheDocument()
     expect(screen.getByText("Demo")).toBeInTheDocument()
     expect(screen.getByText("Live")).toBeInTheDocument()
   })
