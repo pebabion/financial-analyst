@@ -18,6 +18,9 @@ vi.mock("react-router-dom", () => ({
       {children}
     </a>
   ),
+  Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
+    <a href={to}>{children}</a>
+  ),
   Outlet: () => <div data-testid="outlet" />,
 }))
 
@@ -28,6 +31,11 @@ describe("SettingsLayout", () => {
     render(<SettingsLayout />)
     expect(screen.getByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument()
     expect(screen.getByTestId("outlet")).toBeInTheDocument()
+  })
+
+  it("links back to the chat", () => {
+    render(<SettingsLayout />)
+    expect(screen.getByRole("link", { name: "Back to chat" })).toHaveAttribute("href", "/")
   })
 
   it("renders a tab for each settings sub-route", () => {

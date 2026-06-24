@@ -1,4 +1,5 @@
-import { NavLink, Outlet } from "react-router-dom"
+import { ArrowLeft } from "lucide-react"
+import { Link, NavLink, Outlet } from "react-router-dom"
 import { cn } from "@/lib/utils"
 
 const tabs = [
@@ -11,6 +12,13 @@ const tabs = [
 export function SettingsLayout() {
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 py-6">
+      <Link
+        to="/"
+        className="flex w-fit items-center gap-1.5 type-label text-muted-foreground transition-colors hover:text-foreground"
+      >
+        <ArrowLeft className="size-4" />
+        Back to chat
+      </Link>
       <h1 className="type-title">Settings</h1>
       <nav className="flex gap-1 border-b">
         {tabs.map((t) => (
