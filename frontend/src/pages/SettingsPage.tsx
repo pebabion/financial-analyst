@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom"
 import { SectionHeading } from "@/components/SectionHeading"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
 import { useSettings } from "@/contexts/SettingsContext"
 import { cn } from "@/lib/utils"
 
@@ -18,7 +19,17 @@ export function SettingsPage() {
     return (
       <div className="flex flex-col gap-6">
         <SectionHeading title="Environment" description="Choose which data this workspace uses." />
-        <p className="type-body text-muted-foreground">Loading…</p>
+        <div className="flex flex-col gap-3">
+          {["e1", "e2"].map((e) => (
+            <div key={e} className="flex items-start gap-4 rounded-xl border p-4">
+              <Skeleton className="size-5 rounded" />
+              <div className="flex-1 space-y-2">
+                <Skeleton className="h-4 w-24" />
+                <Skeleton className="h-3 w-full max-w-sm" />
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     )
   }

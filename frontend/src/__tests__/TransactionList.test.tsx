@@ -33,9 +33,10 @@ const transactions: Transaction[] = [
 ]
 
 describe("TransactionList", () => {
-  it("shows loading state", () => {
-    render(<TransactionList transactions={null} loading={true} />)
-    expect(screen.getByText("Loading transactions...")).toBeInTheDocument()
+  it("shows a skeleton while loading", () => {
+    const { container } = render(<TransactionList transactions={null} loading={true} />)
+    expect(container.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0)
+    expect(screen.queryByText(/loading/i)).not.toBeInTheDocument()
   })
 
   it("shows empty state", () => {

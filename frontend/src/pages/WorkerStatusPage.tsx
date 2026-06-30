@@ -3,6 +3,7 @@ import { useCallback, useState } from "react"
 import { SectionHeading } from "@/components/SectionHeading"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Skeleton } from "@/components/ui/skeleton"
 import { StatCard } from "@/components/ui/stat-card"
 import { StatusBadge } from "@/components/ui/status-badge"
 import {
@@ -74,7 +75,17 @@ export function WorkerStatusPage() {
         </CardHeader>
         <CardContent className="space-y-4">
           {healthLoading ? (
-            <p className="text-muted-foreground">Checking...</p>
+            <div className="space-y-4">
+              <Skeleton className="h-5 w-40" />
+              <div className="flex gap-6 rounded-md bg-muted/50 px-4 py-3">
+                {["s1", "s2", "s3", "s4", "s5"].map((s) => (
+                  <div key={s} className="flex flex-1 flex-col items-center gap-2">
+                    <Skeleton className="h-6 w-10" />
+                    <Skeleton className="h-3 w-14" />
+                  </div>
+                ))}
+              </div>
+            </div>
           ) : health ? (
             <>
               <div className="flex items-center gap-3">
@@ -146,7 +157,16 @@ export function WorkerStatusPage() {
         </CardHeader>
         <CardContent>
           {jobsLoading ? (
-            <p className="text-muted-foreground">Loading...</p>
+            <div className="space-y-3">
+              {["j1", "j2", "j3", "j4", "j5"].map((j) => (
+                <div key={j} className="flex items-center gap-4">
+                  <Skeleton className="h-4 w-28" />
+                  <Skeleton className="h-4 flex-1" />
+                  <Skeleton className="h-4 w-20" />
+                  <Skeleton className="h-4 w-24" />
+                </div>
+              ))}
+            </div>
           ) : jobs && jobs.length > 0 ? (
             <Table>
               <TableHeader>

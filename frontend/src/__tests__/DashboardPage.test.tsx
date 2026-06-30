@@ -32,10 +32,11 @@ describe("DashboardPage", () => {
     mockFetch.mockReset()
   })
 
-  it("shows loading state", () => {
+  it("shows skeletons while loading accounts", () => {
     mockFetch.mockReturnValue(new Promise(() => {}))
-    render(<DashboardPage />)
-    expect(screen.getByText("Loading accounts...")).toBeInTheDocument()
+    const { container } = render(<DashboardPage />)
+    expect(container.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0)
+    expect(screen.queryByText(/loading/i)).not.toBeInTheDocument()
   })
 
   it("shows select prompt when no account selected", async () => {

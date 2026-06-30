@@ -18,11 +18,12 @@ describe("WorkerStatusPage", () => {
     mockFetch.mockReset()
   })
 
-  it("shows loading state", () => {
+  it("shows skeletons while loading", () => {
     // Never resolve fetches so it stays loading
     mockFetch.mockReturnValue(new Promise(() => {}))
-    render(<WorkerStatusPage />)
-    expect(screen.getByText("Checking...")).toBeInTheDocument()
+    const { container } = render(<WorkerStatusPage />)
+    expect(container.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0)
+    expect(screen.queryByText("Checking...")).not.toBeInTheDocument()
   })
 
   it("renders health data when online", async () => {
