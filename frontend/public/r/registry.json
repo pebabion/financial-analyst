@@ -1,0 +1,86 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry.json",
+  "name": "financier",
+  "homepage": "https://financier.pebabion.com",
+  "items": [
+    {
+      "name": "utils",
+      "type": "registry:lib",
+      "title": "cn() utility",
+      "description": "Class-name merge helper (clsx + tailwind-merge).",
+      "dependencies": ["clsx", "tailwind-merge"],
+      "files": [{ "path": "src/lib/utils.ts", "type": "registry:lib" }]
+    },
+    {
+      "name": "tokens",
+      "type": "registry:file",
+      "title": "Design tokens",
+      "description": "Layered design tokens: color primitives, semantic tokens, and the type scale (type-display … type-caption, finance colors).",
+      "files": [
+        {
+          "path": "src/styles/primitives.css",
+          "type": "registry:file",
+          "target": "src/styles/primitives.css"
+        },
+        {
+          "path": "src/styles/tokens.css",
+          "type": "registry:file",
+          "target": "src/styles/tokens.css"
+        },
+        {
+          "path": "src/styles/typography.css",
+          "type": "registry:file",
+          "target": "src/styles/typography.css"
+        }
+      ]
+    },
+    {
+      "name": "button",
+      "type": "registry:ui",
+      "title": "Button",
+      "description": "Button built on Base UI with CVA variants.",
+      "dependencies": ["@base-ui/react", "class-variance-authority"],
+      "registryDependencies": ["https://financier.pebabion.com/r/utils.json"],
+      "files": [{ "path": "src/components/ui/button.tsx", "type": "registry:ui" }]
+    },
+    {
+      "name": "badge",
+      "type": "registry:ui",
+      "title": "Badge",
+      "description": "Badge built on Base UI with CVA variants.",
+      "dependencies": ["@base-ui/react", "class-variance-authority"],
+      "registryDependencies": ["https://financier.pebabion.com/r/utils.json"],
+      "files": [{ "path": "src/components/ui/badge.tsx", "type": "registry:ui" }]
+    },
+    {
+      "name": "skeleton",
+      "type": "registry:ui",
+      "title": "Skeleton",
+      "description": "Animated placeholder for loading states.",
+      "registryDependencies": ["https://financier.pebabion.com/r/utils.json"],
+      "files": [{ "path": "src/components/ui/skeleton.tsx", "type": "registry:ui" }]
+    },
+    {
+      "name": "status-badge",
+      "type": "registry:ui",
+      "title": "Status badge",
+      "description": "Badge that maps a status string to a finance-tinted variant.",
+      "registryDependencies": ["https://financier.pebabion.com/r/badge.json"],
+      "files": [{ "path": "src/components/ui/status-badge.tsx", "type": "registry:ui" }]
+    },
+    {
+      "name": "stat-card",
+      "type": "registry:ui",
+      "title": "Stat card",
+      "description": "Label + value pair for compact metrics.",
+      "files": [{ "path": "src/components/ui/stat-card.tsx", "type": "registry:ui" }]
+    },
+    {
+      "name": "section-heading",
+      "type": "registry:component",
+      "title": "Section heading",
+      "description": "Settings/section header: title, optional description, and an optional right-aligned action.",
+      "files": [{ "path": "src/components/SectionHeading.tsx", "type": "registry:component" }]
+    }
+  ]
+}
