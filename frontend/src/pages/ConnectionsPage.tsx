@@ -1,17 +1,28 @@
 import { useAuth } from "@clerk/clerk-react"
 import { useCallback, useState } from "react"
+import { SectionHeading } from "@/components/SectionHeading"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { useApi } from "@/hooks/useApi"
 import { useTellerConnect } from "@/hooks/useTellerConnect"
 import { apiFetch } from "@/lib/api"
 import { formatDate } from "@/lib/formatters"
+import { cn } from "@/lib/utils"
 
 interface Enrollment {
   id: string
   institution_name: string
   created_at: string
   disconnected_at: string | null
+}
+
+/** First letters of the first two words, e.g. "Bank of America" -> "BA". */
+function initials(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? "")
+    .join("")
 }
 
 export function ConnectionsPage() {
@@ -41,67 +52,83 @@ export function ConnectionsPage() {
 
   const active = enrollments?.filter((e) => !e.disconnected_at) ?? []
   const disconnected = enrollments?.filter((e) => e.disconnected_at) ?? []
+  const isEmpty = active.length === 0 && disconnected.length === 0
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
-      <div className="flex items-center justify-between">
-        <h1 className="type-title">Connections</h1>
-        <Button onClick={open}>Connect a Bank</Button>
-      </div>
+    <div className="flex flex-col gap-6">
+      <SectionHeading
+        title="Connections"
+        description="Banks linked through Teller. We sync balances and transactions on a schedule."
+        action={<Button onClick={open}>Connect a bank</Button>}
+      />
 
       {loading ? (
-        <p className="text-muted-foreground">Loading...</p>
-      ) : active.length === 0 && disconnected.length === 0 ? (
-        <Card>
-          <CardContent className="py-12 text-center">
-            <p className="text-muted-foreground">
-              No bank connections yet. Click "Connect a Bank" to get started.
-            </p>
-          </CardContent>
-        </Card>
+        <p className="type-body text-muted-foreground">Loading…</p>
+      ) : isEmpty ? (
+        <div className="rounded-xl border border-dashed py-12 text-center">
+          <p className="type-body text-muted-foreground">
+            No bank connections yet. Connect a bank to start syncing your accounts.
+          </p>
+        </div>
       ) : (
-        <>
+        <div className="flex flex-col gap-6">
           {active.length > 0 && (
-            <div className="flex flex-col gap-3">
-              {active.map((enrollment) => (
-                <Card key={enrollment.id}>
-                  <CardHeader>
-                    <div className="flex items-center justify-between">
-                      <CardTitle className="text-base">{enrollment.institution_name}</CardTitle>
-                      <Button variant="outline" size="sm" onClick={() => disconnect(enrollment.id)}>
-                        Disconnect
-                      </Button>
-                    </div>
-                  </CardHeader>
-                  <CardContent>
-                    <p className="text-sm text-muted-foreground">
+            <div className="overflow-hidden rounded-xl border">
+              {active.map((enrollment, i) => (
+                <div
+                  key={enrollment.id}
+                  className={cn("flex items-center gap-3.5 px-4 py-3", i > 0 && "border-t")}
+                >
+                  <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border bg-muted type-label">
+                    {initials(enrollment.institution_name)}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="type-label">{enrollment.institution_name}</div>
+                    <div className="type-caption">
                       Connected {formatDate(enrollment.created_at)}
-                    </p>
-                  </CardContent>
-                </Card>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-positive/10 px-2 py-0.5 type-caption font-medium text-positive">
+                    <span className="size-1.5 rounded-full bg-positive" />
+                    Active
+                  </span>
+                  <Button variant="ghost" size="sm" onClick={() => disconnect(enrollment.id)}>
+                    Disconnect
+                  </Button>
+                </div>
               ))}
             </div>
           )}
 
           {disconnected.length > 0 && (
             <div className="flex flex-col gap-3">
-              <h2 className="text-sm font-medium text-muted-foreground">Disconnected</h2>
-              {disconnected.map((enrollment) => (
-                <Card key={enrollment.id} className="opacity-60">
-                  <CardHeader>
-                    <CardTitle className="text-base">{enrollment.institution_name}</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <p className="text-sm text-muted-foreground">
-                      Connected {formatDate(enrollment.created_at)} &middot; Disconnected{" "}
-                      {formatDate(enrollment.disconnected_at!)}
-                    </p>
-                  </CardContent>
-                </Card>
-              ))}
+              <h3 className="type-caption font-semibold uppercase tracking-wider">Disconnected</h3>
+              <div className="overflow-hidden rounded-xl border">
+                {disconnected.map((enrollment, i) => (
+                  <div
+                    key={enrollment.id}
+                    className={cn(
+                      "flex items-center gap-3.5 px-4 py-3 opacity-70",
+                      i > 0 && "border-t",
+                    )}
+                  >
+                    <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border bg-muted type-label grayscale">
+                      {initials(enrollment.institution_name)}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="type-label text-muted-foreground">
+                        {enrollment.institution_name}
+                      </div>
+                      <div className="type-caption">
+                        Disconnected {formatDate(enrollment.disconnected_at!)}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
-        </>
+        </div>
       )}
     </div>
   )

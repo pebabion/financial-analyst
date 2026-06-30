@@ -1,5 +1,6 @@
 import { useAuth } from "@clerk/clerk-react"
 import { useCallback, useState } from "react"
+import { SectionHeading } from "@/components/SectionHeading"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { StatCard } from "@/components/ui/stat-card"
@@ -63,8 +64,8 @@ export function WorkerStatusPage() {
   }, [getToken])
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
-      <h1 className="type-title">Worker Status</h1>
+    <div className="flex flex-col gap-6">
+      <SectionHeading title="Sync & worker" description="Background sync status and recent jobs." />
 
       {/* Health */}
       <Card>
