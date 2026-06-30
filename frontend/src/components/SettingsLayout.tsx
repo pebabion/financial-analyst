@@ -1,4 +1,4 @@
-import { Activity, ArrowLeft, CreditCard, FlaskConical, Link2 } from "lucide-react"
+import { Activity, ArrowLeft, CreditCard, FlaskConical, Link2, Sparkles } from "lucide-react"
 import type { ComponentType } from "react"
 import { Link, NavLink, Outlet } from "react-router-dom"
 import { cn } from "@/lib/utils"
@@ -20,6 +20,10 @@ const navGroups: { label: string; items: NavItem[] }[] = [
   {
     label: "Preferences",
     items: [{ to: "/settings/environment", label: "Environment", icon: FlaskConical }],
+  },
+  {
+    label: "Billing",
+    items: [{ to: "/settings/subscription", label: "Subscription", icon: Sparkles }],
   },
   {
     label: "Advanced",

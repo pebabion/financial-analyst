@@ -78,7 +78,7 @@ describe("UserMenu", () => {
     await userEvent.click(screen.getByRole("button", { name: "Settings" }))
     expect(mockNavigate).toHaveBeenCalledWith("/settings")
     await userEvent.click(screen.getByRole("button", { name: "Subscription" }))
-    expect(mockNavigate).toHaveBeenCalledWith("/subscription")
+    expect(mockNavigate).toHaveBeenCalledWith("/settings/subscription")
   })
 
   it("signs out", async () => {
