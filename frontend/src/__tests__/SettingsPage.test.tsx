@@ -58,7 +58,7 @@ describe("SettingsPage", () => {
     mockHas.mockReturnValue(false)
     render(<SettingsPage />)
     await userEvent.click(screen.getByText("Upgrade to Pro"))
-    expect(mockNavigate).toHaveBeenCalledWith("/subscription")
+    expect(mockNavigate).toHaveBeenCalledWith("/settings/subscription")
   })
 
   it("shows clickable Live option when user has Pro plan", () => {

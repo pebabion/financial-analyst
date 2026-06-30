@@ -1,9 +1,11 @@
 import { render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import type { ReactNode } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const mockHas = vi.fn()
 const mockUseSubscription = vi.fn()
+const mockSetEnvironment = vi.fn()
 
 vi.mock("@clerk/clerk-react", () => ({
   useAuth: () => ({ has: mockHas, isLoaded: true }),
@@ -11,16 +13,33 @@ vi.mock("@clerk/clerk-react", () => ({
 
 vi.mock("@clerk/clerk-react/experimental", () => ({
   useSubscription: () => mockUseSubscription(),
-  CheckoutButton: ({ children }: { children: ReactNode }) => (
-    <div data-testid="checkout">{children}</div>
+  // Wire the completion/cancel callbacks to a click so the handlers are exercised.
+  CheckoutButton: ({
+    children,
+    onSubscriptionComplete,
+  }: {
+    children: ReactNode
+    onSubscriptionComplete?: () => void
+  }) => (
+    <button type="button" data-testid="checkout" onClick={onSubscriptionComplete}>
+      {children}
+    </button>
   ),
-  SubscriptionDetailsButton: ({ children }: { children: ReactNode }) => (
-    <div data-testid="subscription-details">{children}</div>
+  SubscriptionDetailsButton: ({
+    children,
+    onSubscriptionCancel,
+  }: {
+    children: ReactNode
+    onSubscriptionCancel?: () => void
+  }) => (
+    <button type="button" data-testid="subscription-details" onClick={onSubscriptionCancel}>
+      {children}
+    </button>
   ),
 }))
 
 vi.mock("@/contexts/SettingsContext", () => ({
-  useSettings: () => ({ setEnvironment: vi.fn() }),
+  useSettings: () => ({ setEnvironment: mockSetEnvironment }),
 }))
 
 import { SubscriptionPage } from "@/pages/SubscriptionPage"
@@ -29,6 +48,7 @@ describe("SubscriptionPage", () => {
   beforeEach(() => {
     mockHas.mockReset()
     mockUseSubscription.mockReset()
+    mockSetEnvironment.mockReset()
   })
 
   it("shows loading state", () => {
@@ -40,24 +60,26 @@ describe("SubscriptionPage", () => {
       revalidate: vi.fn(),
     })
     render(<SubscriptionPage />)
-    expect(screen.getByText("Loading...")).toBeInTheDocument()
+    expect(screen.getByText("Loading…")).toBeInTheDocument()
   })
 
-  it("shows error state with retry", () => {
+  it("shows error state with retry", async () => {
     mockHas.mockReturnValue(false)
+    const revalidate = vi.fn()
     mockUseSubscription.mockReturnValue({
       data: null,
       isLoading: false,
       error: new Error("boom"),
-      revalidate: vi.fn(),
+      revalidate,
     })
     render(<SubscriptionPage />)
     expect(screen.getByText("Failed to load subscription")).toBeInTheDocument()
     expect(screen.getByText("boom")).toBeInTheDocument()
-    expect(screen.getByText("Try again")).toBeInTheDocument()
+    await userEvent.click(screen.getByText("Try again"))
+    expect(revalidate).toHaveBeenCalled()
   })
 
-  it("free user sees the upgrade path", () => {
+  it("free user sees the upgrade path", async () => {
     mockHas.mockReturnValue(false)
     mockUseSubscription.mockReturnValue({
       data: null,
@@ -68,10 +90,12 @@ describe("SubscriptionPage", () => {
     render(<SubscriptionPage />)
     expect(screen.getByText("Free")).toBeInTheDocument()
     expect(screen.getByText("Upgrade to Pro")).toBeInTheDocument()
-    expect(screen.getByTestId("checkout")).toBeInTheDocument()
+    // Completing checkout flips the workspace to the live environment.
+    await userEvent.click(screen.getByTestId("checkout"))
+    expect(mockSetEnvironment).toHaveBeenCalledWith("production")
   })
 
-  it("pro user sees plan details and next payment", () => {
+  it("pro user sees plan details and next payment", async () => {
     mockHas.mockReturnValue(true)
     mockUseSubscription.mockReturnValue({
       data: {
@@ -88,6 +112,9 @@ describe("SubscriptionPage", () => {
     expect(screen.getByText("Active")).toBeInTheDocument()
     expect(screen.getByText("$9.00")).toBeInTheDocument()
     expect(screen.getByText("Manage subscription")).toBeInTheDocument()
+    // Cancelling drops the workspace back to demo data.
+    await userEvent.click(screen.getByTestId("subscription-details"))
+    expect(mockSetEnvironment).toHaveBeenCalledWith("sandbox")
   })
 
   it("pro user past due shows a warning", () => {

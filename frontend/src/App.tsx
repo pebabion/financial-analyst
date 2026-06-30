@@ -53,10 +53,15 @@ export default function App() {
                   <Route path="accounts" element={<DashboardPage />} />
                   <Route path="connections" element={<ConnectionsPage />} />
                   <Route path="environment" element={<SettingsPage />} />
+                  <Route path="subscription" element={<SubscriptionPage />} />
                   <Route path="worker" element={<WorkerStatusPage />} />
                 </Route>
 
-                <Route path="/subscription" element={<SubscriptionPage />} />
+                {/* Legacy path — subscription now lives inside Settings */}
+                <Route
+                  path="/subscription"
+                  element={<Navigate to="/settings/subscription" replace />}
+                />
               </Route>
             </Routes>
           </SettingsProvider>

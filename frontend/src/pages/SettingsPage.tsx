@@ -93,7 +93,7 @@ export function SettingsPage() {
               <p className="mt-0.5 type-body text-muted-foreground">
                 Connect your real bank accounts and view actual financial data.
               </p>
-              <Button size="sm" className="mt-3" onClick={() => navigate("/subscription")}>
+              <Button size="sm" className="mt-3" onClick={() => navigate("/settings/subscription")}>
                 Upgrade to Pro
               </Button>
             </div>

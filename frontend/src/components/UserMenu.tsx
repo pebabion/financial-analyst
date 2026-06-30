@@ -46,7 +46,7 @@ export function UserMenu() {
             <Settings />
             Settings
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => navigate("/subscription")}>
+          <DropdownMenuItem onClick={() => navigate("/settings/subscription")}>
             <Sparkles />
             Subscription
           </DropdownMenuItem>

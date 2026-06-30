@@ -49,6 +49,7 @@ describe("SettingsLayout", () => {
       ["Accounts", "/settings/accounts"],
       ["Connections", "/settings/connections"],
       ["Environment", "/settings/environment"],
+      ["Subscription", "/settings/subscription"],
       ["Sync & worker", "/settings/worker"],
     ]
     for (const [label, href] of tabs) {
