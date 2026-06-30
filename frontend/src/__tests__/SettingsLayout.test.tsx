@@ -13,7 +13,12 @@ vi.mock("react-router-dom", () => ({
   }) => (
     <a
       href={to}
-      className={typeof className === "function" ? className({ isActive: false }) : undefined}
+      // Exercise both active and inactive class branches.
+      className={
+        typeof className === "function"
+          ? `${className({ isActive: true })} ${className({ isActive: false })}`
+          : undefined
+      }
     >
       {children}
     </a>
