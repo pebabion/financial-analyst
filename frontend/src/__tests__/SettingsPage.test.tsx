@@ -36,7 +36,7 @@ describe("SettingsPage", () => {
   it("renders heading and environment options", () => {
     mockHas.mockReturnValue(false)
     render(<SettingsPage />)
-    expect(screen.getByRole("heading", { level: 1, name: "Environment" })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { level: 2, name: "Environment" })).toBeInTheDocument()
     expect(screen.getByText("Demo")).toBeInTheDocument()
     expect(screen.getByText("Live")).toBeInTheDocument()
   })
@@ -45,7 +45,7 @@ describe("SettingsPage", () => {
     settings.loading = true
     mockHas.mockReturnValue(false)
     render(<SettingsPage />)
-    expect(screen.getByText("Loading...")).toBeInTheDocument()
+    expect(screen.getByText("Loading…")).toBeInTheDocument()
   })
 
   it("shows upgrade button linking to subscription when user has no Pro plan", () => {

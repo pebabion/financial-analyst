@@ -19,9 +19,9 @@ test.describe("Navigation", () => {
     await expect(page).toHaveURL("/settings/connections")
     await expect(page.getByRole("heading", { name: "Connections" })).toBeVisible()
 
-    await page.getByRole("link", { name: "Worker" }).click()
+    await page.getByRole("link", { name: "Sync & worker" }).click()
     await expect(page).toHaveURL("/settings/worker")
-    await expect(page.getByRole("heading", { name: "Worker Status" })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Sync & worker" })).toBeVisible()
   })
 
   test("returns to chat from settings", async ({ page }) => {

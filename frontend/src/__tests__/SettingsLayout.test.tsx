@@ -13,7 +13,12 @@ vi.mock("react-router-dom", () => ({
   }) => (
     <a
       href={to}
-      className={typeof className === "function" ? className({ isActive: false }) : undefined}
+      // Exercise both active and inactive class branches.
+      className={
+        typeof className === "function"
+          ? `${className({ isActive: true })} ${className({ isActive: false })}`
+          : undefined
+      }
     >
       {children}
     </a>
@@ -44,7 +49,7 @@ describe("SettingsLayout", () => {
       ["Accounts", "/settings/accounts"],
       ["Connections", "/settings/connections"],
       ["Environment", "/settings/environment"],
-      ["Worker", "/settings/worker"],
+      ["Sync & worker", "/settings/worker"],
     ]
     for (const [label, href] of tabs) {
       const link = screen.getByRole("link", { name: label })

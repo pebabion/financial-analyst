@@ -1,12 +1,30 @@
-import { ArrowLeft } from "lucide-react"
+import { Activity, ArrowLeft, CreditCard, FlaskConical, Link2 } from "lucide-react"
+import type { ComponentType } from "react"
 import { Link, NavLink, Outlet } from "react-router-dom"
 import { cn } from "@/lib/utils"
 
-const tabs = [
-  { to: "/settings/accounts", label: "Accounts" },
-  { to: "/settings/connections", label: "Connections" },
-  { to: "/settings/environment", label: "Environment" },
-  { to: "/settings/worker", label: "Worker" },
+interface NavItem {
+  to: string
+  label: string
+  icon: ComponentType<{ className?: string }>
+}
+
+const navGroups: { label: string; items: NavItem[] }[] = [
+  {
+    label: "Workspace",
+    items: [
+      { to: "/settings/accounts", label: "Accounts", icon: CreditCard },
+      { to: "/settings/connections", label: "Connections", icon: Link2 },
+    ],
+  },
+  {
+    label: "Preferences",
+    items: [{ to: "/settings/environment", label: "Environment", icon: FlaskConical }],
+  },
+  {
+    label: "Advanced",
+    items: [{ to: "/settings/worker", label: "Sync & worker", icon: Activity }],
+  },
 ]
 
 export function SettingsLayout() {
@@ -19,27 +37,45 @@ export function SettingsLayout() {
         <ArrowLeft className="size-4" />
         Back to chat
       </Link>
-      <h1 className="type-title">Settings</h1>
-      <nav className="flex gap-1 border-b">
-        {tabs.map((t) => (
-          <NavLink
-            key={t.to}
-            to={t.to}
-            className={({ isActive }) =>
-              cn(
-                "border-b-2 px-3 py-2 type-label transition-colors",
-                isActive
-                  ? "border-primary text-foreground"
-                  : "border-transparent text-muted-foreground hover:text-foreground",
-              )
-            }
-          >
-            {t.label}
-          </NavLink>
-        ))}
-      </nav>
+
       <div>
-        <Outlet />
+        <h1 className="type-title">Settings</h1>
+        <p className="mt-1 type-body text-muted-foreground">
+          Manage your data sources, workspace, and sync.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 gap-8 sm:grid-cols-[180px_1fr]">
+        <nav className="flex flex-row flex-wrap gap-x-6 gap-y-4 sm:flex-col sm:gap-5">
+          {navGroups.map((group) => (
+            <div key={group.label} className="flex flex-col gap-1">
+              <span className="px-2.5 pb-1 type-caption font-semibold uppercase tracking-wider">
+                {group.label}
+              </span>
+              {group.items.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  className={({ isActive }) =>
+                    cn(
+                      "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 type-label transition-colors",
+                      isActive
+                        ? "bg-primary text-primary-foreground"
+                        : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                    )
+                  }
+                >
+                  <item.icon className="size-4" />
+                  {item.label}
+                </NavLink>
+              ))}
+            </div>
+          ))}
+        </nav>
+
+        <div className="min-w-0">
+          <Outlet />
+        </div>
       </div>
     </div>
   )

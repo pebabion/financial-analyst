@@ -51,6 +51,12 @@ describe("ConnectionsPage", () => {
             created_at: "2026-03-01T00:00:00",
             disconnected_at: null,
           },
+          {
+            id: "enr_3",
+            institution_name: "American Express",
+            created_at: "2026-02-19T00:00:00",
+            disconnected_at: null,
+          },
         ]),
     })
 
@@ -59,7 +65,8 @@ describe("ConnectionsPage", () => {
     await waitFor(() => {
       expect(screen.getByText("Chase")).toBeInTheDocument()
     })
-    expect(screen.getByText(/disconnect/i)).toBeInTheDocument()
+    expect(screen.getByText("American Express")).toBeInTheDocument()
+    expect(screen.getAllByText(/disconnect/i).length).toBeGreaterThan(0)
   })
 
   it("shows disconnected enrollments separately", async () => {
@@ -74,6 +81,12 @@ describe("ConnectionsPage", () => {
             created_at: "2026-01-01T00:00:00",
             disconnected_at: "2026-02-01T00:00:00",
           },
+          {
+            id: "enr_4",
+            institution_name: "Bank of America",
+            created_at: "2026-01-08T00:00:00",
+            disconnected_at: "2026-03-01T00:00:00",
+          },
         ]),
     })
 
@@ -83,6 +96,7 @@ describe("ConnectionsPage", () => {
       expect(screen.getByText("Wells Fargo")).toBeInTheDocument()
       expect(screen.getByText("Disconnected")).toBeInTheDocument()
     })
+    expect(screen.getByText("Bank of America")).toBeInTheDocument()
   })
 
   it("has connect button", async () => {
