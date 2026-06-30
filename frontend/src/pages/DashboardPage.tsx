@@ -3,6 +3,7 @@ import { AccountList } from "@/components/AccountList"
 import { BalanceCard } from "@/components/BalanceCard"
 import { SectionHeading } from "@/components/SectionHeading"
 import { TransactionList } from "@/components/TransactionList"
+import { Skeleton } from "@/components/ui/skeleton"
 import { useApi } from "@/hooks/useApi"
 import type { Account, Balance, Transaction } from "@/types/teller"
 
@@ -32,7 +33,16 @@ export function DashboardPage() {
       <div className="flex min-h-[420px] gap-6">
         {/* Left column — accounts */}
         <div className="w-72 shrink-0">
-          {accountsLoading && <div className="text-muted-foreground">Loading accounts...</div>}
+          {accountsLoading && (
+            <div className="flex flex-col gap-1">
+              {["a1", "a2", "a3", "a4"].map((a) => (
+                <div key={a} className="rounded-lg border border-transparent px-3 py-2.5">
+                  <Skeleton className="h-4 w-32" />
+                  <Skeleton className="mt-1.5 h-3 w-20" />
+                </div>
+              ))}
+            </div>
+          )}
           {accountsError && <div className="text-destructive">Error: {accountsError}</div>}
           {accounts && (
             <AccountList

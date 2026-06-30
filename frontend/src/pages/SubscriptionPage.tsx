@@ -7,6 +7,7 @@ import {
 import { SectionHeading } from "@/components/SectionHeading"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
 import { useSettings } from "@/contexts/SettingsContext"
 import { cn } from "@/lib/utils"
 
@@ -27,7 +28,13 @@ export function SubscriptionPage() {
     return (
       <div className="flex flex-col gap-6">
         <SectionHeading title="Subscription" description="Manage your plan and billing." />
-        <p className="type-body text-muted-foreground">Loading…</p>
+        <div className="flex flex-col gap-3">
+          <Skeleton className="h-3 w-24" />
+          <div className="space-y-3 rounded-xl border border-border p-5">
+            <Skeleton className="h-5 w-16" />
+            <Skeleton className="h-4 w-full max-w-sm" />
+          </div>
+        </div>
       </div>
     )
   }

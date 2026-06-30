@@ -59,8 +59,9 @@ describe("SubscriptionPage", () => {
       error: null,
       revalidate: vi.fn(),
     })
-    render(<SubscriptionPage />)
-    expect(screen.getByText("Loading…")).toBeInTheDocument()
+    const { container } = render(<SubscriptionPage />)
+    expect(container.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0)
+    expect(screen.queryByText(/loading/i)).not.toBeInTheDocument()
   })
 
   it("shows error state with retry", async () => {

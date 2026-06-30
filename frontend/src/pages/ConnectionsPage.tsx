@@ -2,6 +2,7 @@ import { useAuth } from "@clerk/clerk-react"
 import { useCallback, useState } from "react"
 import { SectionHeading } from "@/components/SectionHeading"
 import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
 import { useApi } from "@/hooks/useApi"
 import { useTellerConnect } from "@/hooks/useTellerConnect"
 import { apiFetch } from "@/lib/api"
@@ -63,7 +64,17 @@ export function ConnectionsPage() {
       />
 
       {loading ? (
-        <p className="type-body text-muted-foreground">Loading…</p>
+        <div className="overflow-hidden rounded-xl border">
+          {["c1", "c2"].map((c, i) => (
+            <div key={c} className={cn("flex items-center gap-3.5 px-4 py-3", i > 0 && "border-t")}>
+              <Skeleton className="size-9 rounded-lg" />
+              <div className="flex-1 space-y-1.5">
+                <Skeleton className="h-4 w-40" />
+                <Skeleton className="h-3 w-28" />
+              </div>
+            </div>
+          ))}
+        </div>
       ) : isEmpty ? (
         <div className="rounded-xl border border-dashed py-12 text-center">
           <p className="type-body text-muted-foreground">

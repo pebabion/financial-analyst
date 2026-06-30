@@ -44,8 +44,9 @@ describe("SettingsPage", () => {
   it("shows a loading state", () => {
     settings.loading = true
     mockHas.mockReturnValue(false)
-    render(<SettingsPage />)
-    expect(screen.getByText("Loading…")).toBeInTheDocument()
+    const { container } = render(<SettingsPage />)
+    expect(container.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0)
+    expect(screen.queryByText(/loading/i)).not.toBeInTheDocument()
   })
 
   it("shows upgrade button linking to subscription when user has no Pro plan", () => {

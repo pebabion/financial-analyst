@@ -3,9 +3,10 @@ import { describe, expect, it } from "vitest"
 import { BalanceCard } from "@/components/BalanceCard"
 
 describe("BalanceCard", () => {
-  it("shows loading state", () => {
-    render(<BalanceCard balance={null} loading={true} />)
-    expect(screen.getByText("Loading balances...")).toBeInTheDocument()
+  it("shows a skeleton while loading", () => {
+    const { container } = render(<BalanceCard balance={null} loading={true} />)
+    expect(container.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0)
+    expect(screen.queryByText(/loading/i)).not.toBeInTheDocument()
   })
 
   it("returns null when no balance and not loading", () => {

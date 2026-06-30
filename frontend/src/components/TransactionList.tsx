@@ -1,4 +1,5 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Skeleton } from "@/components/ui/skeleton"
 import { StatusBadge } from "@/components/ui/status-badge"
 import {
   Table,
@@ -21,7 +22,18 @@ export function TransactionList({ transactions, loading }: TransactionListProps)
   if (loading) {
     return (
       <Card>
-        <CardContent className="py-6 text-muted-foreground">Loading transactions...</CardContent>
+        <CardHeader>
+          <CardTitle>Transactions</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {["r1", "r2", "r3", "r4", "r5"].map((r) => (
+            <div key={r} className="flex items-center gap-4">
+              <Skeleton className="h-4 w-20" />
+              <Skeleton className="h-4 flex-1" />
+              <Skeleton className="h-4 w-16" />
+            </div>
+          ))}
+        </CardContent>
       </Card>
     )
   }

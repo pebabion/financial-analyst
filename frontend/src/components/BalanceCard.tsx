@@ -1,4 +1,5 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Skeleton } from "@/components/ui/skeleton"
 import { StatCard } from "@/components/ui/stat-card"
 import { formatCurrency } from "@/lib/formatters"
 import type { Balance } from "@/types/teller"
@@ -12,7 +13,19 @@ export function BalanceCard({ balance, loading }: BalanceCardProps) {
   if (loading) {
     return (
       <Card>
-        <CardContent className="py-6 text-muted-foreground">Loading balances...</CardContent>
+        <CardHeader>
+          <CardTitle>Balances</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-2 gap-4">
+            {["available", "ledger"].map((k) => (
+              <div key={k} className="space-y-2">
+                <Skeleton className="h-3 w-16" />
+                <Skeleton className="h-7 w-28" />
+              </div>
+            ))}
+          </div>
+        </CardContent>
       </Card>
     )
   }
