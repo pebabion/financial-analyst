@@ -18,7 +18,7 @@ const mockAccounts = [
     id: "acc_1",
     enrollment_id: "enr_1",
     institution: { id: "inst_1", name: "Chase" },
-    name: "Checking",
+    name: "Everyday Checking",
     type: "depository",
     subtype: "checking",
     currency: "USD",
@@ -48,7 +48,7 @@ describe("DashboardPage", () => {
     render(<DashboardPage />)
 
     await waitFor(() => {
-      expect(screen.getByText(/Checking/)).toBeInTheDocument()
+      expect(screen.getByText(/Everyday Checking/)).toBeInTheDocument()
     })
     expect(screen.getByText("Select an account to view details")).toBeInTheDocument()
   })
@@ -65,7 +65,7 @@ describe("DashboardPage", () => {
     render(<DashboardPage />)
 
     await waitFor(() => {
-      expect(screen.getByText(/Checking/)).toBeInTheDocument()
+      expect(screen.getByText(/Everyday Checking/)).toBeInTheDocument()
     })
 
     // Mock balance + transactions fetches
@@ -81,7 +81,7 @@ describe("DashboardPage", () => {
         json: () => Promise.resolve([]),
       })
 
-    await user.click(screen.getByText(/Checking/))
+    await user.click(screen.getByText(/Everyday Checking/))
 
     await waitFor(() => {
       expect(screen.getByText("Balances")).toBeInTheDocument()
