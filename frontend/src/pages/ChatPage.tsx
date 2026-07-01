@@ -1,13 +1,16 @@
-import { useUser } from "@clerk/clerk-react"
+import { useAuth, useUser } from "@clerk/clerk-react"
 import { ArrowUp, Plus } from "lucide-react"
 import { useRef, useState } from "react"
+import ReactMarkdown from "react-markdown"
 import { Button } from "@/components/ui/button"
+import { apiChatStream, type ChatTurn } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
 interface Message {
   id: number
   role: "user" | "assistant"
   content: string
+  error?: boolean
 }
 
 const SUGGESTIONS = [
@@ -16,10 +19,22 @@ const SUGGESTIONS = [
   "Summarize my account balances.",
 ]
 
-// Placeholder response until the LangGraph chat engine is wired in. Swapping this
-// for the real engine is the single seam — see `respond()` below.
-const PLACEHOLDER_REPLY =
-  "The finance assistant isn't connected yet — it's coming soon. Your message has been noted."
+/** Friendly labels shown while the agent runs a tool. */
+const TOOL_LABELS: Record<string, string> = {
+  // Finance data tool
+  execute_postgres_sql_query: "Querying your financial data…",
+  // deepagents harness built-ins
+  write_todos: "Planning the analysis…",
+  task: "Working on a subtask…",
+  ls: "Organizing notes…",
+  read_file: "Organizing notes…",
+  write_file: "Organizing notes…",
+  edit_file: "Organizing notes…",
+  glob: "Organizing notes…",
+  grep: "Organizing notes…",
+}
+
+const ERROR_REPLY = "Something went wrong answering that. Please try again."
 
 /** Time-of-day greeting. Exported so the buckets can be unit-tested directly. */
 export function greetingForHour(hour: number): string {
@@ -30,22 +45,62 @@ export function greetingForHour(hour: number): string {
 
 export function ChatPage() {
   const { user } = useUser()
+  const { getToken } = useAuth()
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState("")
+  const [isStreaming, setIsStreaming] = useState(false)
+  const [activity, setActivity] = useState<string | null>(null)
   const nextId = useRef(0)
 
-  function respond(_userText: string): string {
-    // TODO: stream from the LangGraph chat engine. For now, a static placeholder.
-    return PLACEHOLDER_REPLY
+  function updateMessage(id: number, patch: Partial<Message>) {
+    setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, ...patch } : m)))
+  }
+
+  async function respond(history: ChatTurn[], replyId: number) {
+    setIsStreaming(true)
+    setActivity("Thinking…")
+    let content = ""
+    try {
+      const token = await getToken()
+      if (!token) throw new Error("Not authenticated")
+      for await (const event of apiChatStream(history, token)) {
+        if (event.type === "text") {
+          content += event.text
+          setActivity(null)
+          updateMessage(replyId, { content })
+        } else if (event.type === "tool_use") {
+          setActivity(TOOL_LABELS[event.name] ?? "Looking that up…")
+        } else if (event.type === "error") {
+          updateMessage(replyId, { content: event.message, error: true })
+        }
+      }
+      if (!content) {
+        // Stream ended without any text (e.g. only an error event already shown).
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === replyId && !m.content ? { ...m, content: ERROR_REPLY, error: true } : m,
+          ),
+        )
+      }
+    } catch {
+      updateMessage(replyId, { content: ERROR_REPLY, error: true })
+    } finally {
+      setActivity(null)
+      setIsStreaming(false)
+    }
   }
 
   function send(text: string) {
     const content = text.trim()
-    if (!content) return
+    if (!content || isStreaming) return
     const userMsg: Message = { id: nextId.current++, role: "user", content }
-    const reply: Message = { id: nextId.current++, role: "assistant", content: respond(content) }
+    const reply: Message = { id: nextId.current++, role: "assistant", content: "" }
+    const history: ChatTurn[] = [...messages, userMsg]
+      .filter((m) => m.content && !m.error)
+      .map((m) => ({ role: m.role, content: m.content }))
     setMessages((prev) => [...prev, userMsg, reply])
     setInput("")
+    void respond(history, reply.id)
   }
 
   const hasMessages = messages.length > 0
@@ -87,7 +142,7 @@ export function ChatPage() {
         <Button
           type="submit"
           size="icon"
-          disabled={!input.trim()}
+          disabled={!input.trim() || isStreaming}
           aria-label="Send"
           className="rounded-full"
         >
@@ -125,24 +180,45 @@ export function ChatPage() {
   return (
     <div className="mx-auto flex h-full w-full max-w-2xl flex-col">
       <div className="flex-1 space-y-4 overflow-y-auto py-6" data-testid="chat-messages">
-        {messages.map((m) => (
-          <div
-            key={m.id}
-            className={cn("flex", m.role === "user" ? "justify-end" : "justify-start")}
-          >
+        {messages.map((m) => {
+          if (m.role === "assistant" && !m.content) {
+            return (
+              <div key={m.id} className="flex justify-start">
+                <div
+                  data-role="assistant"
+                  className="max-w-[80%] rounded-lg bg-muted px-4 py-2 type-body text-muted-foreground animate-pulse"
+                >
+                  {activity ?? "Thinking…"}
+                </div>
+              </div>
+            )
+          }
+          return (
             <div
-              data-role={m.role}
-              className={cn(
-                "max-w-[80%] rounded-lg px-4 py-2 type-body",
-                m.role === "user"
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-muted text-foreground",
-              )}
+              key={m.id}
+              className={cn("flex", m.role === "user" ? "justify-end" : "justify-start")}
             >
-              {m.content}
+              <div
+                data-role={m.role}
+                className={cn(
+                  "max-w-[80%] rounded-lg px-4 py-2 type-body",
+                  m.role === "user"
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-muted text-foreground",
+                  m.error && "text-destructive",
+                )}
+              >
+                {m.role === "assistant" ? (
+                  <div className="space-y-2 [&_a]:underline [&_li]:ml-4 [&_ol]:list-decimal [&_ul]:list-disc [&_code]:rounded [&_code]:bg-background/60 [&_code]:px-1">
+                    <ReactMarkdown>{m.content}</ReactMarkdown>
+                  </div>
+                ) : (
+                  m.content
+                )}
+              </div>
             </div>
-          </div>
-        ))}
+          )
+        })}
       </div>
       <div className="sticky bottom-0 bg-background pb-4">{composer}</div>
     </div>

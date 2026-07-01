@@ -39,6 +39,14 @@ class Settings(BaseSettings):
 
     REDIS_URL: str = _default_redis_url()
 
+    # AI chat (LangGraph + Claude)
+    ANTHROPIC_API_KEY: str = ""
+    CHAT_MODEL: str = "claude-opus-4-8"
+    # Password for the restricted `chat_readonly` DB login the SQL tool uses.
+    # Empty is fine under local trust/peer auth; set it wherever Postgres
+    # requires a password (e.g. the prod Docker Compose DB).
+    CHAT_DB_PASSWORD: str = ""
+
     model_config = {"env_file": str(_ENV_FILE), "extra": "ignore"}
 
 

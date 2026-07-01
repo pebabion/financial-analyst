@@ -16,6 +16,15 @@ def _active_environment(user_id: str, claims: dict, db: Session) -> str:
     return effective_environment(user.teller_environment if user else None, claims)
 
 
+def get_active_environment(
+    claims: dict = CurrentClaims,
+    user_id: str = CurrentUserId,
+    db: Session = CurrentDB,
+) -> str:
+    """The current user's active Teller environment (stored, clamped to entitlements)."""
+    return _active_environment(user_id, claims, db)
+
+
 def get_user_account_ids(
     claims: dict = CurrentClaims,
     user_id: str = CurrentUserId,
@@ -59,5 +68,6 @@ def authorize_account(
     return account_id
 
 
+ActiveEnvironment = Depends(get_active_environment)
 UserAccountIds = Depends(get_user_account_ids)
 AuthorizedAccount = Depends(authorize_account)

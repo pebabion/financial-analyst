@@ -1,14 +1,29 @@
 import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import type { ChatStreamEvent, ChatTurn } from "@/lib/api"
 
 let mockUser: { firstName?: string | null } | null = { firstName: "Kelvin" }
 
 vi.mock("@clerk/clerk-react", () => ({
   useUser: () => ({ user: mockUser }),
+  useAuth: () => ({ getToken: async () => "test-token" }),
+}))
+
+const mockChatStream =
+  vi.fn<(messages: ChatTurn[], token: string) => AsyncGenerator<ChatStreamEvent>>()
+
+vi.mock("@/lib/api", () => ({
+  apiChatStream: (messages: ChatTurn[], token: string) => mockChatStream(messages, token),
 }))
 
 import { ChatPage, greetingForHour } from "@/pages/ChatPage"
+
+async function* eventsOf(events: ChatStreamEvent[]): AsyncGenerator<ChatStreamEvent> {
+  for (const event of events) {
+    yield event
+  }
+}
 
 describe("greetingForHour", () => {
   it("returns a greeting for each part of the day", () => {
@@ -21,6 +36,10 @@ describe("greetingForHour", () => {
 describe("ChatPage", () => {
   beforeEach(() => {
     mockUser = { firstName: "Kelvin" }
+    mockChatStream.mockReset()
+    mockChatStream.mockReturnValue(
+      eventsOf([{ type: "text", text: "Here you go." }, { type: "done" }]),
+    )
   })
 
   it("greets the user by name with a prompt and suggestions", () => {
@@ -48,20 +67,54 @@ describe("ChatPage", () => {
     expect(send).toBeEnabled()
   })
 
-  it("appends the user message and a placeholder assistant reply on submit", async () => {
+  it("appends the user message and streams the assistant reply", async () => {
+    mockChatStream.mockReturnValue(
+      eventsOf([
+        { type: "tool_use", name: "summarize_spending" },
+        { type: "text", text: "You spent " },
+        { type: "text", text: "$1,506.50 in June." },
+        { type: "done" },
+      ]),
+    )
     render(<ChatPage />)
     const input = screen.getByLabelText("Message")
-    await userEvent.type(input, "What is my balance?")
+    await userEvent.type(input, "How much did I spend?")
     await userEvent.click(screen.getByRole("button", { name: "Send" }))
 
     const thread = screen.getByTestId("chat-messages")
-    const bubbles = within(thread).getAllByText(/.+/)
-    expect(within(thread).getByText("What is my balance?")).toBeInTheDocument()
-    // Assistant placeholder reply is shown.
-    expect(within(thread).getByText(/isn't connected yet/i)).toBeInTheDocument()
-    expect(bubbles.length).toBeGreaterThanOrEqual(2)
+    expect(within(thread).getByText("How much did I spend?")).toBeInTheDocument()
+    expect(await within(thread).findByText("You spent $1,506.50 in June.")).toBeInTheDocument()
     // Input is cleared after sending.
     expect(input).toHaveValue("")
+    // Conversation history was sent to the backend.
+    expect(mockChatStream).toHaveBeenCalledWith(
+      [{ role: "user", content: "How much did I spend?" }],
+      "test-token",
+    )
+  })
+
+  it("shows an error bubble when the stream fails", async () => {
+    mockChatStream.mockImplementation(() => {
+      throw new Error("network down")
+    })
+    render(<ChatPage />)
+    await userEvent.type(screen.getByLabelText("Message"), "hi")
+    await userEvent.click(screen.getByRole("button", { name: "Send" }))
+
+    const thread = screen.getByTestId("chat-messages")
+    expect(await within(thread).findByText(/something went wrong/i)).toBeInTheDocument()
+  })
+
+  it("renders server error events in the reply bubble", async () => {
+    mockChatStream.mockReturnValue(
+      eventsOf([{ type: "error", message: "The assistant is unavailable." }, { type: "done" }]),
+    )
+    render(<ChatPage />)
+    await userEvent.type(screen.getByLabelText("Message"), "hi")
+    await userEvent.click(screen.getByRole("button", { name: "Send" }))
+
+    const thread = screen.getByTestId("chat-messages")
+    expect(await within(thread).findByText("The assistant is unavailable.")).toBeInTheDocument()
   })
 
   it("sends a suggestion when clicked", async () => {
@@ -69,6 +122,7 @@ describe("ChatPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "Summarize my account balances." }))
     const thread = screen.getByTestId("chat-messages")
     expect(within(thread).getByText("Summarize my account balances.")).toBeInTheDocument()
+    expect(await within(thread).findByText("Here you go.")).toBeInTheDocument()
   })
 
   it("submits on Enter but not on Shift+Enter", async () => {
