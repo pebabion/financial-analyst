@@ -71,6 +71,10 @@
   }
   body {
     @apply bg-background text-foreground;
+    /* Crisp, evenly-weighted text on macOS (Chrome/Safari default to a
+       heavier subpixel rendering that makes everything look bold). */
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
   html {
     @apply font-sans;
