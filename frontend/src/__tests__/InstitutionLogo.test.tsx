@@ -19,8 +19,14 @@ describe("InstitutionLogo", () => {
   })
 
   it("builds the monogram from meaningful words", () => {
-    render(<InstitutionLogo name="American Express" />)
-    expect(screen.getByText("AE")).toBeInTheDocument()
+    // No bundled logo for this one, so it falls back to a monogram.
+    render(<InstitutionLogo name="Capital One" />)
+    expect(screen.getByText("CO")).toBeInTheDocument()
+  })
+
+  it("uses a bundled logo for a known bank", () => {
+    render(<InstitutionLogo name="Chase" />)
+    expect(screen.getByRole("img", { name: "Chase" })).toBeInTheDocument()
   })
 
   it("falls back to raw words when a name is only connector words", () => {
