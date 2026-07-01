@@ -1,5 +1,6 @@
 import { useAuth } from "@clerk/clerk-react"
 import { useCallback, useState } from "react"
+import { InstitutionLogo } from "@/components/InstitutionLogo"
 import { SectionHeading } from "@/components/SectionHeading"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -14,16 +15,6 @@ interface Enrollment {
   institution_name: string
   created_at: string
   disconnected_at: string | null
-}
-
-/** First letters of the first two words, e.g. "Bank of America" -> "BA". */
-function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() ?? "")
-    .join("")
 }
 
 export function ConnectionsPage() {
@@ -90,9 +81,7 @@ export function ConnectionsPage() {
                   key={enrollment.id}
                   className={cn("flex items-center gap-3.5 px-4 py-3", i > 0 && "border-t")}
                 >
-                  <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border bg-muted type-label">
-                    {initials(enrollment.institution_name)}
-                  </div>
+                  <InstitutionLogo name={enrollment.institution_name} />
                   <div className="min-w-0 flex-1">
                     <div className="type-label">{enrollment.institution_name}</div>
                     <div className="type-caption">
@@ -123,9 +112,7 @@ export function ConnectionsPage() {
                       i > 0 && "border-t",
                     )}
                   >
-                    <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border bg-muted type-label grayscale">
-                      {initials(enrollment.institution_name)}
-                    </div>
+                    <InstitutionLogo name={enrollment.institution_name} className="grayscale" />
                     <div className="min-w-0 flex-1">
                       <div className="type-label text-muted-foreground">
                         {enrollment.institution_name}
