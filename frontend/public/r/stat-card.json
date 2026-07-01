@@ -1,0 +1,14 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "stat-card",
+  "title": "Stat card",
+  "description": "Label + value pair for compact metrics.",
+  "files": [
+    {
+      "path": "src/components/ui/stat-card.tsx",
+      "content": "interface StatCardProps {\n  label: string\n  value: string | number\n  className?: string\n}\n\nexport function StatCard({ label, value, className }: StatCardProps) {\n  return (\n    <div className={className}>\n      <div className=\"type-title numeric\">{value}</div>\n      <div className=\"type-caption\">{label}</div>\n    </div>\n  )\n}\n",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

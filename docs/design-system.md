@@ -102,3 +102,9 @@ pnpm dead-exports   # ts-prune: flags unused exports in the UI barrel
 pnpm typecheck      # tsc --noEmit
 pnpm test           # vitest (80% coverage gate)
 ```
+
+## Registry
+
+These components are published as a shadcn registry so they can be installed elsewhere and used by
+AI codegen tools (v0, etc.). After changing a registered component, run `pnpm registry:build` and
+commit `public/r/`. See **`docs/registry.md`**.
