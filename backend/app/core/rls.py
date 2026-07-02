@@ -41,6 +41,38 @@ _ENROLLMENT_PREDICATE = f"""
     AND enrollments.environment = {_ENV}
 """
 
+# The exact tables/columns the chat_readonly role may read. This is both the
+# security allowlist (the GRANT statements below are derived from it) and the
+# source of truth the agent's prompt schema is tested against
+# (tests/test_chat.py::test_prompt_schema_matches_grants). ``None`` means all
+# columns of the table; a set restricts to those columns. access_token is
+# deliberately absent from enrollments, and the users table is absent entirely.
+EXPOSED_TABLES: dict[str, set[str] | None] = {
+    "accounts": None,
+    "balances": None,
+    "transactions": None,
+    "enrollments": {
+        "id",
+        "user_id",
+        "institution_id",
+        "institution_name",
+        "environment",
+        "created_at",
+        "disconnected_at",
+    },
+}
+
+
+def _grant_statements() -> list[str]:
+    """Build GRANT SELECT statements from EXPOSED_TABLES (full-table + per-column)."""
+    full = sorted(t for t, cols in EXPOSED_TABLES.items() if cols is None)
+    stmts = [f"GRANT SELECT ON {', '.join(full)} TO {CHAT_ROLE}"]
+    for table, cols in EXPOSED_TABLES.items():
+        if cols is not None:
+            stmts.append(f"GRANT SELECT ({', '.join(sorted(cols))}) ON {table} TO {CHAT_ROLE}")
+    return stmts
+
+
 RLS_STATEMENTS: list[str] = [
     # Cluster-level role; may already exist (roles survive test DB drops).
     f"""
@@ -56,11 +88,10 @@ RLS_STATEMENTS: list[str] = [
     # Applied on every run so an older NOLOGIN version of the role is upgraded.
     f"ALTER ROLE {CHAT_ROLE} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS INHERIT",
     f"GRANT USAGE ON SCHEMA public TO {CHAT_ROLE}",
-    f"GRANT SELECT ON accounts, balances, transactions TO {CHAT_ROLE}",
-    # Column-level grant: the policies below join through enrollments, and the
-    # agent may inspect enrollment metadata — but never access_token.
-    "GRANT SELECT (id, user_id, institution_id, institution_name, environment, "
-    f"created_at, disconnected_at) ON enrollments TO {CHAT_ROLE}",
+    # SELECT grants derived from EXPOSED_TABLES — full-table for accounts/
+    # balances/transactions, column-restricted for enrollments (never
+    # access_token). The users table gets no grant at all.
+    *_grant_statements(),
     "ALTER TABLE enrollments ENABLE ROW LEVEL SECURITY",
     "ALTER TABLE accounts ENABLE ROW LEVEL SECURITY",
     "ALTER TABLE balances ENABLE ROW LEVEL SECURITY",

@@ -2,6 +2,7 @@
 
 import datetime
 import json
+import re
 
 import pytest
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -10,8 +11,9 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.models.teller import Transaction
-from app.services.finance_agent import build_tools, stream_chat
+from app.core.rls import EXPOSED_TABLES
+from app.models.teller import Account, Balance, Enrollment, Transaction
+from app.services.finance_agent import _SYSTEM_PROMPT, build_tools, stream_chat
 from tests.conftest import TEST_USER_ID
 
 OTHER_USER_ID = "user_other456"
@@ -109,6 +111,43 @@ def other_users_account(user_factory, enrollment_factory, account_factory, db: S
         amount=-99.00,
     )
     return account
+
+
+_MODEL_BY_TABLE = {
+    "accounts": Account,
+    "balances": Balance,
+    "transactions": Transaction,
+    "enrollments": Enrollment,
+}
+
+
+def _granted_columns(table: str) -> set[str]:
+    """The columns the chat role may read: the model's full set, or the restricted set."""
+    cols = EXPOSED_TABLES[table]
+    if cols is None:
+        return set(_MODEL_BY_TABLE[table].__table__.columns.keys())
+    return set(cols)
+
+
+class TestPromptSchema:
+    """The agent's documented schema must match what RLS actually grants — so the
+    prompt can't drift from the security allowlist in either direction."""
+
+    def test_documented_tables_match_exposed_tables(self):
+        documented = set(re.findall(r"(?m)^- (\w+)\(", _SYSTEM_PROMPT))
+        assert documented == set(EXPOSED_TABLES)
+
+    def test_prompt_columns_match_grants(self):
+        for table in EXPOSED_TABLES:
+            match = re.search(rf"- {table}\(([^)]*)\)", _SYSTEM_PROMPT)
+            assert match, f"{table} is not documented in the prompt"
+            documented = {c.strip() for c in match.group(1).split(",")}
+            assert documented == _granted_columns(table), f"prompt/grant mismatch for {table}"
+
+    def test_prompt_never_names_forbidden_surface(self):
+        # The forbidden column and ungranted table must not appear in the prompt.
+        assert "access_token" not in _SYSTEM_PROMPT
+        assert "users(" not in _SYSTEM_PROMPT
 
 
 def _sql_tool(db: Session, user_id: str = TEST_USER_ID, environment: str = "sandbox"):

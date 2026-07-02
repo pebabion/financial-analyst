@@ -59,7 +59,12 @@ type='depository', subtype='checking'.
 - balances(account_id, available, ledger, updated_at) — one row per account.
 - transactions(id, account_id, date, description, amount, status, type, category, \
 details, synced_at) — status is 'posted' or 'pending'; category is a lowercase \
-slug like 'food_and_drink'.
+slug like 'food_and_drink'; details is an opaque JSONB blob, ignore it unless \
+explicitly asked.
+
+Joins: accounts.enrollment_id = enrollments.id; balances.account_id = accounts.id; \
+transactions.account_id = accounts.id. (columns like amount/available are numeric; \
+date is a DATE, the *_at columns are timestamps.)
 
 Row-level security automatically scopes every query to the current user's data — \
 do NOT filter by user id, environment, or enrollment status; it is already done \
