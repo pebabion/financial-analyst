@@ -184,7 +184,11 @@ def _build_model() -> BaseChatModel:
         model=settings.CHAT_MODEL,
         api_key=settings.ANTHROPIC_API_KEY,
         max_tokens=4096,
-        thinking={"type": "adaptive"},
+        # "summarized" (not the default "omitted") so thinking blocks carry text
+        # and replay cleanly across the agent's tool-calling loop; an empty
+        # thinking block is rejected on the follow-up request. Thinking is
+        # filtered out of the user-facing answer in _chunk_text.
+        thinking={"type": "adaptive", "display": "summarized"},
     )
 
 
