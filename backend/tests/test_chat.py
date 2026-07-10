@@ -3,6 +3,7 @@
 import datetime
 import json
 import re
+import uuid
 
 import pytest
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -12,8 +13,18 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.rls import EXPOSED_TABLES
+from app.models.chat import Conversation
 from app.models.teller import Account, Balance, Enrollment, Transaction
-from app.services.finance_agent import _SYSTEM_PROMPT, build_tools, stream_chat
+from app.services.finance_agent import (
+    _SYSTEM_PROMPT,
+    _checkpointer,
+    build_tools,
+    stream_chat,
+    thread_messages,
+)
+from app.services.finance_agent import (
+    delete_thread as delete_agent_thread,
+)
 from tests.conftest import TEST_USER_ID
 
 OTHER_USER_ID = "user_other456"
@@ -287,19 +298,28 @@ class TestSqlTool:
         )
         assert result["rows"] == [[seeded_account.id]]
 
+    def test_chat_history_tables_are_not_readable(self, db, seeded_account):
+        """Conversations and LangGraph checkpoints hold every user's chat state,
+        so the agent's SQL role must be denied on them entirely."""
+        _checkpointer(db.get_bind().engine)  # ensure the checkpoint tables exist
+        tool = _sql_tool(db)
+        for table in ("conversations", "checkpoints", "checkpoint_blobs", "checkpoint_writes"):
+            result = _run(tool, f"SELECT * FROM {table}")
+            assert "permission denied" in result["error"], f"{table} is readable!"
+
+
+def _stream(message: str, thread_id: str, db, model, **kwargs) -> list[dict]:
+    return list(stream_chat(message, thread_id, db, TEST_USER_ID, "sandbox", model=model, **kwargs))
+
+
+def _transcript(thread_id: str, db) -> list[dict]:
+    return thread_messages(thread_id, db, TEST_USER_ID, "sandbox")
+
 
 class TestStreamChat:
     def test_streams_text_answer(self, db, seeded_account):
         model = ScriptedChatModel(responses=[AIMessage(content="You have one account.")])
-        events = list(
-            stream_chat(
-                [{"role": "user", "content": "What accounts do I have?"}],
-                db,
-                TEST_USER_ID,
-                "sandbox",
-                model=model,
-            )
-        )
+        events = _stream("What accounts do I have?", str(uuid.uuid4()), db, model)
         text = "".join(e["text"] for e in events if e["type"] == "text")
         assert text == "You have one account."
 
@@ -319,19 +339,7 @@ class TestStreamChat:
                 AIMessage(content="You have one checking account."),
             ]
         )
-        events = list(
-            stream_chat(
-                [
-                    {"role": "user", "content": "Hi"},
-                    {"role": "assistant", "content": "Hello! Ask me about your finances."},
-                    {"role": "user", "content": "How many accounts do I have?"},
-                ],
-                db,
-                TEST_USER_ID,
-                "sandbox",
-                model=model,
-            )
-        )
+        events = _stream("How many accounts do I have?", str(uuid.uuid4()), db, model)
         assert {"type": "tool_use", "name": "execute_postgres_sql_query"} in events
         text = "".join(e["text"] for e in events if e["type"] == "text")
         assert "one checking account" in text
@@ -354,18 +362,100 @@ class TestStreamChat:
                 AIMessage(content="Planned. Your balance is $1,000.00."),
             ]
         )
-        events = list(
-            stream_chat(
-                [{"role": "user", "content": "Analyze my finances"}],
-                db,
-                TEST_USER_ID,
-                "sandbox",
-                model=model,
-            )
-        )
+        events = _stream("Analyze my finances", str(uuid.uuid4()), db, model)
         assert {"type": "tool_use", "name": "write_todos"} in events
         text = "".join(e["text"] for e in events if e["type"] == "text")
         assert "Planned." in text
+
+
+class TestCheckpointing:
+    def test_thread_resumes_from_checkpoint(self, db, seeded_account):
+        """Turn two sends only the new message; prior turns come from Postgres."""
+        thread_id = str(uuid.uuid4())
+        _stream(
+            "Hi", thread_id, db, ScriptedChatModel(responses=[AIMessage(content="Hello there!")])
+        )
+
+        # New agent instance, same thread: the model must see the full history.
+        seen: list[int] = []
+
+        class RecordingModel(ScriptedChatModel):
+            def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+                seen.append(len(messages))
+                return super()._generate(messages, stop, run_manager, **kwargs)
+
+        _stream(
+            "And my balance?",
+            thread_id,
+            db,
+            RecordingModel(responses=[AIMessage(content="Your balance is $1,000.00.")]),
+        )
+        # Hi + Hello there! + And my balance? (at minimum; system prompt may add one)
+        assert seen and seen[0] >= 3
+
+        transcript = _transcript(thread_id, db)
+        assert transcript == [
+            {"role": "user", "content": "Hi"},
+            {"role": "assistant", "content": "Hello there!"},
+            {"role": "user", "content": "And my balance?"},
+            {"role": "assistant", "content": "Your balance is $1,000.00."},
+        ]
+
+    def test_transcript_skips_tool_plumbing(self, db, seeded_account):
+        """Tool calls/results are internal state, not part of the visible transcript."""
+        thread_id = str(uuid.uuid4())
+        model = ScriptedChatModel(
+            responses=[
+                AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "name": "execute_postgres_sql_query",
+                            "args": {"query": "SELECT id FROM accounts"},
+                            "id": "call_1",
+                        }
+                    ],
+                ),
+                AIMessage(content="One account."),
+            ]
+        )
+        _stream("How many accounts?", thread_id, db, model)
+        assert _transcript(thread_id, db) == [
+            {"role": "user", "content": "How many accounts?"},
+            {"role": "assistant", "content": "One account."},
+        ]
+
+    def test_unknown_thread_has_empty_transcript(self, db):
+        assert _transcript(str(uuid.uuid4()), db) == []
+
+    def test_delete_thread_removes_checkpoints(self, db, seeded_account):
+        thread_id = str(uuid.uuid4())
+        _stream("Hi", thread_id, db, ScriptedChatModel(responses=[AIMessage(content="Hello!")]))
+        assert _transcript(thread_id, db) != []
+
+        delete_agent_thread(thread_id, db)
+        assert _transcript(thread_id, db) == []
+
+
+def _sse_events(resp) -> list[dict]:
+    return [
+        json.loads(line[len("data: ") :])
+        for line in resp.text.splitlines()
+        if line.startswith("data: ")
+    ]
+
+
+def _conversation(db, *, user_id=TEST_USER_ID, environment="sandbox", **kwargs) -> Conversation:
+    conversation = Conversation(
+        id=kwargs.pop("id", str(uuid.uuid4())),
+        user_id=user_id,
+        environment=environment,
+        title=kwargs.pop("title", "A chat"),
+        **kwargs,
+    )
+    db.add(conversation)
+    db.commit()
+    return conversation
 
 
 class TestChatRoute:
@@ -373,57 +463,155 @@ class TestChatRoute:
     def api_key(self, monkeypatch):
         monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", "sk-ant-test")
 
-    def test_returns_503_without_api_key(self, client, monkeypatch):
-        monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", "")
-        resp = client.post("/api/chat", json={"messages": [{"role": "user", "content": "hi"}]})
-        assert resp.status_code == 503
+    @pytest.fixture
+    def fake_stream(self, monkeypatch):
+        """Replace the agent with a canned stream; records the calls it gets."""
+        calls: list[dict] = []
 
-    def test_rejects_conversation_not_ending_with_user(self, client):
-        resp = client.post("/api/chat", json={"messages": [{"role": "assistant", "content": "hi"}]})
-        assert resp.status_code == 400
-
-    def test_rejects_empty_messages(self, client):
-        resp = client.post("/api/chat", json={"messages": []})
-        assert resp.status_code == 422
-
-    def test_streams_sse_events(self, client, monkeypatch):
-        def fake_stream(messages, db, user_id, environment, model=None):
-            assert messages[-1] == {"role": "user", "content": "How much did I spend?"}
-            assert user_id == TEST_USER_ID
-            assert environment == "sandbox"
-            yield {"type": "tool_use", "name": "execute_postgres_sql_query"}
+        def _fake(message, thread_id, db, user_id, environment, model=None):
+            calls.append(
+                {
+                    "message": message,
+                    "thread_id": thread_id,
+                    "user_id": user_id,
+                    "environment": environment,
+                }
+            )
             yield {"type": "text", "text": "You spent "}
             yield {"type": "text", "text": "$1,506.50."}
 
-        monkeypatch.setattr("app.api.chat.stream_chat", fake_stream)
-        resp = client.post(
-            "/api/chat",
-            json={"messages": [{"role": "user", "content": "How much did I spend?"}]},
-        )
+        monkeypatch.setattr("app.api.chat.stream_chat", _fake)
+        return calls
+
+    def test_returns_503_without_api_key(self, client, monkeypatch):
+        monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", "")
+        resp = client.post("/api/chat", json={"message": "hi"})
+        assert resp.status_code == 503
+
+    def test_rejects_empty_message(self, client):
+        resp = client.post("/api/chat", json={"message": ""})
+        assert resp.status_code == 422
+
+    def test_new_message_creates_conversation_and_streams(self, client, db, fake_stream):
+        resp = client.post("/api/chat", json={"message": "How much did I spend?"})
         assert resp.status_code == 200
         assert resp.headers["content-type"].startswith("text/event-stream")
-        events = [
-            json.loads(line[len("data: ") :])
-            for line in resp.text.splitlines()
-            if line.startswith("data: ")
-        ]
-        assert events[0] == {"type": "tool_use", "name": "execute_postgres_sql_query"}
+
+        events = _sse_events(resp)
+        assert events[0]["type"] == "conversation"
         assert events[-1] == {"type": "done"}
         text = "".join(e["text"] for e in events if e["type"] == "text")
         assert text == "You spent $1,506.50."
 
+        # The conversation row exists, owned by the user, titled from the message.
+        conversation = db.query(Conversation).filter_by(id=events[0]["id"]).one()
+        assert conversation.user_id == TEST_USER_ID
+        assert conversation.environment == "sandbox"
+        assert conversation.title == "How much did I spend?"
+        # The agent was invoked with the new conversation as the thread.
+        assert fake_stream == [
+            {
+                "message": "How much did I spend?",
+                "thread_id": conversation.id,
+                "user_id": TEST_USER_ID,
+                "environment": "sandbox",
+            }
+        ]
+
+    def test_long_titles_are_truncated(self, client, db, fake_stream):
+        resp = client.post("/api/chat", json={"message": "x" * 500})
+        (event, *_rest) = _sse_events(resp)
+        conversation = db.query(Conversation).filter_by(id=event["id"]).one()
+        assert len(conversation.title) <= 60
+        assert conversation.title.endswith("…")
+
+    def test_follow_up_reuses_conversation(self, client, db, fake_stream):
+        conversation = _conversation(db)
+        resp = client.post(
+            "/api/chat", json={"message": "And in May?", "conversation_id": conversation.id}
+        )
+        events = _sse_events(resp)
+        assert events[0] == {"type": "conversation", "id": conversation.id}
+        assert fake_stream[0]["thread_id"] == conversation.id
+        # No second conversation row was created.
+        assert db.query(Conversation).count() == 1
+
+    def test_cannot_post_to_another_users_conversation(self, client, db, fake_stream):
+        foreign = _conversation(db, user_id="user_other456")
+        resp = client.post("/api/chat", json={"message": "hi", "conversation_id": foreign.id})
+        assert resp.status_code == 404
+        assert fake_stream == []
+
+    def test_cannot_post_to_conversation_from_other_environment(self, client, db, fake_stream):
+        other_env = _conversation(db, environment="development")
+        resp = client.post("/api/chat", json={"message": "hi", "conversation_id": other_env.id})
+        assert resp.status_code == 404
+
     def test_emits_error_event_when_agent_fails(self, client, monkeypatch):
-        def broken_stream(messages, db, user_id, environment, model=None):
+        def broken_stream(message, thread_id, db, user_id, environment, model=None):
             raise RuntimeError("boom")
             yield  # pragma: no cover
 
         monkeypatch.setattr("app.api.chat.stream_chat", broken_stream)
-        resp = client.post("/api/chat", json={"messages": [{"role": "user", "content": "hi"}]})
+        resp = client.post("/api/chat", json={"message": "hi"})
         assert resp.status_code == 200
-        events = [
-            json.loads(line[len("data: ") :])
-            for line in resp.text.splitlines()
-            if line.startswith("data: ")
-        ]
-        assert events[0]["type"] == "error"
+        events = _sse_events(resp)
+        assert events[0]["type"] == "conversation"
+        assert events[1]["type"] == "error"
         assert events[-1] == {"type": "done"}
+
+
+class TestConversationRoutes:
+    def test_lists_own_conversations_newest_first(self, client, db):
+        old = _conversation(db, title="Old chat")
+        new = _conversation(db, title="New chat")
+        db.query(Conversation).filter_by(id=old.id).update(
+            {"updated_at": datetime.datetime(2026, 1, 1)}
+        )
+        db.commit()
+
+        _conversation(db, user_id="user_other456", title="Not mine")
+        _conversation(db, environment="development", title="Other env")
+
+        resp = client.get("/api/chat/conversations")
+        assert resp.status_code == 200
+        assert [c["title"] for c in resp.json()] == ["New chat", "Old chat"]
+        assert resp.json()[0]["id"] == new.id
+
+    def test_get_conversation_returns_transcript(self, client, db, seeded_account):
+        conversation = _conversation(db, title="Balances")
+        _stream(
+            "Hi",
+            conversation.id,
+            db,
+            ScriptedChatModel(responses=[AIMessage(content="Hello there!")]),
+        )
+
+        resp = client.get(f"/api/chat/conversations/{conversation.id}")
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["title"] == "Balances"
+        assert body["messages"] == [
+            {"role": "user", "content": "Hi"},
+            {"role": "assistant", "content": "Hello there!"},
+        ]
+
+    def test_get_denies_foreign_conversation(self, client, db):
+        foreign = _conversation(db, user_id="user_other456")
+        assert client.get(f"/api/chat/conversations/{foreign.id}").status_code == 404
+
+    def test_delete_removes_conversation_and_checkpoints(self, client, db, seeded_account):
+        conversation = _conversation(db)
+        _stream(
+            "Hi", conversation.id, db, ScriptedChatModel(responses=[AIMessage(content="Hello!")])
+        )
+
+        resp = client.delete(f"/api/chat/conversations/{conversation.id}")
+        assert resp.status_code == 204
+        assert db.query(Conversation).count() == 0
+        assert _transcript(conversation.id, db) == []
+
+    def test_delete_denies_foreign_conversation(self, client, db):
+        foreign = _conversation(db, user_id="user_other456")
+        assert client.delete(f"/api/chat/conversations/{foreign.id}").status_code == 404
+        assert db.query(Conversation).count() == 1

@@ -116,15 +116,14 @@ describe("apiChatStream", () => {
       sseResponse(['data: {"type":"text","text":"Hi"}\n\ndata: {"type":"done"}\n\n']),
     )
 
-    const messages = [{ role: "user" as const, content: "hello" }]
-    const events = await collect(apiChatStream(messages, "my-token"))
+    const events = await collect(apiChatStream("hello", "conv-1", "my-token"))
 
     expect(mockFetch).toHaveBeenCalledWith(
       "http://localhost:8000/api/chat",
       expect.objectContaining({
         method: "POST",
         headers: expect.objectContaining({ Authorization: "Bearer my-token" }),
-        body: JSON.stringify({ messages }),
+        body: JSON.stringify({ message: "hello", conversation_id: "conv-1" }),
       }),
     )
     expect(events).toEqual([{ type: "text", text: "Hi" }, { type: "done" }])
@@ -138,7 +137,7 @@ describe("apiChatStream", () => {
       ]),
     )
 
-    const events = await collect(apiChatStream([{ role: "user", content: "hi" }], "t"))
+    const events = await collect(apiChatStream("hi", null, "t"))
     expect(events).toEqual([
       { type: "text", text: "Hel" },
       { type: "text", text: "lo" },
@@ -152,7 +151,7 @@ describe("apiChatStream", () => {
       text: () => Promise.resolve("not configured"),
     })
 
-    await expect(collect(apiChatStream([{ role: "user", content: "hi" }], "t"))).rejects.toThrow(
+    await expect(collect(apiChatStream("hi", null, "t"))).rejects.toThrow(
       "API error 503",
     )
   })

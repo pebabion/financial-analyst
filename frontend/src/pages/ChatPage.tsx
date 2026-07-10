@@ -1,10 +1,17 @@
 import { useAuth, useUser } from "@clerk/clerk-react"
-import { ArrowUp, Plus } from "lucide-react"
-import { useRef, useState } from "react"
+import { ArrowUp, Plus, SquarePen, Trash2 } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { Button } from "@/components/ui/button"
-import { apiChatStream, type ChatTurn } from "@/lib/api"
+import { useSettings } from "@/contexts/SettingsContext"
+import {
+  apiChatStream,
+  apiDeleteConversation,
+  apiGetConversation,
+  apiListConversations,
+  type ConversationSummary,
+} from "@/lib/api"
 import { cn } from "@/lib/utils"
 
 interface Message {
@@ -47,25 +54,58 @@ export function greetingForHour(hour: number): string {
 export function ChatPage() {
   const { user } = useUser()
   const { getToken } = useAuth()
+  const { environment } = useSettings()
   const [messages, setMessages] = useState<Message[]>([])
+  const [conversationId, setConversationId] = useState<string | null>(null)
+  const [conversations, setConversations] = useState<ConversationSummary[]>([])
+  const [historyKey, setHistoryKey] = useState(0)
   const [input, setInput] = useState("")
   const [isStreaming, setIsStreaming] = useState(false)
   const [activity, setActivity] = useState<string | null>(null)
   const nextId = useRef(0)
 
+  // Recent conversations for the home screen. Refreshed after each completed
+  // turn (historyKey) and when the user switches Demo<->Live (environment).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: historyKey/environment are refresh keys
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      try {
+        const token = await getToken()
+        if (!token) return
+        const list = await apiListConversations(token)
+        if (!cancelled) setConversations(list)
+      } catch {
+        // The list is non-critical; the chat itself still works.
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [getToken, historyKey, environment])
+
+  // Conversations are scoped per environment — leave the thread on switch.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset-on-change effect
+  useEffect(() => {
+    setMessages([])
+    setConversationId(null)
+  }, [environment])
+
   function updateMessage(id: number, patch: Partial<Message>) {
     setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, ...patch } : m)))
   }
 
-  async function respond(history: ChatTurn[], replyId: number) {
+  async function respond(text: string, replyId: number) {
     setIsStreaming(true)
     setActivity("Thinking…")
     let content = ""
     try {
       const token = await getToken()
       if (!token) throw new Error("Not authenticated")
-      for await (const event of apiChatStream(history, token)) {
-        if (event.type === "text") {
+      for await (const event of apiChatStream(text, conversationId, token)) {
+        if (event.type === "conversation") {
+          setConversationId(event.id)
+        } else if (event.type === "text") {
           content += event.text
           setActivity(null)
           updateMessage(replyId, { content })
@@ -88,6 +128,7 @@ export function ChatPage() {
     } finally {
       setActivity(null)
       setIsStreaming(false)
+      setHistoryKey((k) => k + 1)
     }
   }
 
@@ -96,12 +137,40 @@ export function ChatPage() {
     if (!content || isStreaming) return
     const userMsg: Message = { id: nextId.current++, role: "user", content }
     const reply: Message = { id: nextId.current++, role: "assistant", content: "" }
-    const history: ChatTurn[] = [...messages, userMsg]
-      .filter((m) => m.content && !m.error)
-      .map((m) => ({ role: m.role, content: m.content }))
     setMessages((prev) => [...prev, userMsg, reply])
     setInput("")
-    void respond(history, reply.id)
+    void respond(content, reply.id)
+  }
+
+  function newChat() {
+    if (isStreaming) return
+    setMessages([])
+    setConversationId(null)
+  }
+
+  async function openConversation(id: string) {
+    if (isStreaming) return
+    try {
+      const token = await getToken()
+      if (!token) return
+      const detail = await apiGetConversation(id, token)
+      setConversationId(id)
+      setMessages(detail.messages.map((m) => ({ id: nextId.current++, ...m })))
+    } catch {
+      // Leave the current view untouched if the conversation fails to load.
+    }
+  }
+
+  async function removeConversation(id: string) {
+    try {
+      const token = await getToken()
+      if (!token) return
+      await apiDeleteConversation(id, token)
+      setConversations((prev) => prev.filter((c) => c.id !== id))
+      if (id === conversationId) newChat()
+    } catch {
+      // Deletion is best-effort in the UI; the row stays if the call fails.
+    }
   }
 
   const hasMessages = messages.length > 0
@@ -173,6 +242,33 @@ export function ChatPage() {
               </Button>
             ))}
           </div>
+          {conversations.length > 0 && (
+            <div className="mt-8" data-testid="recent-chats">
+              <h2 className="px-2 type-caption text-muted-foreground">Recent chats</h2>
+              <ul className="mt-1">
+                {conversations.map((c) => (
+                  <li key={c.id} className="group flex items-center">
+                    <button
+                      type="button"
+                      onClick={() => openConversation(c.id)}
+                      className="min-w-0 flex-1 truncate rounded-md px-2 py-1.5 text-left type-body hover:bg-muted"
+                    >
+                      {c.title}
+                    </button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Delete ${c.title}`}
+                      onClick={() => removeConversation(c.id)}
+                      className="size-7 shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       </div>
     )
@@ -180,6 +276,12 @@ export function ChatPage() {
 
   return (
     <div className="mx-auto flex h-full w-full max-w-2xl flex-col">
+      <div className="flex justify-end pt-4">
+        <Button variant="outline" size="sm" onClick={newChat} disabled={isStreaming}>
+          <SquarePen className="size-4" />
+          New chat
+        </Button>
+      </div>
       <div className="flex-1 space-y-4 overflow-y-auto py-6" data-testid="chat-messages">
         {messages.map((m) => {
           if (m.role === "assistant" && !m.content) {

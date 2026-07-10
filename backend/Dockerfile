@@ -7,7 +7,8 @@ RUN pip install --no-cache-dir \
     fastapi uvicorn[standard] sqlalchemy alembic \
     psycopg2-binary pydantic pydantic-settings \
     clerk-backend-api httpx arq redis \
-    deepagents langchain-anthropic sqlparse
+    deepagents langchain-anthropic sqlparse \
+    langgraph-checkpoint-postgres "psycopg[binary]"
 
 COPY . .
 

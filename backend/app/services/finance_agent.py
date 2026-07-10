@@ -6,6 +6,11 @@ state-backed filesystem, and subagent delegation (``task``) — plus a single
 finance tool: ``execute_postgres_sql_query``. No sandbox/shell backend is
 attached, so the agent has no code-execution or host filesystem access.
 
+Conversations are checkpointed in Postgres (LangGraph ``PostgresSaver``) keyed
+by thread_id: each request sends only the new user message and the agent
+resumes from its saved state. Thread ownership is enforced by the API layer
+via the ``conversations`` table — never by the checkpointer itself.
+
 Tenant isolation is enforced by the database, not the model. The tool connects
 on a dedicated pool authenticated **as** the unprivileged ``chat_readonly``
 login role (never the app's owner/superuser connection), so injected SQL cannot
@@ -27,6 +32,9 @@ from langchain_anthropic import ChatAnthropic
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.tools import BaseTool, tool
+from langgraph.checkpoint.postgres import PostgresSaver
+from psycopg.rows import dict_row
+from psycopg_pool import ConnectionPool
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError
@@ -129,6 +137,38 @@ def _chat_engine(app_engine: Engine) -> Engine:
     return _CHAT_ENGINES[key]
 
 
+# One checkpointer per underlying database (keyed by connection URL), same
+# pattern as _CHAT_ENGINES. The checkpointer connects as the app's own role
+# (the table owner), NOT chat_readonly — checkpoints are server-side state the
+# agent's SQL tool must never be able to read.
+_CHECKPOINTERS: dict[str, PostgresSaver] = {}
+
+
+def _checkpointer(app_engine: Engine) -> PostgresSaver:
+    """A PostgresSaver on its own psycopg3 pool, set up (idempotently) on first use.
+
+    ``setup()`` manages the LangGraph checkpoint tables with the library's own
+    versioned migrations, so upgrades apply automatically without an Alembic
+    revision.
+    """
+    conninfo = app_engine.url.render_as_string(hide_password=False)
+    # SQLAlchemy URLs may carry a driver suffix (postgresql+psycopg2://);
+    # psycopg3 wants a plain postgresql:// conninfo.
+    scheme, _, rest = conninfo.partition("://")
+    conninfo = f"{scheme.split('+')[0]}://{rest}"
+    if conninfo not in _CHECKPOINTERS:
+        pool = ConnectionPool(
+            conninfo,
+            min_size=0,
+            max_size=4,
+            kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row},
+        )
+        saver = PostgresSaver(pool)
+        saver.setup()
+        _CHECKPOINTERS[conninfo] = saver
+    return _CHECKPOINTERS[conninfo]
+
+
 def build_tools(db: Session, user_id: str, environment: str) -> list[BaseTool]:
     """Build the SQL tool, closed over the caller's identity and environment."""
     engine = _chat_engine(db.get_bind().engine)
@@ -193,13 +233,18 @@ def _build_model() -> BaseChatModel:
 
 
 def build_agent(db: Session, user_id: str, environment: str, model: BaseChatModel | None = None):
-    """Create the deep agent: Claude + the SQL tool + the deepagents harness."""
+    """Create the deep agent: Claude + the SQL tool + the deepagents harness.
+
+    Checkpointed in Postgres: conversation state (messages, todos, virtual
+    files) persists per thread_id, so each request only sends the new message.
+    """
     return create_deep_agent(
         model=model or _build_model(),
         tools=build_tools(db, user_id, environment),
         system_prompt=_SYSTEM_PROMPT.format(
             today=datetime.date.today().isoformat(), max_rows=_MAX_ROWS
         ),
+        checkpointer=_checkpointer(db.get_bind().engine),
     )
 
 
@@ -218,26 +263,31 @@ def _chunk_text(chunk) -> str:
 
 
 def stream_chat(
-    messages: list[dict],
+    message: str,
+    thread_id: str,
     db: Session,
     user_id: str,
     environment: str,
     model: BaseChatModel | None = None,
 ) -> Iterator[dict]:
-    """Run the agent over the conversation, yielding streaming events.
+    """Run the agent for one user message on a thread, yielding streaming events.
+
+    Prior turns live in the Postgres checkpointer keyed by ``thread_id`` — the
+    caller MUST have verified the thread belongs to this user (the checkpointer
+    itself has no notion of ownership).
 
     Events: {"type": "text", "text": ...} for answer tokens and
     {"type": "tool_use", "name": ...} when the agent starts a tool call.
     """
     agent = build_agent(db, user_id, environment, model)
-    history: list = [
-        (HumanMessage if m["role"] == "user" else AIMessage)(content=m["content"]) for m in messages
-    ]
 
     for chunk, metadata in agent.stream(
-        {"messages": history},
+        {"messages": [HumanMessage(content=message)]},
         stream_mode="messages",
-        config={"recursion_limit": _RECURSION_LIMIT},
+        config={
+            "recursion_limit": _RECURSION_LIMIT,
+            "configurable": {"thread_id": thread_id},
+        },
     ):
         # Only the top-level "model" node produces the user-facing answer;
         # tool results and subagent-internal messages are skipped.
@@ -252,3 +302,34 @@ def stream_chat(
         text_delta = _chunk_text(chunk)
         if text_delta:
             yield {"type": "text", "text": text_delta}
+
+
+def thread_messages(thread_id: str, db: Session, user_id: str, environment: str) -> list[dict]:
+    """The user-visible transcript of a thread, from the checkpointer.
+
+    Returns [{"role": "user"|"assistant", "content": ...}], skipping tool
+    results, tool-call-only turns, and thinking blocks. Empty list if the
+    thread has no checkpoint yet. Caller must have verified ownership.
+
+    Goes through the compiled graph's ``get_state`` (not the raw checkpointer)
+    because the saver stores channel values as blobs only the graph inflates.
+    Building the agent is cheap — no model call happens on a state read.
+    """
+    agent = build_agent(db, user_id, environment)
+    state = agent.get_state({"configurable": {"thread_id": thread_id}})
+    messages = state.values.get("messages", [])
+
+    transcript = []
+    for msg in messages:
+        if isinstance(msg, HumanMessage):
+            transcript.append({"role": "user", "content": _chunk_text(msg)})
+        elif isinstance(msg, AIMessage):
+            text_content = _chunk_text(msg)
+            if text_content:  # skip tool-call-only turns
+                transcript.append({"role": "assistant", "content": text_content})
+    return transcript
+
+
+def delete_thread(thread_id: str, db: Session) -> None:
+    """Remove a thread's checkpoints. Caller must have verified ownership."""
+    _checkpointer(db.get_bind().engine).delete_thread(thread_id)

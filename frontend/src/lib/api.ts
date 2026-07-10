@@ -17,21 +17,49 @@ export interface ChatTurn {
   content: string
 }
 
+export interface ConversationSummary {
+  id: string
+  title: string
+  updated_at: string
+}
+
+export interface ConversationDetail extends ConversationSummary {
+  messages: ChatTurn[]
+}
+
 export type ChatStreamEvent =
+  | { type: "conversation"; id: string }
   | { type: "text"; text: string }
   | { type: "tool_use"; name: string }
   | { type: "error"; message: string }
   | { type: "done" }
 
-/** POST the conversation to /chat and yield server-sent events as they stream in. */
+export function apiListConversations(token: string): Promise<ConversationSummary[]> {
+  return apiFetch("/chat/conversations", token)
+}
+
+export function apiGetConversation(id: string, token: string): Promise<ConversationDetail> {
+  return apiFetch(`/chat/conversations/${id}`, token)
+}
+
+export function apiDeleteConversation(id: string, token: string): Promise<void> {
+  return apiFetch(`/chat/conversations/${id}`, token, { method: "DELETE" })
+}
+
+/**
+ * POST one new message to /chat and yield server-sent events as they stream in.
+ * Prior turns live server-side (LangGraph checkpoints) keyed by conversationId;
+ * pass null to start a new conversation — its id arrives as the first event.
+ */
 export async function* apiChatStream(
-  messages: ChatTurn[],
+  message: string,
+  conversationId: string | null,
   token: string,
 ): AsyncGenerator<ChatStreamEvent> {
   const res = await fetch(`${API_BASE}/chat`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ messages }),
+    body: JSON.stringify({ message, conversation_id: conversationId }),
   })
   if (!res.ok || !res.body) {
     throw new Error(`API error ${res.status}: ${await res.text()}`)

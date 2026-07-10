@@ -1,20 +1,37 @@
-import { render, screen, within } from "@testing-library/react"
+import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import type { ChatStreamEvent, ChatTurn } from "@/lib/api"
+import type { ChatStreamEvent, ConversationDetail, ConversationSummary } from "@/lib/api"
 
 let mockUser: { firstName?: string | null } | null = { firstName: "Kelvin" }
 
+// Stable object identity, like the real Clerk hook — a fresh getToken per
+// render would re-trigger every effect that depends on it.
+const mockAuth = { getToken: async () => "test-token" }
+
 vi.mock("@clerk/clerk-react", () => ({
   useUser: () => ({ user: mockUser }),
-  useAuth: () => ({ getToken: async () => "test-token" }),
+  useAuth: () => mockAuth,
 }))
 
 const mockChatStream =
-  vi.fn<(messages: ChatTurn[], token: string) => AsyncGenerator<ChatStreamEvent>>()
+  vi.fn<
+    (
+      message: string,
+      conversationId: string | null,
+      token: string,
+    ) => AsyncGenerator<ChatStreamEvent>
+  >()
+const mockListConversations = vi.fn<() => Promise<ConversationSummary[]>>()
+const mockGetConversation = vi.fn<(id: string) => Promise<ConversationDetail>>()
+const mockDeleteConversation = vi.fn<(id: string) => Promise<void>>()
 
 vi.mock("@/lib/api", () => ({
-  apiChatStream: (messages: ChatTurn[], token: string) => mockChatStream(messages, token),
+  apiChatStream: (message: string, conversationId: string | null, token: string) =>
+    mockChatStream(message, conversationId, token),
+  apiListConversations: () => mockListConversations(),
+  apiGetConversation: (id: string) => mockGetConversation(id),
+  apiDeleteConversation: (id: string) => mockDeleteConversation(id),
 }))
 
 import { ChatPage, greetingForHour } from "@/pages/ChatPage"
@@ -38,8 +55,17 @@ describe("ChatPage", () => {
     mockUser = { firstName: "Kelvin" }
     mockChatStream.mockReset()
     mockChatStream.mockReturnValue(
-      eventsOf([{ type: "text", text: "Here you go." }, { type: "done" }]),
+      eventsOf([
+        { type: "conversation", id: "conv-1" },
+        { type: "text", text: "Here you go." },
+        { type: "done" },
+      ]),
     )
+    mockListConversations.mockReset()
+    mockListConversations.mockResolvedValue([])
+    mockGetConversation.mockReset()
+    mockDeleteConversation.mockReset()
+    mockDeleteConversation.mockResolvedValue(undefined)
   })
 
   it("greets the user by name with a prompt and suggestions", () => {
@@ -70,6 +96,7 @@ describe("ChatPage", () => {
   it("appends the user message and streams the assistant reply", async () => {
     mockChatStream.mockReturnValue(
       eventsOf([
+        { type: "conversation", id: "conv-1" },
         { type: "tool_use", name: "summarize_spending" },
         { type: "text", text: "You spent " },
         { type: "text", text: "$1,506.50 in June." },
@@ -84,12 +111,84 @@ describe("ChatPage", () => {
     const thread = screen.getByTestId("chat-messages")
     expect(within(thread).getByText("How much did I spend?")).toBeInTheDocument()
     expect(await within(thread).findByText("You spent $1,506.50 in June.")).toBeInTheDocument()
-    // Input is cleared after sending.
-    expect(input).toHaveValue("")
-    // Conversation history was sent to the backend.
-    expect(mockChatStream).toHaveBeenCalledWith(
-      [{ role: "user", content: "How much did I spend?" }],
-      "test-token",
+    // Input is cleared after sending (re-query: the layout swap remounts the textarea).
+    expect(screen.getByLabelText("Message")).toHaveValue("")
+    // Only the new message is sent; no conversation exists yet.
+    expect(mockChatStream).toHaveBeenCalledWith("How much did I spend?", null, "test-token")
+  })
+
+  it("continues the conversation the server assigned on follow-ups", async () => {
+    render(<ChatPage />)
+    await userEvent.type(screen.getByLabelText("Message"), "How much did I spend?")
+    await userEvent.click(screen.getByRole("button", { name: "Send" }))
+    const thread = screen.getByTestId("chat-messages")
+    await within(thread).findByText("Here you go.")
+
+    await userEvent.type(screen.getByLabelText("Message"), "And in May?")
+    await userEvent.click(screen.getByRole("button", { name: "Send" }))
+    await waitFor(() =>
+      expect(mockChatStream).toHaveBeenLastCalledWith("And in May?", "conv-1", "test-token"),
+    )
+  })
+
+  it("lists recent chats and opens one with its transcript", async () => {
+    mockListConversations.mockResolvedValue([
+      { id: "conv-9", title: "June spending", updated_at: "2026-07-09T10:00:00Z" },
+    ])
+    mockGetConversation.mockResolvedValue({
+      id: "conv-9",
+      title: "June spending",
+      updated_at: "2026-07-09T10:00:00Z",
+      messages: [
+        { role: "user", content: "How much did I spend in June?" },
+        { role: "assistant", content: "You spent $1,506.50 in June." },
+      ],
+    })
+    render(<ChatPage />)
+
+    const recent = await screen.findByTestId("recent-chats")
+    await userEvent.click(within(recent).getByRole("button", { name: "June spending" }))
+
+    const thread = await screen.findByTestId("chat-messages")
+    expect(within(thread).getByText("How much did I spend in June?")).toBeInTheDocument()
+    expect(within(thread).getByText("You spent $1,506.50 in June.")).toBeInTheDocument()
+
+    // A follow-up goes to the opened conversation's thread.
+    await userEvent.type(screen.getByLabelText("Message"), "And in May?")
+    await userEvent.click(screen.getByRole("button", { name: "Send" }))
+    await waitFor(() =>
+      expect(mockChatStream).toHaveBeenCalledWith("And in May?", "conv-9", "test-token"),
+    )
+  })
+
+  it("deletes a recent chat from the list", async () => {
+    mockListConversations.mockResolvedValue([
+      { id: "conv-9", title: "June spending", updated_at: "2026-07-09T10:00:00Z" },
+    ])
+    render(<ChatPage />)
+
+    const recent = await screen.findByTestId("recent-chats")
+    await userEvent.click(within(recent).getByRole("button", { name: "Delete June spending" }))
+
+    expect(mockDeleteConversation).toHaveBeenCalledWith("conv-9")
+    await waitFor(() => expect(screen.queryByTestId("recent-chats")).not.toBeInTheDocument())
+  })
+
+  it("starts a fresh thread from the New chat button", async () => {
+    render(<ChatPage />)
+    await userEvent.type(screen.getByLabelText("Message"), "hi")
+    await userEvent.click(screen.getByRole("button", { name: "Send" }))
+    const thread = screen.getByTestId("chat-messages")
+    await within(thread).findByText("Here you go.")
+
+    await userEvent.click(screen.getByRole("button", { name: /new chat/i }))
+    expect(screen.queryByTestId("chat-messages")).not.toBeInTheDocument()
+
+    // The next message starts a new server-side conversation.
+    await userEvent.type(screen.getByLabelText("Message"), "hello again")
+    await userEvent.click(screen.getByRole("button", { name: "Send" }))
+    await waitFor(() =>
+      expect(mockChatStream).toHaveBeenLastCalledWith("hello again", null, "test-token"),
     )
   })
 
