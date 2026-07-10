@@ -11,19 +11,24 @@ export const AGENT_API_URL =
 
 export const FINANCE_ASSISTANT_ID = "finance"
 
+/**
+ * Factory for the SDK client's `onRequest` hook: forwards a fresh Clerk token
+ * on every request. Exported (not inlined) so tests can exercise it directly.
+ */
+export const authHook =
+  (getToken: () => Promise<string | null>) =>
+  async (_url: URL, init: RequestInit): Promise<RequestInit> => {
+    const token = await getToken()
+    if (!token) throw new Error("Not authenticated")
+    return {
+      ...init,
+      headers: { ...init.headers, Authorization: `Bearer ${token}` },
+    }
+  }
+
 /** SDK client that forwards a fresh Clerk token on every request. */
 export function createAgentClient(getToken: () => Promise<string | null>): Client {
-  return new Client({
-    apiUrl: AGENT_API_URL,
-    onRequest: async (_url, init) => {
-      const token = await getToken()
-      if (!token) throw new Error("Not authenticated")
-      return {
-        ...init,
-        headers: { ...init.headers, Authorization: `Bearer ${token}` },
-      }
-    },
-  })
+  return new Client({ apiUrl: AGENT_API_URL, onRequest: authHook(getToken) })
 }
 
 /** Plain text of a LangGraph message (string or content-block form). */

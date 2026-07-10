@@ -100,6 +100,15 @@ describe("activityLabel", () => {
   it("falls back to thinking before any tool call", () => {
     expect(activityLabel([{ id: "1", type: "human", content: "hi" }])).toBe("Thinking…")
   })
+
+  it("falls back to thinking when the latest ai turn has no tool calls", () => {
+    expect(
+      activityLabel([
+        { id: "1", type: "human", content: "hi" },
+        { id: "2", type: "ai", content: "partial answer" },
+      ]),
+    ).toBe("Thinking…")
+  })
 })
 
 describe("ChatPage", () => {
@@ -255,6 +264,16 @@ describe("ChatPage", () => {
 
     expect(mockDelete).toHaveBeenCalledWith("t1")
     await waitFor(() => expect(screen.queryByTestId("recent-chats")).not.toBeInTheDocument())
+  })
+
+  it("refreshes the recent-chats list when a run finishes", async () => {
+    render(<ChatPage />)
+    await waitFor(() => expect(mockSearch).toHaveBeenCalledTimes(1))
+
+    // Simulate the stream completing: the hook's onFinish must refetch history.
+    const options = mockUseStream.mock.calls.at(-1)?.[0] as { onFinish: () => void }
+    options.onFinish()
+    await waitFor(() => expect(mockSearch).toHaveBeenCalledTimes(2))
   })
 
   it("starts a fresh thread from the New chat button", async () => {
