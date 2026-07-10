@@ -85,6 +85,6 @@ Full-stack financial dashboard that syncs bank data via the Teller API.
 
 Requires `.env` at project root with `VITE_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, Teller API credentials (`TELLER_APPLICATION_ID`, `VITE_TELLER_APPLICATION_ID`, `TELLER_ACCESS_TOKEN`, `TELLER_CERT_PATH`, `TELLER_KEY_PATH`), and `ANTHROPIC_API_KEY` for the AI chat. See `.env.example`.
 
-Optional LangSmith tracing for the chat agent: set `LANGSMITH_TRACING=true` + `LANGSMITH_API_KEY` (and optionally `LANGSMITH_PROJECT`, default `finance-analyst`). `config._configure_langsmith` mirrors these into `os.environ` so LangChain/deepagents pick them up; tracing stays fully off unless both the flag and a key are set. It's observability only — not a deploy target.
+Optional LangSmith tracing for the chat agent: set `LANGSMITH_TRACING=true` + `LANGSMITH_API_KEY` (and optionally `LANGSMITH_PROJECT`, default `financial-analyst`). `config._configure_langsmith` mirrors these into `os.environ` so LangChain/deepagents pick them up; tracing stays fully off unless both the flag and a key are set. It's observability only — not a deploy target.
 
 PostgreSQL runs locally via pgserver (no Docker). Redis on port 6380.

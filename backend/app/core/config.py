@@ -54,7 +54,7 @@ class Settings(BaseSettings):
     LANGSMITH_TRACING: bool = False
     LANGSMITH_ENDPOINT: str = "https://api.smith.langchain.com"
     LANGSMITH_API_KEY: str = ""
-    LANGSMITH_PROJECT: str = "finance-analyst"
+    LANGSMITH_PROJECT: str = "financial-analyst"
 
     model_config = {"env_file": str(_ENV_FILE), "extra": "ignore"}
 
