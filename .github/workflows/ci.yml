@@ -158,6 +158,9 @@ jobs:
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/app_test
       CLERK_SECRET_KEY: sk_test_placeholder
+      # CI Postgres uses password auth, so the chat_readonly login role needs a
+      # password (created with it, connected with it). Exercises the prod path.
+      CHAT_DB_PASSWORD: postgres
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

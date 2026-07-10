@@ -6,7 +6,6 @@ Create Date: 2026-07-01
 """
 
 from alembic import op
-
 from app.core.config import settings
 from app.core.rls import apply_chat_rls, drop_chat_rls
 
