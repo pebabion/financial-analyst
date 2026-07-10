@@ -1,27 +1,60 @@
-import { render, screen, within } from "@testing-library/react"
+import type { Message } from "@langchain/langgraph-sdk"
+import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import type { ChatStreamEvent, ChatTurn } from "@/lib/api"
 
 let mockUser: { firstName?: string | null } | null = { firstName: "Kelvin" }
 
+// Stable object identity, like the real Clerk hook — a fresh getToken per
+// render would re-trigger every effect that depends on it.
+const mockAuth = { getToken: async () => "test-token" }
+
 vi.mock("@clerk/clerk-react", () => ({
   useUser: () => ({ user: mockUser }),
-  useAuth: () => ({ getToken: async () => "test-token" }),
+  useAuth: () => mockAuth,
 }))
 
-const mockChatStream =
-  vi.fn<(messages: ChatTurn[], token: string) => AsyncGenerator<ChatStreamEvent>>()
+interface StreamStub {
+  messages: Message[]
+  isLoading: boolean
+  error?: unknown
+  submit: ReturnType<typeof vi.fn>
+}
 
-vi.mock("@/lib/api", () => ({
-  apiChatStream: (messages: ChatTurn[], token: string) => mockChatStream(messages, token),
+const mockSubmit = vi.fn()
+const mockUseStream = vi.fn<(options: Record<string, unknown>) => StreamStub>()
+
+vi.mock("@langchain/langgraph-sdk/react", () => ({
+  useStream: (options: Record<string, unknown>) => mockUseStream(options),
 }))
 
-import { ChatPage, greetingForHour } from "@/pages/ChatPage"
+const mockSearch = vi.fn()
+const mockDelete = vi.fn()
 
-async function* eventsOf(events: ChatStreamEvent[]): AsyncGenerator<ChatStreamEvent> {
-  for (const event of events) {
-    yield event
+vi.mock("@/lib/agent", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/agent")>()
+  return {
+    ...actual,
+    createAgentClient: () => ({ threads: { search: mockSearch, delete: mockDelete } }),
+  }
+})
+
+import { activityLabel, ChatPage, greetingForHour, visibleMessages } from "@/pages/ChatPage"
+
+function streamStub(overrides: Partial<StreamStub> = {}): StreamStub {
+  return { messages: [], isLoading: false, error: undefined, submit: mockSubmit, ...overrides }
+}
+
+const TRANSCRIPT: Message[] = [
+  { id: "m1", type: "human", content: "How much did I spend in June?" },
+  { id: "m2", type: "ai", content: "You spent $1,506.50 in June." },
+]
+
+function aThread(id = "t1") {
+  return {
+    thread_id: id,
+    values: { messages: [{ id: "m1", type: "human", content: "June spending breakdown" }] },
+    metadata: { owner: "user_1" },
   }
 }
 
@@ -33,13 +66,52 @@ describe("greetingForHour", () => {
   })
 })
 
+describe("visibleMessages", () => {
+  it("keeps only human and ai turns that carry text", () => {
+    const messages: Message[] = [
+      { id: "1", type: "human", content: "hi" },
+      {
+        id: "2",
+        type: "ai",
+        content: "",
+        tool_calls: [{ name: "execute_postgres_sql_query", args: {}, id: "c1" }],
+      },
+      { id: "3", type: "tool", content: '{"rows": []}', tool_call_id: "c1" },
+      { id: "4", type: "ai", content: "All done." },
+    ]
+    expect(visibleMessages(messages).map((m) => m.id)).toEqual(["1", "4"])
+  })
+})
+
+describe("activityLabel", () => {
+  it("labels the latest tool call", () => {
+    const messages: Message[] = [
+      { id: "1", type: "human", content: "hi" },
+      {
+        id: "2",
+        type: "ai",
+        content: "",
+        tool_calls: [{ name: "execute_postgres_sql_query", args: {}, id: "c1" }],
+      },
+    ]
+    expect(activityLabel(messages)).toBe("Querying your financial data…")
+  })
+
+  it("falls back to thinking before any tool call", () => {
+    expect(activityLabel([{ id: "1", type: "human", content: "hi" }])).toBe("Thinking…")
+  })
+})
+
 describe("ChatPage", () => {
   beforeEach(() => {
     mockUser = { firstName: "Kelvin" }
-    mockChatStream.mockReset()
-    mockChatStream.mockReturnValue(
-      eventsOf([{ type: "text", text: "Here you go." }, { type: "done" }]),
-    )
+    mockSubmit.mockReset()
+    mockUseStream.mockReset()
+    mockUseStream.mockReturnValue(streamStub())
+    mockSearch.mockReset()
+    mockSearch.mockResolvedValue([])
+    mockDelete.mockReset()
+    mockDelete.mockResolvedValue(undefined)
   })
 
   it("greets the user by name with a prompt and suggestions", () => {
@@ -67,82 +139,24 @@ describe("ChatPage", () => {
     expect(send).toBeEnabled()
   })
 
-  it("appends the user message and streams the assistant reply", async () => {
-    mockChatStream.mockReturnValue(
-      eventsOf([
-        { type: "tool_use", name: "summarize_spending" },
-        { type: "text", text: "You spent " },
-        { type: "text", text: "$1,506.50 in June." },
-        { type: "done" },
-      ]),
-    )
+  it("submits the message to the agent and clears the input", async () => {
     render(<ChatPage />)
     const input = screen.getByLabelText("Message")
     await userEvent.type(input, "How much did I spend?")
     await userEvent.click(screen.getByRole("button", { name: "Send" }))
 
-    const thread = screen.getByTestId("chat-messages")
-    expect(within(thread).getByText("How much did I spend?")).toBeInTheDocument()
-    expect(await within(thread).findByText("You spent $1,506.50 in June.")).toBeInTheDocument()
-    // Input is cleared after sending.
-    expect(input).toHaveValue("")
-    // Conversation history was sent to the backend.
-    expect(mockChatStream).toHaveBeenCalledWith(
-      [{ role: "user", content: "How much did I spend?" }],
-      "test-token",
-    )
-  })
-
-  it("renders GFM markdown tables from the assistant", async () => {
-    mockChatStream.mockReturnValue(
-      eventsOf([
-        {
-          type: "text",
-          text: "| Type | Spent |\n|------|------|\n| ACH | $1,667.92 |\n",
-        },
-        { type: "done" },
-      ]),
-    )
-    render(<ChatPage />)
-    await userEvent.type(screen.getByLabelText("Message"), "breakdown by type")
-    await userEvent.click(screen.getByRole("button", { name: "Send" }))
-
-    const thread = screen.getByTestId("chat-messages")
-    // Without remark-gfm this renders as raw pipes, not a <table>.
-    expect(await within(thread).findByRole("table")).toBeInTheDocument()
-    expect(within(thread).getByRole("cell", { name: "$1,667.92" })).toBeInTheDocument()
-  })
-
-  it("shows an error bubble when the stream fails", async () => {
-    mockChatStream.mockImplementation(() => {
-      throw new Error("network down")
+    expect(mockSubmit).toHaveBeenCalledWith({
+      messages: [{ type: "human", content: "How much did I spend?" }],
     })
-    render(<ChatPage />)
-    await userEvent.type(screen.getByLabelText("Message"), "hi")
-    await userEvent.click(screen.getByRole("button", { name: "Send" }))
-
-    const thread = screen.getByTestId("chat-messages")
-    expect(await within(thread).findByText(/something went wrong/i)).toBeInTheDocument()
-  })
-
-  it("renders server error events in the reply bubble", async () => {
-    mockChatStream.mockReturnValue(
-      eventsOf([{ type: "error", message: "The assistant is unavailable." }, { type: "done" }]),
-    )
-    render(<ChatPage />)
-    await userEvent.type(screen.getByLabelText("Message"), "hi")
-    await userEvent.click(screen.getByRole("button", { name: "Send" }))
-
-    const thread = screen.getByTestId("chat-messages")
-    expect(await within(thread).findByText("The assistant is unavailable.")).toBeInTheDocument()
+    expect(input).toHaveValue("")
   })
 
   it("sends a suggestion when clicked", async () => {
     render(<ChatPage />)
     await userEvent.click(screen.getByRole("button", { name: "Summarize my account balances." }))
-    const thread = screen.getByTestId("chat-messages")
-    expect(within(thread).getByText("Summarize my account balances.")).toBeInTheDocument()
-    expect(await within(thread).findByText("Here you go.")).toBeInTheDocument()
+    expect(mockSubmit).toHaveBeenCalledWith({
+      messages: [{ type: "human", content: "Summarize my account balances." }],
+    })
   })
 
   it("submits on Enter but not on Shift+Enter", async () => {
@@ -150,10 +164,106 @@ describe("ChatPage", () => {
     const input = screen.getByLabelText("Message")
 
     await userEvent.type(input, "first{Shift>}{Enter}{/Shift}")
-    // Shift+Enter inserts a newline instead of sending — no thread yet.
-    expect(screen.queryByTestId("chat-messages")).not.toBeInTheDocument()
+    expect(mockSubmit).not.toHaveBeenCalled()
 
     await userEvent.type(input, "{Enter}")
-    expect(screen.getByTestId("chat-messages")).toBeInTheDocument()
+    expect(mockSubmit).toHaveBeenCalledTimes(1)
+  })
+
+  it("renders the streamed transcript", () => {
+    mockUseStream.mockReturnValue(streamStub({ messages: TRANSCRIPT }))
+    render(<ChatPage />)
+
+    const thread = screen.getByTestId("chat-messages")
+    expect(within(thread).getByText("How much did I spend in June?")).toBeInTheDocument()
+    expect(within(thread).getByText("You spent $1,506.50 in June.")).toBeInTheDocument()
+  })
+
+  it("renders GFM markdown tables from the assistant", () => {
+    mockUseStream.mockReturnValue(
+      streamStub({
+        messages: [
+          { id: "m1", type: "human", content: "breakdown by type" },
+          {
+            id: "m2",
+            type: "ai",
+            content: "| Type | Spent |\n|------|------|\n| ACH | $1,667.92 |\n",
+          },
+        ],
+      }),
+    )
+    render(<ChatPage />)
+
+    const thread = screen.getByTestId("chat-messages")
+    // Without remark-gfm this renders as raw pipes, not a <table>.
+    expect(within(thread).getByRole("table")).toBeInTheDocument()
+    expect(within(thread).getByRole("cell", { name: "$1,667.92" })).toBeInTheDocument()
+  })
+
+  it("shows a tool activity bubble while the agent works", () => {
+    mockUseStream.mockReturnValue(
+      streamStub({
+        isLoading: true,
+        messages: [
+          { id: "m1", type: "human", content: "How much did I spend?" },
+          {
+            id: "m2",
+            type: "ai",
+            content: "",
+            tool_calls: [{ name: "execute_postgres_sql_query", args: {}, id: "c1" }],
+          },
+        ],
+      }),
+    )
+    render(<ChatPage />)
+
+    const thread = screen.getByTestId("chat-messages")
+    expect(within(thread).getByText("Querying your financial data…")).toBeInTheDocument()
+  })
+
+  it("shows an error bubble when the stream fails", () => {
+    mockUseStream.mockReturnValue(
+      streamStub({ messages: TRANSCRIPT.slice(0, 1), error: new Error("boom") }),
+    )
+    render(<ChatPage />)
+
+    const thread = screen.getByTestId("chat-messages")
+    expect(within(thread).getByText(/something went wrong/i)).toBeInTheDocument()
+  })
+
+  it("lists recent chats and opens one as the active thread", async () => {
+    mockSearch.mockResolvedValue([aThread("t1")])
+    render(<ChatPage />)
+
+    const recent = await screen.findByTestId("recent-chats")
+    await userEvent.click(within(recent).getByRole("button", { name: "June spending breakdown" }))
+
+    // The stream hook is re-rendered bound to the selected thread.
+    await waitFor(() =>
+      expect(mockUseStream).toHaveBeenLastCalledWith(expect.objectContaining({ threadId: "t1" })),
+    )
+  })
+
+  it("deletes a recent chat from the list", async () => {
+    mockSearch.mockResolvedValue([aThread("t1")])
+    render(<ChatPage />)
+
+    const recent = await screen.findByTestId("recent-chats")
+    await userEvent.click(
+      within(recent).getByRole("button", { name: "Delete June spending breakdown" }),
+    )
+
+    expect(mockDelete).toHaveBeenCalledWith("t1")
+    await waitFor(() => expect(screen.queryByTestId("recent-chats")).not.toBeInTheDocument())
+  })
+
+  it("starts a fresh thread from the New chat button", async () => {
+    mockUseStream.mockReturnValue(streamStub({ messages: TRANSCRIPT }))
+    render(<ChatPage />)
+
+    await userEvent.click(screen.getByRole("button", { name: /new chat/i }))
+    await waitFor(() =>
+      expect(mockUseStream).toHaveBeenLastCalledWith(expect.objectContaining({ threadId: null })),
+    )
   })
 })

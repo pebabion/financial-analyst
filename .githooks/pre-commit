@@ -25,6 +25,7 @@ fail() {
 # Detect which parts of the repo changed
 frontend_changed=false
 backend_changed=false
+agent_changed=false
 
 changed_files=$(git diff --cached --name-only --diff-filter=ACMR)
 
@@ -33,6 +34,9 @@ if echo "$changed_files" | grep -q "^frontend/"; then
 fi
 if echo "$changed_files" | grep -q "^backend/"; then
   backend_changed=true
+fi
+if echo "$changed_files" | grep -q "^agent/"; then
+  agent_changed=true
 fi
 
 # --- Frontend checks ---
@@ -69,12 +73,29 @@ if [ "$backend_changed" = true ]; then
   fi
 fi
 
+# --- Agent checks ---
+if [ "$agent_changed" = true ]; then
+  step "Agent: ruff check"
+  if (cd agent && ruff check .); then
+    pass "Agent: ruff check"
+  else
+    fail "Agent: ruff check — run 'cd agent && ruff check --fix .' to fix"
+  fi
+
+  step "Agent: ruff format"
+  if (cd agent && ruff format --check .); then
+    pass "Agent: ruff format"
+  else
+    fail "Agent: ruff format — run 'cd agent && ruff format .' to fix"
+  fi
+fi
+
 # --- Result ---
 if [ "$failed" -ne 0 ]; then
   printf "\n${RED}Pre-commit checks failed. Fix the issues above or use --no-verify to skip.${NC}\n"
   exit 1
 fi
 
-if [ "$frontend_changed" = false ] && [ "$backend_changed" = false ]; then
-  printf "${GREEN}No frontend/backend files changed, skipping checks.${NC}\n"
+if [ "$frontend_changed" = false ] && [ "$backend_changed" = false ] && [ "$agent_changed" = false ]; then
+  printf "${GREEN}No frontend/backend/agent files changed, skipping checks.${NC}\n"
 fi

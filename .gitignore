@@ -50,3 +50,6 @@ certs/
 
 # Misc
 *.log
+
+# LangGraph dev server local state
+.langgraph_api/

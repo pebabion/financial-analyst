@@ -1,0 +1,95 @@
+"""Auth handler tests: Clerk verification boundary, environment resolution,
+and the owner metadata/filter contract that scopes all thread access."""
+
+import pytest
+from langgraph_sdk.auth import Auth
+
+import agent_graph.auth as auth_module
+from agent_graph.auth import add_owner, authenticate, effective_environment
+from tests.conftest import TEST_USER_ID
+
+
+@pytest.fixture
+def clerk_claims(monkeypatch):
+    """Replace the Clerk signature check; tests control the verified claims."""
+    claims = {"sub": TEST_USER_ID, "pla": ""}
+    monkeypatch.setattr(auth_module, "verify_clerk_token", lambda headers: claims)
+    return claims
+
+
+@pytest.fixture(autouse=True)
+def test_app_engine(monkeypatch, test_db_url):
+    """Point the auth handler's users-table lookup at the test database."""
+    from sqlalchemy import create_engine
+
+    engine = create_engine(test_db_url)
+    monkeypatch.setattr(auth_module, "_APP_ENGINE", engine)
+    yield
+    engine.dispose()
+
+
+class TestEntitlements:
+    def test_everyone_gets_sandbox(self):
+        assert effective_environment(None, {}) == "sandbox"
+        assert effective_environment("sandbox", {}) == "sandbox"
+
+    def test_live_requires_pro(self):
+        assert effective_environment("production", {}) == "sandbox"
+        assert effective_environment("production", {"pla": "u:pro"}) == "production"
+
+    def test_multiple_plans(self):
+        assert effective_environment("production", {"pla": "u:free,u:pro"}) == "production"
+
+
+class TestAuthenticate:
+    async def test_returns_identity_and_environment(self, clerk_claims, seed_user):
+        seed_user(TEST_USER_ID, teller_environment="sandbox")
+        user = await authenticate({b"authorization": b"Bearer tok"})
+        assert user["identity"] == TEST_USER_ID
+        assert user["environment"] == "sandbox"
+        assert user["is_authenticated"] is True
+
+    async def test_clamps_live_environment_without_pro(self, clerk_claims, seed_user):
+        seed_user(TEST_USER_ID, teller_environment="production")
+        user = await authenticate({b"authorization": b"Bearer tok"})
+        assert user["environment"] == "sandbox"
+
+    async def test_live_environment_with_pro_plan(self, clerk_claims, seed_user):
+        clerk_claims["pla"] = "u:pro"
+        seed_user(TEST_USER_ID, teller_environment="production")
+        user = await authenticate({b"authorization": b"Bearer tok"})
+        assert user["environment"] == "production"
+
+    async def test_unknown_user_defaults_to_sandbox(self, clerk_claims):
+        user = await authenticate({b"authorization": b"Bearer tok"})
+        assert user["environment"] == "sandbox"
+
+    async def test_missing_header_is_401(self):
+        with pytest.raises(Auth.exceptions.HTTPException) as exc:
+            await authenticate({})
+        assert exc.value.status_code == 401
+
+
+class TestAddOwner:
+    async def test_stamps_owner_metadata_and_returns_filter(self):
+        class _User:
+            identity = TEST_USER_ID
+
+        ctx = Auth.types.AuthContext(
+            permissions=[], user=_User(), resource="threads", action="create"
+        )
+        value: dict = {}
+        filters = await add_owner(ctx, value)
+        assert value["metadata"]["owner"] == TEST_USER_ID
+        assert filters == {"owner": TEST_USER_ID}
+
+    async def test_preserves_existing_metadata(self):
+        class _User:
+            identity = TEST_USER_ID
+
+        ctx = Auth.types.AuthContext(
+            permissions=[], user=_User(), resource="threads", action="create"
+        )
+        value = {"metadata": {"graph_id": "finance"}}
+        await add_owner(ctx, value)
+        assert value["metadata"] == {"graph_id": "finance", "owner": TEST_USER_ID}

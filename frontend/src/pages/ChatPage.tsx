@@ -1,18 +1,14 @@
 import { useAuth, useUser } from "@clerk/clerk-react"
-import { ArrowUp, Plus } from "lucide-react"
-import { useRef, useState } from "react"
+import type { Message, Thread } from "@langchain/langgraph-sdk"
+import { useStream } from "@langchain/langgraph-sdk/react"
+import { ArrowUp, Plus, SquarePen, Trash2 } from "lucide-react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { Button } from "@/components/ui/button"
-import { apiChatStream, type ChatTurn } from "@/lib/api"
+import { useSettings } from "@/contexts/SettingsContext"
+import { createAgentClient, FINANCE_ASSISTANT_ID, messageText, threadTitle } from "@/lib/agent"
 import { cn } from "@/lib/utils"
-
-interface Message {
-  id: number
-  role: "user" | "assistant"
-  content: string
-  error?: boolean
-}
 
 const SUGGESTIONS = [
   "How much did I spend last month?",
@@ -44,67 +40,89 @@ export function greetingForHour(hour: number): string {
   return "Good evening"
 }
 
+/** The transcript to render: user turns and assistant turns that carry text. */
+export function visibleMessages(messages: Message[]): Message[] {
+  return messages.filter(
+    (m) => (m.type === "human" || m.type === "ai") && messageText(m).length > 0,
+  )
+}
+
+/** Activity label while the agent works, from its most recent tool call. */
+export function activityLabel(messages: Message[]): string {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]
+    if (m.type === "ai") {
+      const call = m.tool_calls?.at(-1)
+      if (call?.name) return TOOL_LABELS[call.name] ?? "Looking that up…"
+      break
+    }
+  }
+  return "Thinking…"
+}
+
 export function ChatPage() {
   const { user } = useUser()
   const { getToken } = useAuth()
-  const [messages, setMessages] = useState<Message[]>([])
+  const { environment } = useSettings()
+  const client = useMemo(() => createAgentClient(getToken), [getToken])
+  const [threadId, setThreadId] = useState<string | null>(null)
+  const [threads, setThreads] = useState<Thread[]>([])
   const [input, setInput] = useState("")
-  const [isStreaming, setIsStreaming] = useState(false)
-  const [activity, setActivity] = useState<string | null>(null)
-  const nextId = useRef(0)
 
-  function updateMessage(id: number, patch: Partial<Message>) {
-    setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, ...patch } : m)))
-  }
+  const stream = useStream({
+    client,
+    assistantId: FINANCE_ASSISTANT_ID,
+    threadId,
+    onThreadId: setThreadId,
+    onFinish: () => void refreshThreads(),
+  })
 
-  async function respond(history: ChatTurn[], replyId: number) {
-    setIsStreaming(true)
-    setActivity("Thinking…")
-    let content = ""
+  const refreshThreads = useCallback(async () => {
     try {
-      const token = await getToken()
-      if (!token) throw new Error("Not authenticated")
-      for await (const event of apiChatStream(history, token)) {
-        if (event.type === "text") {
-          content += event.text
-          setActivity(null)
-          updateMessage(replyId, { content })
-        } else if (event.type === "tool_use") {
-          setActivity(TOOL_LABELS[event.name] ?? "Looking that up…")
-        } else if (event.type === "error") {
-          updateMessage(replyId, { content: event.message, error: true })
-        }
-      }
-      if (!content) {
-        // Stream ended without any text (e.g. only an error event already shown).
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === replyId && !m.content ? { ...m, content: ERROR_REPLY, error: true } : m,
-          ),
-        )
-      }
+      // The server's auth handler scopes this to the current user's threads.
+      setThreads(await client.threads.search({ limit: 20 }))
     } catch {
-      updateMessage(replyId, { content: ERROR_REPLY, error: true })
-    } finally {
-      setActivity(null)
-      setIsStreaming(false)
+      // The list is non-critical; the chat itself still works.
     }
-  }
+  }, [client])
+
+  useEffect(() => {
+    void refreshThreads()
+  }, [refreshThreads])
+
+  // Runs execute in the user's active environment (resolved server-side at
+  // auth time) — leave the thread on Demo<->Live switch to avoid mixing.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset-on-change effect
+  useEffect(() => {
+    setThreadId(null)
+  }, [environment])
 
   function send(text: string) {
     const content = text.trim()
-    if (!content || isStreaming) return
-    const userMsg: Message = { id: nextId.current++, role: "user", content }
-    const reply: Message = { id: nextId.current++, role: "assistant", content: "" }
-    const history: ChatTurn[] = [...messages, userMsg]
-      .filter((m) => m.content && !m.error)
-      .map((m) => ({ role: m.role, content: m.content }))
-    setMessages((prev) => [...prev, userMsg, reply])
+    if (!content || stream.isLoading) return
     setInput("")
-    void respond(history, reply.id)
+    stream.submit({ messages: [{ type: "human", content }] })
   }
 
-  const hasMessages = messages.length > 0
+  function newChat() {
+    if (stream.isLoading) return
+    setThreadId(null)
+  }
+
+  async function removeThread(id: string) {
+    try {
+      await client.threads.delete(id)
+      setThreads((prev) => prev.filter((t) => t.thread_id !== id))
+      if (id === threadId) setThreadId(null)
+    } catch {
+      // Deletion is best-effort in the UI; the row stays if the call fails.
+    }
+  }
+
+  const messages = visibleMessages(stream.messages)
+  const awaitingReply =
+    stream.isLoading && (messages.length === 0 || messages.at(-1)?.type === "human")
+  const hasThread = threadId !== null || messages.length > 0 || stream.isLoading
   const firstName = user?.firstName ?? "there"
   const greeting = greetingForHour(new Date().getHours())
 
@@ -143,7 +161,7 @@ export function ChatPage() {
         <Button
           type="submit"
           size="icon"
-          disabled={!input.trim() || isStreaming}
+          disabled={!input.trim() || stream.isLoading}
           aria-label="Send"
           className="rounded-full"
         >
@@ -153,7 +171,7 @@ export function ChatPage() {
     </form>
   )
 
-  if (!hasMessages) {
+  if (!hasThread) {
     return (
       <div className="mx-auto flex h-full w-full max-w-2xl flex-col items-center justify-center gap-8">
         <div className="text-center">
@@ -173,6 +191,33 @@ export function ChatPage() {
               </Button>
             ))}
           </div>
+          {threads.length > 0 && (
+            <div className="mt-8" data-testid="recent-chats">
+              <h2 className="px-2 type-caption text-muted-foreground">Recent chats</h2>
+              <ul className="mt-1">
+                {threads.map((t) => (
+                  <li key={t.thread_id} className="group flex items-center">
+                    <button
+                      type="button"
+                      onClick={() => setThreadId(t.thread_id)}
+                      className="min-w-0 flex-1 truncate rounded-md px-2 py-1.5 text-left type-body hover:bg-muted"
+                    >
+                      {threadTitle(t)}
+                    </button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Delete ${threadTitle(t)}`}
+                      onClick={() => void removeThread(t.thread_id)}
+                      className="size-7 shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       </div>
     )
@@ -180,46 +225,55 @@ export function ChatPage() {
 
   return (
     <div className="mx-auto flex h-full w-full max-w-2xl flex-col">
+      <div className="flex justify-end pt-4">
+        <Button variant="outline" size="sm" onClick={newChat} disabled={stream.isLoading}>
+          <SquarePen className="size-4" />
+          New chat
+        </Button>
+      </div>
       <div className="flex-1 space-y-4 overflow-y-auto py-6" data-testid="chat-messages">
-        {messages.map((m) => {
-          if (m.role === "assistant" && !m.content) {
-            return (
-              <div key={m.id} className="flex justify-start">
-                <div
-                  data-role="assistant"
-                  className="max-w-[80%] rounded-lg bg-muted px-4 py-2 type-body text-muted-foreground animate-pulse"
-                >
-                  {activity ?? "Thinking…"}
-                </div>
-              </div>
-            )
-          }
+        {messages.map((m, i) => {
+          const isUser = m.type === "human"
           return (
-            <div
-              key={m.id}
-              className={cn("flex", m.role === "user" ? "justify-end" : "justify-start")}
-            >
+            <div key={m.id ?? i} className={cn("flex", isUser ? "justify-end" : "justify-start")}>
               <div
-                data-role={m.role}
+                data-role={isUser ? "user" : "assistant"}
                 className={cn(
                   "max-w-[80%] rounded-lg px-4 py-2 type-body",
-                  m.role === "user"
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-muted text-foreground",
-                  m.error && "text-destructive",
+                  isUser ? "bg-primary text-primary-foreground" : "bg-muted text-foreground",
                 )}
               >
-                {m.role === "assistant" ? (
-                  <div className="space-y-2 [&_a]:underline [&_li]:ml-4 [&_ol]:list-decimal [&_ul]:list-disc [&_code]:rounded [&_code]:bg-background/60 [&_code]:px-1 [&_table]:w-full [&_table]:border-collapse [&_table]:text-sm [&_th]:border [&_th]:border-border [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_th]:font-medium [&_td]:border [&_td]:border-border [&_td]:px-2 [&_td]:py-1 [&_td]:numeric">
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.content}</ReactMarkdown>
-                  </div>
+                {isUser ? (
+                  messageText(m)
                 ) : (
-                  m.content
+                  <div className="space-y-2 [&_a]:underline [&_li]:ml-4 [&_ol]:list-decimal [&_ul]:list-disc [&_code]:rounded [&_code]:bg-background/60 [&_code]:px-1 [&_table]:w-full [&_table]:border-collapse [&_table]:text-sm [&_th]:border [&_th]:border-border [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_th]:font-medium [&_td]:border [&_td]:border-border [&_td]:px-2 [&_td]:py-1 [&_td]:numeric">
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{messageText(m)}</ReactMarkdown>
+                  </div>
                 )}
               </div>
             </div>
           )
         })}
+        {awaitingReply && (
+          <div className="flex justify-start">
+            <div
+              data-role="assistant"
+              className="max-w-[80%] rounded-lg bg-muted px-4 py-2 type-body text-muted-foreground animate-pulse"
+            >
+              {activityLabel(stream.messages)}
+            </div>
+          </div>
+        )}
+        {Boolean(stream.error) && (
+          <div className="flex justify-start">
+            <div
+              data-role="assistant"
+              className="max-w-[80%] rounded-lg bg-muted px-4 py-2 type-body text-destructive"
+            >
+              {ERROR_REPLY}
+            </div>
+          </div>
+        )}
       </div>
       <div className="sticky bottom-0 bg-background pb-4">{composer}</div>
     </div>

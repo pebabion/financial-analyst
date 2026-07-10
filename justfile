@@ -114,23 +114,45 @@ backend-migrate:
 backend-migration message:
     cd backend && . .venv/bin/activate && alembic revision --autogenerate -m "{{message}}"
 
+# ─── Agent (LangGraph Server) ───────────────────────────────────────
+
+# Create agent virtual environment and install dependencies
+agent-install:
+    cd agent && python3 -m venv .venv && . .venv/bin/activate && pip install -e ".[dev]"
+
+# Start the LangGraph dev server (finance chat agent) on port 2024
+agent-dev:
+    cd agent && . .venv/bin/activate && langgraph dev --no-browser --port 2024
+
+# Run agent tests
+agent-test:
+    cd agent && . .venv/bin/activate && pytest
+
+# Run agent linter
+agent-lint:
+    cd agent && . .venv/bin/activate && ruff check . && ruff format --check .
+
+# Fix agent lint issues
+agent-lint-fix:
+    cd agent && . .venv/bin/activate && ruff check --fix . && ruff format .
+
 # ─── Full Stack ─────────────────────────────────────────────────────
 
 # Install all dependencies
-install: frontend-install backend-install
+install: frontend-install backend-install agent-install
 
-# Start all dev services (db, redis, backend, worker, frontend)
+# Start all dev services (db, redis, backend, worker, agent, frontend)
 dev:
-    just db-start && just redis-start && just backend-migrate && (just frontend-dev & just backend-dev & just backend-worker & wait)
+    just db-start && just redis-start && just backend-migrate && (just frontend-dev & just backend-dev & just backend-worker & just agent-dev & wait)
 
 # Run all tests
-test: frontend-test backend-test
+test: frontend-test backend-test agent-test
 
 # Run all linters
-lint: frontend-lint backend-lint
+lint: frontend-lint backend-lint agent-lint
 
 # Fix all lint issues
-lint-fix: frontend-lint-fix backend-lint-fix
+lint-fix: frontend-lint-fix backend-lint-fix agent-lint-fix
 
 # Run all checks (lint + typecheck + test)
 check: lint frontend-typecheck test

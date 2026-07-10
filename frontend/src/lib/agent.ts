@@ -1,0 +1,48 @@
+import { Client, type Message, type Thread } from "@langchain/langgraph-sdk"
+
+/**
+ * The LangGraph Server hosting the finance agent. Threads, streaming, and
+ * checkpointing are platform features — the frontend talks to it directly
+ * with the SDK; the server's auth handler verifies the Clerk token and scopes
+ * every thread operation to its owner.
+ */
+export const AGENT_API_URL =
+  import.meta.env.VITE_AGENT_API_URL ?? (import.meta.env.DEV ? "http://localhost:2024" : "/agent")
+
+export const FINANCE_ASSISTANT_ID = "finance"
+
+/** SDK client that forwards a fresh Clerk token on every request. */
+export function createAgentClient(getToken: () => Promise<string | null>): Client {
+  return new Client({
+    apiUrl: AGENT_API_URL,
+    onRequest: async (_url, init) => {
+      const token = await getToken()
+      if (!token) throw new Error("Not authenticated")
+      return {
+        ...init,
+        headers: { ...init.headers, Authorization: `Bearer ${token}` },
+      }
+    },
+  })
+}
+
+/** Plain text of a LangGraph message (string or content-block form). */
+export function messageText(message: Message): string {
+  const { content } = message
+  if (typeof content === "string") return content
+  if (Array.isArray(content)) {
+    return content
+      .map((block) => (typeof block === "object" && block?.type === "text" ? block.text : ""))
+      .join("")
+  }
+  return ""
+}
+
+/** Human-readable title for a thread: its first user message, truncated. */
+export function threadTitle(thread: Thread): string {
+  const messages = (thread.values as { messages?: Message[] } | null)?.messages ?? []
+  const first = messages.find((m) => m.type === "human")
+  const title = first ? messageText(first).replace(/\s+/g, " ").trim() : ""
+  if (!title) return "New conversation"
+  return title.length > 60 ? `${title.slice(0, 59)}…` : title
+}
