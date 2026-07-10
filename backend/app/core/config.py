@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 from pydantic_settings import BaseSettings
@@ -47,7 +48,31 @@ class Settings(BaseSettings):
     # requires a password (e.g. the prod Docker Compose DB).
     CHAT_DB_PASSWORD: str = ""
 
+    # LangSmith tracing (optional observability). Off unless TRACING is true
+    # AND an API key is set. LangChain reads these from os.environ at runtime,
+    # so `_configure_langsmith` mirrors them there (see below).
+    LANGSMITH_TRACING: bool = False
+    LANGSMITH_ENDPOINT: str = "https://api.smith.langchain.com"
+    LANGSMITH_API_KEY: str = ""
+    LANGSMITH_PROJECT: str = "finance-analyst"
+
     model_config = {"env_file": str(_ENV_FILE), "extra": "ignore"}
 
 
+def _configure_langsmith(s: "Settings") -> None:
+    """Mirror LangSmith settings into os.environ so LangChain picks them up.
+
+    We read config from `.env` via pydantic, but LangChain/deepagents enable
+    tracing by reading os.environ directly. Only export when tracing is on and
+    a key is present, so a half-configured setup stays fully off.
+    """
+    if not (s.LANGSMITH_TRACING and s.LANGSMITH_API_KEY):
+        return
+    os.environ["LANGSMITH_TRACING"] = "true"
+    os.environ["LANGSMITH_ENDPOINT"] = s.LANGSMITH_ENDPOINT
+    os.environ["LANGSMITH_API_KEY"] = s.LANGSMITH_API_KEY
+    os.environ["LANGSMITH_PROJECT"] = s.LANGSMITH_PROJECT
+
+
 settings = Settings()
+_configure_langsmith(settings)
