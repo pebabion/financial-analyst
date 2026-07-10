@@ -93,6 +93,26 @@ describe("ChatPage", () => {
     )
   })
 
+  it("renders GFM markdown tables from the assistant", async () => {
+    mockChatStream.mockReturnValue(
+      eventsOf([
+        {
+          type: "text",
+          text: "| Type | Spent |\n|------|------|\n| ACH | $1,667.92 |\n",
+        },
+        { type: "done" },
+      ]),
+    )
+    render(<ChatPage />)
+    await userEvent.type(screen.getByLabelText("Message"), "breakdown by type")
+    await userEvent.click(screen.getByRole("button", { name: "Send" }))
+
+    const thread = screen.getByTestId("chat-messages")
+    // Without remark-gfm this renders as raw pipes, not a <table>.
+    expect(await within(thread).findByRole("table")).toBeInTheDocument()
+    expect(within(thread).getByRole("cell", { name: "$1,667.92" })).toBeInTheDocument()
+  })
+
   it("shows an error bubble when the stream fails", async () => {
     mockChatStream.mockImplementation(() => {
       throw new Error("network down")
