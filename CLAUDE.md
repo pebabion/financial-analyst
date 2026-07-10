@@ -56,9 +56,12 @@ Full-stack financial dashboard that syncs bank data via the Teller API.
 - `core/config.py` — Pydantic Settings, reads `.env` from project root. DB and Redis URLs auto-detected from `.db_url`/`.redis_url` files written by pgserver/redis scripts.
 - `core/auth.py` — Extracts Clerk user ID (`sub` claim) from JWT Bearer token. No signature verification yet (TODO).
 - `core/teller.py` — Returns httpx client with mTLS certs for Teller API. Takes `access_token` parameter per-enrollment.
-- `api/` — Route modules (health, teller, users, connections, worker). Each defines its own `APIRouter`.
+- `api/` — Route modules (health, teller, users, connections, worker, chat). Each defines its own `APIRouter`.
+- `api/chat.py` — `POST /api/chat` streams SSE events (`text`/`tool_use`/`error`/`done`) from the finance agent. Stateless: client sends full conversation history each turn. Requires `ANTHROPIC_API_KEY` (503 otherwise).
 - `models/teller.py` — SQLAlchemy models: Enrollment, Account, Balance, Transaction. Enrollment stores per-user Teller access tokens; Account has FK to Enrollment.
 - `services/teller_sync.py` — Iterates all active enrollments, syncs accounts/balances/transactions via upsert.
+- `services/finance_agent.py` — Deep agent built with LangChain's `deepagents` (`create_deep_agent`; Claude via `langchain-anthropic`, model from `CHAT_MODEL`). The harness adds planning (`write_todos`), a virtual state-backed filesystem, and subagents (`task`); no sandbox backend is attached, so there is no shell/code execution. Single data tool: `execute_postgres_sql_query` — one read-only SELECT per call, validated with sqlparse, 5s statement timeout, 200-row cap. When streaming, only `langgraph_node == "model"` events are user-facing.
+- `core/rls.py` — tenant isolation for the SQL tool, enforced by Postgres, not the model. The tool **connects on its own pool as the dedicated `chat_readonly` LOGIN role** (`finance_agent._chat_engine`, URL derived from the app engine with the username/password swapped; `CHAT_DB_PASSWORD` for password auth). The role is non-superuser, not the table owner, `NOBYPASSRLS` — so injected SQL cannot escalate (`SET ROLE postgres` is denied). It has SELECT only, `enrollments.access_token` and the `users` table are never granted, and RLS policies scope all tables to the user's active enrollments (tables without `user_id` are scoped via EXISTS subqueries walking the FK chain to `enrollments`); identity comes from `app.current_user_id`/`app.current_env` session vars set per query. DDL is idempotent/re-runnable; applied by migration `b7c1d9e2f4a8` and re-applied per-test in `tests/conftest.py`. The main app and ARQ worker connect as the table owner, so RLS does not affect them.
 - `worker.py` — ARQ worker config. Cron runs `sync_teller_job` at 0:00/6:00/12:00/18:00 UTC.
 
 **Frontend** (`frontend/src/`): React 19 + TypeScript + Tailwind 4 + shadcn/ui.
@@ -80,6 +83,8 @@ Full-stack financial dashboard that syncs bank data via the Teller API.
 
 ## Environment
 
-Requires `.env` at project root with `VITE_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, Teller API credentials (`TELLER_APPLICATION_ID`, `VITE_TELLER_APPLICATION_ID`, `TELLER_ACCESS_TOKEN`, `TELLER_CERT_PATH`, `TELLER_KEY_PATH`). See `.env.example`.
+Requires `.env` at project root with `VITE_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, Teller API credentials (`TELLER_APPLICATION_ID`, `VITE_TELLER_APPLICATION_ID`, `TELLER_ACCESS_TOKEN`, `TELLER_CERT_PATH`, `TELLER_KEY_PATH`), and `ANTHROPIC_API_KEY` for the AI chat. See `.env.example`.
+
+Optional LangSmith tracing for the chat agent: set `LANGSMITH_TRACING=true` + `LANGSMITH_API_KEY` (and optionally `LANGSMITH_PROJECT`, default `financial-analyst`). `config._configure_langsmith` mirrors these into `os.environ` so LangChain/deepagents pick them up; tracing stays fully off unless both the flag and a key are set. It's observability only — not a deploy target.
 
 PostgreSQL runs locally via pgserver (no Docker). Redis on port 6380.

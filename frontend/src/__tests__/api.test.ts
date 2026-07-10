@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 const mockFetch = vi.fn()
 global.fetch = mockFetch
 
-import { apiFetch } from "@/lib/api"
+import { apiChatStream, apiFetch, type ChatStreamEvent } from "@/lib/api"
 
 describe("apiFetch", () => {
   beforeEach(() => {
@@ -74,6 +74,86 @@ describe("apiFetch", () => {
         method: "POST",
         body: '{"key":"value"}',
       }),
+    )
+  })
+})
+
+/** Build a Response-like object whose body streams the given chunks. */
+function sseResponse(chunks: string[]) {
+  const encoder = new TextEncoder()
+  const queue = [...chunks]
+  return {
+    ok: true,
+    status: 200,
+    body: {
+      getReader: () => ({
+        read: () =>
+          Promise.resolve(
+            queue.length
+              ? { done: false, value: encoder.encode(queue.shift()) }
+              : { done: true, value: undefined },
+          ),
+      }),
+    },
+  }
+}
+
+async function collect(gen: AsyncGenerator<ChatStreamEvent>): Promise<ChatStreamEvent[]> {
+  const events: ChatStreamEvent[] = []
+  for await (const event of gen) {
+    events.push(event)
+  }
+  return events
+}
+
+describe("apiChatStream", () => {
+  beforeEach(() => {
+    mockFetch.mockReset()
+  })
+
+  it("posts the conversation with auth and parses SSE events", async () => {
+    mockFetch.mockResolvedValueOnce(
+      sseResponse(['data: {"type":"text","text":"Hi"}\n\ndata: {"type":"done"}\n\n']),
+    )
+
+    const messages = [{ role: "user" as const, content: "hello" }]
+    const events = await collect(apiChatStream(messages, "my-token"))
+
+    expect(mockFetch).toHaveBeenCalledWith(
+      "http://localhost:8000/api/chat",
+      expect.objectContaining({
+        method: "POST",
+        headers: expect.objectContaining({ Authorization: "Bearer my-token" }),
+        body: JSON.stringify({ messages }),
+      }),
+    )
+    expect(events).toEqual([{ type: "text", text: "Hi" }, { type: "done" }])
+  })
+
+  it("reassembles events split across network chunks", async () => {
+    mockFetch.mockResolvedValueOnce(
+      sseResponse([
+        'data: {"type":"text",',
+        '"text":"Hel"}\n\ndata: {"type":"text","text":"lo"}\n\n',
+      ]),
+    )
+
+    const events = await collect(apiChatStream([{ role: "user", content: "hi" }], "t"))
+    expect(events).toEqual([
+      { type: "text", text: "Hel" },
+      { type: "text", text: "lo" },
+    ])
+  })
+
+  it("throws on a non-2xx response", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 503,
+      text: () => Promise.resolve("not configured"),
+    })
+
+    await expect(collect(apiChatStream([{ role: "user", content: "hi" }], "t"))).rejects.toThrow(
+      "API error 503",
     )
   })
 })

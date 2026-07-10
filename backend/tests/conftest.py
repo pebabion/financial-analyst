@@ -8,7 +8,9 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.auth import ensure_user_synced, get_auth_claims
+from app.core.config import settings
 from app.core.database import Base, get_db
+from app.core.rls import apply_chat_rls
 from app.main import app
 from app.models.teller import Account, Balance, Enrollment, Transaction
 from app.models.user import User
@@ -42,8 +44,15 @@ TestSession = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 @pytest.fixture(autouse=True)
 def db():
-    """Create tables before each test, drop after."""
+    """Create tables before each test, drop after.
+
+    Tests build the schema from metadata rather than migrations, so the
+    chat_readonly role grants and RLS policies are applied here explicitly
+    (mirroring the b7c1d9e2f4a8 migration).
+    """
     Base.metadata.create_all(bind=engine)
+    with engine.begin() as conn:
+        apply_chat_rls(conn, settings.CHAT_DB_PASSWORD or None)
     session = TestSession()
     try:
         yield session
