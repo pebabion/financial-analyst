@@ -2,6 +2,7 @@ import { useAuth, useUser } from "@clerk/clerk-react"
 import { ArrowUp, Plus } from "lucide-react"
 import { useRef, useState } from "react"
 import ReactMarkdown from "react-markdown"
+import remarkGfm from "remark-gfm"
 import { Button } from "@/components/ui/button"
 import { apiChatStream, type ChatTurn } from "@/lib/api"
 import { cn } from "@/lib/utils"
@@ -209,8 +210,8 @@ export function ChatPage() {
                 )}
               >
                 {m.role === "assistant" ? (
-                  <div className="space-y-2 [&_a]:underline [&_li]:ml-4 [&_ol]:list-decimal [&_ul]:list-disc [&_code]:rounded [&_code]:bg-background/60 [&_code]:px-1">
-                    <ReactMarkdown>{m.content}</ReactMarkdown>
+                  <div className="space-y-2 [&_a]:underline [&_li]:ml-4 [&_ol]:list-decimal [&_ul]:list-disc [&_code]:rounded [&_code]:bg-background/60 [&_code]:px-1 [&_table]:w-full [&_table]:border-collapse [&_table]:text-sm [&_th]:border [&_th]:border-border [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_th]:font-medium [&_td]:border [&_td]:border-border [&_td]:px-2 [&_td]:py-1 [&_td]:numeric">
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.content}</ReactMarkdown>
                   </div>
                 ) : (
                   m.content
