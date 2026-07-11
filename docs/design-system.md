@@ -81,8 +81,31 @@ Patterns every `src/components/ui/*` component follows:
 
 ### Public API
 
-Import from the barrel: `import { Button, Card } from "@/components/ui"`.
-Add new components to `src/components/ui/index.ts`.
+App code imports **directly from the component module**:
+`import { Button } from "@/components/ui/button"`. This matches what the
+shadcn CLI generates and is what the entire codebase does in practice.
+
+The barrel (`src/components/ui/index.ts`) is the **registry/external
+surface** — it exists so the published registry has a stable entry point,
+not as the app's import path. Still add new ui components to it, but don't
+route app imports through it (`pnpm dead-exports` excludes the barrel for
+this reason).
+
+## Feature components
+
+Components that belong to one feature — not the design system — live in
+`src/components/<feature>/` (e.g. `components/chat/ThreadRail.tsx`). They
+follow the same code conventions as ui components (**`data-slot`** on the
+root, **`cn()`** merging, extend `React.ComponentProps` and spread the rest,
+CVA at module scope if they grow variants) but differ in surface:
+
+- **Not** exported from the ui barrel and **not** published to the registry.
+- Storybook stories are **optional** — add one when the component has visual
+  states worth cataloging, otherwise unit tests are enough.
+- Consume semantic tokens and the `type-*` scale exactly like ui components;
+  never raw values.
+- Promote to `components/ui/` (with stories + barrel + registry entry) when a
+  second feature needs it.
 
 ## Catalog (Storybook)
 
@@ -98,10 +121,15 @@ adding or changing a component.
 ## Governance
 
 ```bash
-pnpm dead-exports   # ts-prune: flags unused exports in the UI barrel
-pnpm typecheck      # tsc --noEmit
-pnpm test           # vitest (80% coverage gate)
+pnpm dead-exports        # ts-prune: unused exports (ui barrel excluded)
+pnpm dead-exports:check  # same, but fails on findings — runs in CI (Frontend Lint)
+pnpm typecheck           # tsc --noEmit
+pnpm test                # vitest (80% coverage gate)
 ```
+
+`dead-exports:check` is enforced in CI: an export nothing imports either gets
+deleted or gets a real consumer. `(used in module)` hits (exported types used
+in their own file) are filtered as noise.
 
 ## Registry
 
