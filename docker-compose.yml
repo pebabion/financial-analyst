@@ -30,6 +30,30 @@ services:
       redis:
         condition: service_started
 
+  # LangGraph Server hosting the finance chat agent (threads, streaming,
+  # checkpointing are platform features). Needs LANGSMITH_API_KEY in .env
+  # (self-hosted lite license) and a `langgraph` database in Postgres:
+  #   docker compose exec db psql -U postgres -c 'CREATE DATABASE langgraph'
+  agent:
+    build:
+      context: ./agent
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      # Platform state (threads/checkpoints/runs) — its own database, so the
+      # agent's chat_readonly SQL role can never reach it from the app DB.
+      - DATABASE_URI=postgresql://postgres:${POSTGRES_PASSWORD}@db:5432/langgraph?sslmode=disable
+      - REDIS_URI=redis://redis:6379/1
+      # App database: auth-time environment lookup (as postgres) and finance
+      # queries (re-connected as the restricted chat_readonly role).
+      - DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD}@db:5432/app
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
   worker:
     build:
       context: ./backend

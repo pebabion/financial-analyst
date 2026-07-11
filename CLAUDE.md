@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Full stack development:**
 ```bash
-just dev          # Start everything (db, redis, migrations, backend, worker, frontend)
+just dev          # Start everything (db, redis, migrations, backend, worker, agent, frontend)
 just check        # Lint + typecheck + test (all)
 ```
 
@@ -31,6 +31,14 @@ just frontend-typecheck  # tsc --noEmit
 just frontend-e2e        # Playwright
 ```
 
+**Agent (LangGraph Server):**
+```bash
+just agent-dev       # langgraph dev on port 2024 (finance chat agent)
+just agent-test      # pytest (80% coverage required)
+just agent-lint      # Ruff check + format check
+just agent-lint-fix  # Ruff auto-fix
+```
+
 **Database & Redis:**
 ```bash
 just db-start / db-stop / db-status / db-reset
@@ -38,6 +46,7 @@ just redis-start / redis-stop / redis-status / redis-reset
 ```
 
 Run a single backend test: `cd backend && .venv/bin/pytest tests/test_file.py::test_name`
+Run a single agent test: `cd agent && .venv/bin/pytest tests/test_file.py::test_name`
 Run a single frontend test: `cd frontend && pnpm vitest run src/path/to/file.test.ts`
 
 ## Pre-commit Hooks
@@ -46,7 +55,7 @@ Git hooks live in `.githooks/`. Set them up with:
 ```bash
 git config core.hooksPath .githooks
 ```
-The pre-commit hook runs biome (frontend) and ruff (backend) on staged files.
+The pre-commit hook runs biome (frontend) and ruff (backend + agent) on staged files.
 
 ## Architecture
 
@@ -56,13 +65,18 @@ Full-stack financial dashboard that syncs bank data via the Teller API.
 - `core/config.py` — Pydantic Settings, reads `.env` from project root. DB and Redis URLs auto-detected from `.db_url`/`.redis_url` files written by pgserver/redis scripts.
 - `core/auth.py` — Extracts Clerk user ID (`sub` claim) from JWT Bearer token. No signature verification yet (TODO).
 - `core/teller.py` — Returns httpx client with mTLS certs for Teller API. Takes `access_token` parameter per-enrollment.
-- `api/` — Route modules (health, teller, users, connections, worker, chat). Each defines its own `APIRouter`.
-- `api/chat.py` — `POST /api/chat` streams SSE events (`text`/`tool_use`/`error`/`done`) from the finance agent. Stateless: client sends full conversation history each turn. Requires `ANTHROPIC_API_KEY` (503 otherwise).
+- `api/` — Route modules (health, teller, users, connections, worker). Each defines its own `APIRouter`. (Chat is NOT here — it lives in the separate `agent/` service.)
 - `models/teller.py` — SQLAlchemy models: Enrollment, Account, Balance, Transaction. Enrollment stores per-user Teller access tokens; Account has FK to Enrollment.
 - `services/teller_sync.py` — Iterates all active enrollments, syncs accounts/balances/transactions via upsert.
-- `services/finance_agent.py` — Deep agent built with LangChain's `deepagents` (`create_deep_agent`; Claude via `langchain-anthropic`, model from `CHAT_MODEL`). The harness adds planning (`write_todos`), a virtual state-backed filesystem, and subagents (`task`); no sandbox backend is attached, so there is no shell/code execution. Single data tool: `execute_postgres_sql_query` — one read-only SELECT per call, validated with sqlparse, 5s statement timeout, 200-row cap. When streaming, only `langgraph_node == "model"` events are user-facing.
-- `core/rls.py` — tenant isolation for the SQL tool, enforced by Postgres, not the model. The tool **connects on its own pool as the dedicated `chat_readonly` LOGIN role** (`finance_agent._chat_engine`, URL derived from the app engine with the username/password swapped; `CHAT_DB_PASSWORD` for password auth). The role is non-superuser, not the table owner, `NOBYPASSRLS` — so injected SQL cannot escalate (`SET ROLE postgres` is denied). It has SELECT only, `enrollments.access_token` and the `users` table are never granted, and RLS policies scope all tables to the user's active enrollments (tables without `user_id` are scoped via EXISTS subqueries walking the FK chain to `enrollments`); identity comes from `app.current_user_id`/`app.current_env` session vars set per query. DDL is idempotent/re-runnable; applied by migration `b7c1d9e2f4a8` and re-applied per-test in `tests/conftest.py`. The main app and ARQ worker connect as the table owner, so RLS does not affect them.
+- `core/rls.py` — tenant isolation DDL for the agent's SQL tool, enforced by Postgres, not the model. Creates the dedicated `chat_readonly` LOGIN role (non-superuser, not the table owner, `NOBYPASSRLS` — injected SQL cannot escalate; `SET ROLE postgres` is denied). SELECT only; `enrollments.access_token` and the `users` table are never granted; RLS policies scope all tables to the user's active enrollments (tables without `user_id` are scoped via EXISTS subqueries walking the FK chain to `enrollments`); identity comes from `app.current_user_id`/`app.current_env` session vars set per query by the agent. DDL is idempotent/re-runnable; applied by migration `b7c1d9e2f4a8` and re-applied per-test in both `backend/tests/conftest.py` and `agent/tests/conftest.py`. Backend owns this DDL (it owns the DB schema); the agent service is the consumer.
 - `worker.py` — ARQ worker config. Cron runs `sync_teller_job` at 0:00/6:00/12:00/18:00 UTC.
+
+**Agent** (`agent/`): the finance chat assistant, a separate service deployed as a **LangGraph Server** (`langgraph.json`; `just agent-dev` runs it on port 2024, prod runs the `langchain/langgraph-api` image built by `agent/Dockerfile`). Threads, checkpointing, streaming, and run history are platform features — there is no chat table or chat route in the FastAPI backend, and the frontend talks to this server directly with the LangGraph SDK.
+- `agent_graph/graph.py` — `make_graph(config)` per-run factory registered as graph `finance`. Builds a `deepagents` `create_deep_agent` (Claude via `langchain-anthropic`, model from `CHAT_MODEL`, adaptive thinking with `display: "summarized"` — required for clean replay in the tool loop). The SQL tool is closed over the **verified** identity from `config["configurable"]["langgraph_auth_user"]`; the model never chooses whose data it queries. No sandbox backend → no shell/code execution.
+- `agent_graph/sql_tool.py` — the single data tool `execute_postgres_sql_query`: one read-only SELECT per call (sqlparse-validated), 5s statement timeout, 200-row cap, connects on its own pool as `chat_readonly` (URL derived from `DATABASE_URL` with username/password swapped; `CHAT_DB_PASSWORD`).
+- `agent_graph/auth.py` — LangGraph custom auth: `@auth.authenticate` verifies the Clerk JWT (signature + `azp`) and resolves the user's active environment (users.teller_environment clamped by plan entitlements — mirrors `backend/app/core/entitlements.py`, keep in sync); `@auth.on` stamps `owner` metadata on every resource and returns an owner filter, so thread search/read/update/delete are all scoped server-side. This replaces any app-level conversations table.
+- `tests/` — imports backend's schema + RLS modules by path (monorepo, test-only) so the agent is tested against the real DDL; includes prompt-schema drift locks against `EXPOSED_TABLES`.
+- `langgraph.e2e.json` + `tests/e2e_auth.py` — E2E-only config with a stub authenticator (`Bearer e2e-<user>:<env>`) for exercising platform thread mechanics locally without Clerk. Never used in prod.
 
 **Frontend** (`frontend/src/`): React 19 + TypeScript + Tailwind 4 + shadcn/ui.
 - `App.tsx` — Routes wrapped in ClerkProvider. All routes require auth via `ProtectedRoute`.
@@ -70,6 +84,7 @@ Full-stack financial dashboard that syncs bank data via the Teller API.
 - `hooks/useApi.ts` — Generic data fetching hook that injects Clerk auth token.
 - `hooks/useTellerConnect.ts` — Wraps Teller Connect widget; posts enrollment to backend on success.
 - `lib/api.ts` — `apiFetch()` helper: base URL `http://localhost:8000/api`, adds Bearer token.
+- `lib/agent.ts` — LangGraph SDK `Client` factory (fresh Clerk token per request via `onRequest`) for the agent server (`VITE_AGENT_API_URL`, default `localhost:2024` dev / `/agent` prod behind Caddy). `pages/ChatPage.tsx` uses the SDK's `useStream` hook (assistant `finance`, `threadId`/`onThreadId`) and `client.threads.search/delete` for history — no bespoke SSE code.
 - `components/ui/` — design-system component library (barrel: `@/components/ui`). Layered tokens in `src/styles/` (primitives → semantic → typography). Conventions, token rules, and Storybook usage: **`docs/design-system.md`**. Follow it when adding/editing UI.
 - Path alias: `@/` maps to `src/`.
 
@@ -83,8 +98,8 @@ Full-stack financial dashboard that syncs bank data via the Teller API.
 
 ## Environment
 
-Requires `.env` at project root with `VITE_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, Teller API credentials (`TELLER_APPLICATION_ID`, `VITE_TELLER_APPLICATION_ID`, `TELLER_ACCESS_TOKEN`, `TELLER_CERT_PATH`, `TELLER_KEY_PATH`), and `ANTHROPIC_API_KEY` for the AI chat. See `.env.example`.
+Requires `.env` at project root with `VITE_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, Teller API credentials (`TELLER_APPLICATION_ID`, `VITE_TELLER_APPLICATION_ID`, `TELLER_ACCESS_TOKEN`, `TELLER_CERT_PATH`, `TELLER_KEY_PATH`), and `ANTHROPIC_API_KEY` for the AI chat. The same `.env` is read by both `backend/` and `agent/` (langgraph.json points at `../.env`). See `.env.example`.
 
-Optional LangSmith tracing for the chat agent: set `LANGSMITH_TRACING=true` + `LANGSMITH_API_KEY` (and optionally `LANGSMITH_PROJECT`, default `financial-analyst`). `config._configure_langsmith` mirrors these into `os.environ` so LangChain/deepagents pick them up; tracing stays fully off unless both the flag and a key are set. It's observability only — not a deploy target.
+LangSmith: `LANGSMITH_API_KEY` both licenses the self-hosted LangGraph Server in prod (self-hosted lite) and enables tracing — threads/runs group per conversation automatically in the LangSmith UI.
 
-PostgreSQL runs locally via pgserver (no Docker). Redis on port 6380.
+PostgreSQL runs locally via pgserver (no Docker). Redis on port 6380. In prod (Docker Compose), the agent's platform state (threads/checkpoints) lives in a separate `langgraph` database — created once with `docker compose exec db psql -U postgres -c 'CREATE DATABASE langgraph'` — so the `chat_readonly` role in the `app` database can never reach it.

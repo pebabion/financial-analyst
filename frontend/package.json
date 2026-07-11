@@ -24,6 +24,8 @@
     "@base-ui/react": "^1.2.0",
     "@clerk/clerk-react": "^5.61.3",
     "@fontsource-variable/geist": "^5.2.8",
+    "@langchain/core": "^1.2.2",
+    "@langchain/langgraph-sdk": "^1.9.25",
     "@tailwindcss/vite": "^4.2.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

@@ -3,6 +3,11 @@ financier.pebabion.com {
 		reverse_proxy backend:8000
 	}
 
+	# LangGraph Server (finance chat agent) — SDK talks to it directly.
+	handle_path /agent/* {
+		reverse_proxy agent:8000
+	}
+
 	handle {
 		root * /srv/frontend
 		file_server

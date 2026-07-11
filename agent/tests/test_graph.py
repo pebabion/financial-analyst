@@ -1,0 +1,109 @@
+"""Graph factory tests: identity extraction and the agent loop end-to-end
+(with a scripted model — the real Claude call is covered by smoke testing)."""
+
+import pytest
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
+
+import agent_graph.graph as graph_module
+from agent_graph.graph import auth_identity, make_graph
+from tests.conftest import TEST_USER_ID
+
+
+class ScriptedChatModel(BaseChatModel):
+    """Fake chat model that replays a fixed list of AIMessages, in order."""
+
+    responses: list[AIMessage]
+    calls: int = 0
+
+    @property
+    def _llm_type(self) -> str:
+        return "scripted"
+
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs) -> ChatResult:
+        message = self.responses[min(self.calls, len(self.responses) - 1)]
+        self.calls += 1
+        return ChatResult(generations=[ChatGeneration(message=message)])
+
+    def bind_tools(self, tools, **kwargs) -> "ScriptedChatModel":
+        return self
+
+
+def _config(identity: str = TEST_USER_ID, environment: str = "sandbox") -> dict:
+    return {
+        "configurable": {"langgraph_auth_user": {"identity": identity, "environment": environment}}
+    }
+
+
+class TestAuthIdentity:
+    def test_extracts_identity_and_environment(self):
+        assert auth_identity(_config()) == (TEST_USER_ID, "sandbox")
+
+    def test_supports_attribute_style_auth_user(self):
+        class _User:
+            identity = TEST_USER_ID
+            environment = "production"
+
+        config = {"configurable": {"langgraph_auth_user": _User()}}
+        assert auth_identity(config) == (TEST_USER_ID, "production")
+
+    def test_rejects_missing_auth_context(self):
+        with pytest.raises(ValueError, match="authenticated user"):
+            auth_identity({"configurable": {}})
+
+    def test_rejects_partial_auth_context(self):
+        config = {"configurable": {"langgraph_auth_user": {"identity": TEST_USER_ID}}}
+        with pytest.raises(ValueError, match="authenticated user"):
+            auth_identity(config)
+
+
+class TestMakeGraph:
+    @pytest.fixture
+    def scripted(self, monkeypatch, test_db_url):
+        """make_graph with a scripted model and the SQL tool on the test DB."""
+        from agent_graph import sql_tool
+
+        real_build = sql_tool.build_sql_tool
+        monkeypatch.setattr(
+            graph_module,
+            "build_sql_tool",
+            lambda uid, env, database_url=None: real_build(uid, env, test_db_url),
+        )
+
+        def _make(responses: list[AIMessage]):
+            model = ScriptedChatModel(responses=responses)
+            monkeypatch.setattr(graph_module, "build_model", lambda: model)
+            return make_graph(_config()), model
+
+        return _make
+
+    def test_answers_from_sql_tool_scoped_to_auth_user(self, scripted, seed_finances):
+        seed_finances(transactions=[("Coffee", -6.50, "food_and_drink")])
+        seed_finances("user_other456", transactions=[("Secret", -99.00, None)])
+        agent, model = scripted(
+            [
+                AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "name": "execute_postgres_sql_query",
+                            "args": {"query": "SELECT description FROM transactions"},
+                            "id": "call_1",
+                        }
+                    ],
+                ),
+                AIMessage(content="Just one coffee."),
+            ]
+        )
+        result = agent.invoke({"messages": [HumanMessage(content="What did I buy?")]})
+        # The tool result the model saw contains only the auth user's rows.
+        tool_messages = [m for m in result["messages"] if m.type == "tool"]
+        assert any("Coffee" in m.content for m in tool_messages)
+        assert not any("Secret" in m.content for m in tool_messages)
+        assert result["messages"][-1].content == "Just one coffee."
+        assert model.calls == 2
+
+    def test_refuses_to_build_without_auth_context(self):
+        with pytest.raises(ValueError, match="authenticated user"):
+            make_graph({"configurable": {}})

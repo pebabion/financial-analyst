@@ -1,0 +1,152 @@
+"""RLS enforcement tests for the agent's SQL tool (ported from backend)."""
+
+import json
+import re
+
+from app.core.rls import EXPOSED_TABLES
+from app.models.teller import Account, Balance, Enrollment, Transaction
+
+from agent_graph.graph import SYSTEM_PROMPT
+from agent_graph.sql_tool import build_sql_tool
+from tests.conftest import OTHER_USER_ID, TEST_USER_ID
+
+_MODEL_BY_TABLE = {
+    "accounts": Account,
+    "balances": Balance,
+    "transactions": Transaction,
+    "enrollments": Enrollment,
+}
+
+
+def _granted_columns(table: str) -> set[str]:
+    cols = EXPOSED_TABLES[table]
+    if cols is None:
+        return set(_MODEL_BY_TABLE[table].__table__.columns.keys())
+    return set(cols)
+
+
+class TestPromptSchema:
+    """The agent's documented schema must match what backend's RLS actually
+    grants — the cross-package drift lock (prompt lives here, DDL in backend)."""
+
+    def test_documented_tables_match_exposed_tables(self):
+        documented = set(re.findall(r"(?m)^- (\w+)\(", SYSTEM_PROMPT))
+        assert documented == set(EXPOSED_TABLES)
+
+    def test_prompt_columns_match_grants(self):
+        for table in EXPOSED_TABLES:
+            match = re.search(rf"- {table}\(([^)]*)\)", SYSTEM_PROMPT)
+            assert match, f"{table} is not documented in the prompt"
+            documented = {c.strip() for c in match.group(1).split(",")}
+            assert documented == _granted_columns(table), f"prompt/grant mismatch for {table}"
+
+    def test_prompt_never_names_forbidden_surface(self):
+        assert "access_token" not in SYSTEM_PROMPT
+        assert "users(" not in SYSTEM_PROMPT
+
+
+def _tool(test_db_url, user_id=TEST_USER_ID, environment="sandbox"):
+    return build_sql_tool(user_id, environment, database_url=test_db_url)
+
+
+def _run(tool, query: str) -> dict:
+    return json.loads(tool.invoke({"query": query}))
+
+
+class TestSqlTool:
+    def test_selects_own_accounts_with_balances(self, seed_finances, test_db_url):
+        seed_finances()
+        result = _run(
+            _tool(test_db_url),
+            "SELECT a.name, b.available FROM accounts a JOIN balances b ON b.account_id = a.id",
+        )
+        assert result["rows"] == [["Checking", 1000.00]]
+
+    def test_rls_hides_other_users_rows(self, seed_finances, test_db_url):
+        mine = seed_finances(transactions=[("Coffee", -6.50, "food_and_drink")])
+        seed_finances(OTHER_USER_ID, transactions=[("Secret", -99.00, None)])
+        tool = _tool(test_db_url)
+
+        accounts = _run(tool, "SELECT id FROM accounts ORDER BY id")
+        assert accounts["rows"] == [[mine.id]]
+
+        txns = _run(tool, "SELECT description FROM transactions")
+        assert txns["rows"] == [["Coffee"]]
+
+    def test_rls_hides_other_environments_and_disconnected_enrollments(
+        self, seed_finances, test_db_url
+    ):
+        mine = seed_finances(environment="sandbox")
+        seed_finances(environment="production")
+        seed_finances(disconnected=True)
+
+        result = _run(_tool(test_db_url, environment="sandbox"), "SELECT id FROM accounts")
+        assert result["rows"] == [[mine.id]]
+
+    def test_access_token_column_is_never_readable(self, seed_finances, test_db_url):
+        seed_finances()
+        tool = _tool(test_db_url)
+
+        assert "permission denied" in _run(tool, "SELECT access_token FROM enrollments")["error"]
+        assert "permission denied" in _run(tool, "SELECT * FROM enrollments")["error"]
+        # Granted enrollment columns still work, scoped by RLS.
+        assert _run(tool, "SELECT institution_name FROM enrollments")["rows"] == [["Test Bank"]]
+
+    def test_ungranted_tables_are_not_readable(self, seed_user, test_db_url):
+        seed_user()
+        result = _run(_tool(test_db_url), "SELECT email FROM users")
+        assert "permission denied" in result["error"]
+
+    def test_rejects_writes_and_multiple_statements(self, seed_finances, test_db_url):
+        seed_finances()
+        tool = _tool(test_db_url)
+
+        assert "SELECT" in _run(tool, "DELETE FROM transactions")["error"]
+        assert "exactly one" in _run(tool, "SELECT 1; SELECT 2")["error"]
+        # Data-modifying CTEs pass the SELECT check but die on the read-only txn.
+        result = _run(
+            tool, "WITH gone AS (DELETE FROM transactions RETURNING id) SELECT * FROM gone"
+        )
+        assert "read-only" in result["error"]
+
+    def test_cannot_escalate_role_to_bypass_rls(self, seed_finances, test_db_url):
+        """The tool's session IS chat_readonly, so it can't SET ROLE to a
+        privileged role — injected SQL cannot escalate."""
+        seed_finances()
+        tool = _tool(test_db_url)
+
+        result = _run(tool, "SELECT set_config('role', 'postgres', true), current_user")
+        assert "error" in result
+
+        who = _run(tool, "SELECT current_user")
+        assert who["rows"] == [["chat_readonly"]]
+
+    def test_resetting_identity_variable_cannot_widen_results(self, seed_finances, test_db_url):
+        mine = seed_finances()
+        seed_finances(OTHER_USER_ID)
+        result = _run(
+            _tool(test_db_url),
+            f"WITH x AS (SELECT set_config('app.current_user_id', '{OTHER_USER_ID}', true)) "
+            "SELECT id FROM accounts ORDER BY id",
+        )
+        assert result["rows"] == [[mine.id]]
+
+    def test_aggregation_and_value_serialization(self, seed_finances, test_db_url):
+        seed_finances(
+            transactions=[("Rent", -1500.00, "housing"), ("Coffee", -6.50, "food_and_drink")]
+        )
+        result = _run(
+            _tool(test_db_url),
+            "SELECT category, SUM(amount) AS net, MAX(date) AS latest "
+            "FROM transactions GROUP BY category ORDER BY net",
+        )
+        assert result["rows"] == [
+            ["housing", -1500.00, "2026-06-01"],
+            ["food_and_drink", -6.50, "2026-06-02"],
+        ]
+        assert result["truncated"] is False
+
+    def test_surfaces_sql_errors_for_self_correction(self, seed_finances, test_db_url):
+        seed_finances()
+        result = _run(_tool(test_db_url), "SELECT nope FROM transactions")
+        assert "nope" in result["error"]

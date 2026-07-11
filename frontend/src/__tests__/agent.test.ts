@@ -1,0 +1,71 @@
+import type { Message, Thread } from "@langchain/langgraph-sdk"
+import { describe, expect, it } from "vitest"
+import { authHook, createAgentClient, messageText, threadTitle } from "@/lib/agent"
+
+describe("authHook", () => {
+  it("adds a fresh bearer token to the request", async () => {
+    const hook = authHook(async () => "tok-123")
+    const init = await hook(new URL("http://x/threads"), { headers: { "X-A": "1" } })
+    expect(init.headers).toEqual({ "X-A": "1", Authorization: "Bearer tok-123" })
+  })
+
+  it("throws when there is no token", async () => {
+    const hook = authHook(async () => null)
+    await expect(hook(new URL("http://x/"), {})).rejects.toThrow("Not authenticated")
+  })
+})
+
+describe("createAgentClient", () => {
+  it("builds an SDK client exposing the threads API", () => {
+    const client = createAgentClient(async () => "tok")
+    expect(client.threads).toBeDefined()
+    expect(client.runs).toBeDefined()
+  })
+})
+
+describe("messageText", () => {
+  it("returns plain string content", () => {
+    expect(messageText({ type: "human", content: "hello" } as Message)).toBe("hello")
+  })
+
+  it("joins text blocks and skips non-text blocks", () => {
+    const message = {
+      type: "ai",
+      content: [
+        { type: "thinking", thinking: "hmm" },
+        { type: "text", text: "You spent " },
+        { type: "text", text: "$5." },
+      ],
+    } as unknown as Message
+    expect(messageText(message)).toBe("You spent $5.")
+  })
+
+  it("returns empty for content-less messages", () => {
+    expect(messageText({ type: "ai", content: undefined } as unknown as Message)).toBe("")
+  })
+})
+
+describe("threadTitle", () => {
+  const thread = (messages: unknown[]): Thread =>
+    ({ thread_id: "t", values: { messages }, metadata: {} }) as unknown as Thread
+
+  it("uses the first human message, whitespace-collapsed", () => {
+    const t = thread([
+      { type: "ai", content: "welcome" },
+      { type: "human", content: "  How much\n did I spend?  " },
+    ])
+    expect(threadTitle(t)).toBe("How much did I spend?")
+  })
+
+  it("truncates long titles", () => {
+    const t = thread([{ type: "human", content: "x".repeat(100) }])
+    expect(threadTitle(t)).toHaveLength(60)
+    expect(threadTitle(t).endsWith("…")).toBe(true)
+  })
+
+  it("falls back when the thread has no messages", () => {
+    expect(threadTitle({ thread_id: "t", values: null, metadata: {} } as unknown as Thread)).toBe(
+      "New conversation",
+    )
+  })
+})
