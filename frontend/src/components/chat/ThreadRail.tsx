@@ -77,7 +77,7 @@ export function ThreadRail({
                 disabled={disabled}
                 onClick={() => onSelect(t.thread_id)}
                 className={cn(
-                  "min-w-0 flex-1 truncate rounded-md px-2 py-1.5 text-left type-body text-muted-foreground hover:bg-muted",
+                  "min-w-0 flex-1 truncate rounded-md px-2 py-1.5 text-left type-body text-muted-foreground transition-colors motion-fast hover:bg-muted",
                   t.thread_id === activeId && "bg-muted font-medium text-foreground",
                 )}
               >

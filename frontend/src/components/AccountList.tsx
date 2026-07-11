@@ -25,7 +25,7 @@ export function AccountList({ accounts, selectedId, onSelect }: AccountListProps
             onClick={() => onSelect(account.id)}
             aria-current={selected}
             className={cn(
-              "w-full rounded-lg border px-3 py-2.5 text-left transition-colors",
+              "w-full rounded-lg border px-3 py-2.5 text-left transition-colors motion-fast",
               selected ? "border-primary bg-primary/5" : "border-transparent hover:bg-muted",
             )}
           >

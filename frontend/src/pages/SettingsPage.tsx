@@ -44,7 +44,7 @@ export function SettingsPage() {
           type="button"
           onClick={() => setEnvironment("sandbox")}
           className={cn(
-            "flex items-start gap-4 rounded-xl border p-4 text-left transition-colors",
+            "flex items-start gap-4 rounded-xl border p-4 text-left transition-colors motion-fast",
             environment === "sandbox"
               ? "border-primary bg-primary/5"
               : "border-border hover:border-muted-foreground/30",
@@ -71,7 +71,7 @@ export function SettingsPage() {
             type="button"
             onClick={() => setEnvironment("production")}
             className={cn(
-              "flex items-start gap-4 rounded-xl border p-4 text-left transition-colors",
+              "flex items-start gap-4 rounded-xl border p-4 text-left transition-colors motion-fast",
               environment === "production"
                 ? "border-primary bg-primary/5"
                 : "border-border hover:border-muted-foreground/30",

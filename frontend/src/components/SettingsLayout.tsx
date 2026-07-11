@@ -62,7 +62,7 @@ export function SettingsLayout() {
                   to={item.to}
                   className={({ isActive }) =>
                     cn(
-                      "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 type-label transition-colors",
+                      "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 type-label transition-colors motion-fast",
                       isActive
                         ? "bg-primary text-primary-foreground"
                         : "text-muted-foreground hover:bg-muted hover:text-foreground",

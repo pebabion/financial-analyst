@@ -54,17 +54,27 @@ export interface Transcript {
 export function renderableTurns(messages: Message[]): Transcript {
   const turns: Turn[] = []
   let steps: Step[] = []
+  // Positional ids: the stream is append-only, so turn/step position is a
+  // stable identity for React keys even while a step's text is still growing.
+  const stepId = () => `t${turns.length}.s${steps.length}`
   for (const m of messages) {
     if (m.type === "human" && messageText(m)) {
       steps = []
       turns.push({ message: m })
     } else if (m.type === "ai") {
-      steps.push(...thinkingTexts(m).map((text): Step => ({ kind: "thinking", text })))
-      steps.push(
-        ...(m.tool_calls ?? [])
-          .filter((call) => call.name)
-          .map((call): Step => ({ kind: "tool", text: toolStepLabel(call.name), tool: call.name })),
-      )
+      for (const text of thinkingTexts(m)) {
+        steps.push({ id: stepId(), kind: "thinking", text })
+      }
+      for (const call of m.tool_calls ?? []) {
+        if (call.name) {
+          steps.push({
+            id: stepId(),
+            kind: "tool",
+            text: toolStepLabel(call.name),
+            tool: call.name,
+          })
+        }
+      }
       if (messageText(m)) {
         turns.push({ message: m, steps })
         steps = []
@@ -250,12 +260,16 @@ export function ChatPage() {
                   <div
                     key={m.id ?? i}
                     data-role="user"
-                    className="max-w-[75%] self-end rounded-2xl rounded-br-md bg-primary px-4 py-2 type-body text-primary-foreground"
+                    className="max-w-[75%] self-end rounded-2xl rounded-br-md bg-primary px-4 py-2 type-body text-primary-foreground motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:animate-in motion-safe:duration-300"
                   >
                     {messageText(m)}
                   </div>
                 ) : (
-                  <div key={m.id ?? i} data-role="assistant" className="type-body">
+                  <div
+                    key={m.id ?? i}
+                    data-role="assistant"
+                    className="type-body motion-safe:fade-in motion-safe:animate-in motion-safe:duration-300"
+                  >
                     <StepsTimeline steps={steps ?? []} />
                     <div className="space-y-2.5 [&_a]:underline [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_li]:ml-4 [&_ol]:list-decimal [&_ul]:list-disc">
                       <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ table: TableCard }}>

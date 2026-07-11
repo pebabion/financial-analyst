@@ -1,0 +1,27 @@
+/* ─────────────────────────────────────────────────────────────────────────
+ * Motion — named transition presets built from the motion primitives
+ * (primitives.css: --duration-*, --ease-*). Compose with a transition
+ * property utility, e.g. `transition-colors motion-fast`.
+ *
+ *   motion-fast  hover feedback (color, background)         120ms standard
+ *   motion-base  reveals & transforms (opacity, rotation)   200ms standard
+ *   motion-slow  layout changes (expand/collapse)           320ms emphasized
+ *
+ * Layout-moving transitions should add `motion-reduce:transition-none`;
+ * enter animations (tw-animate-css `animate-in`) go behind `motion-safe:`.
+ * ───────────────────────────────────────────────────────────────────────── */
+
+@utility motion-fast {
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ease-standard);
+}
+
+@utility motion-base {
+  transition-duration: var(--duration-base);
+  transition-timing-function: var(--ease-standard);
+}
+
+@utility motion-slow {
+  transition-duration: var(--duration-slow);
+  transition-timing-function: var(--ease-emphasized);
+}

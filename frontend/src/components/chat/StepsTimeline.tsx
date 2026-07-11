@@ -36,6 +36,9 @@ export function toolStepLabel(toolName: string): string {
 }
 
 export interface Step {
+  /** Stable render key. Steps stream append-only, so positional identity
+   * assigned at derivation (renderableTurns) is deterministic. */
+  id: string
   kind: "thinking" | "tool"
   text: string
   /** Tool name for tool steps — picks the icon. */
@@ -78,32 +81,46 @@ export function StepsTimeline({ steps, activity, className, ...props }: StepsTim
           type="button"
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
-          className="flex items-center gap-1.5 rounded-md py-0.5 pr-1.5 hover:text-foreground"
+          className="flex items-center gap-1.5 rounded-md py-0.5 pr-1.5 transition-colors motion-fast hover:text-foreground"
         >
           <ChevronRight
             aria-hidden
-            className={cn("size-3 transition-transform", open && "rotate-90")}
+            className={cn("size-3 transition-transform motion-base", open && "rotate-90")}
           />
           Done
           {queries > 0 && ` · ${queries} ${queries === 1 ? "query" : "queries"}`}
         </button>
       )}
-      {expanded && steps.length > 0 && (
-        <ol className="mt-2 ml-1.5 flex flex-col gap-2.5 border-border/70 border-l pl-3.5">
-          {steps.map((step, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: steps are append-only
-            <li key={i} className="flex items-start gap-2">
-              <StepIcon step={step} />
-              <span className="min-w-0">{step.text}</span>
-            </li>
-          ))}
-          {!running && (
-            <li className="flex items-start gap-2">
-              <Check aria-hidden className="mt-0.5 size-3 shrink-0" />
-              Done
-            </li>
+      {steps.length > 0 && (
+        <div
+          data-slot="steps-body"
+          data-state={expanded ? "open" : "closed"}
+          aria-hidden={!expanded}
+          className={cn(
+            "grid transition-[grid-template-rows] motion-slow motion-reduce:transition-none",
+            expanded ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
           )}
-        </ol>
+        >
+          <div className="overflow-hidden">
+            <ol className="mt-2 mb-0.5 ml-1.5 flex flex-col gap-2.5 border-border/70 border-l pl-3.5">
+              {steps.map((step) => (
+                <li
+                  key={step.id}
+                  className="flex items-start gap-2 motion-safe:fade-in motion-safe:slide-in-from-bottom-1 motion-safe:animate-in motion-safe:duration-300"
+                >
+                  <StepIcon step={step} />
+                  <span className="min-w-0">{step.text}</span>
+                </li>
+              ))}
+              {!running && (
+                <li className="flex items-start gap-2">
+                  <Check aria-hidden className="mt-0.5 size-3 shrink-0" />
+                  Done
+                </li>
+              )}
+            </ol>
+          </div>
+        </div>
       )}
       {running && (
         <div className={cn("flex items-center gap-2", steps.length > 0 && "mt-2.5")}>
