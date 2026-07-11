@@ -378,6 +378,30 @@ describe("ChatPage", () => {
     )
   })
 
+  it("shows an empty-state hint once the thread list has loaded", async () => {
+    renderPage()
+    expect(await screen.findByText("Your conversations will appear here.")).toBeInTheDocument()
+    expect(screen.queryByTestId("thread-rail-loading")).not.toBeInTheDocument()
+  })
+
+  it("shows loading skeletons while the thread list fetches", async () => {
+    let resolveSearch: (v: unknown[]) => void = () => {}
+    mockSearch.mockReturnValue(
+      new Promise((resolve) => {
+        resolveSearch = resolve
+      }),
+    )
+    renderPage()
+    expect(screen.getByTestId("thread-rail-loading")).toBeInTheDocument()
+
+    resolveSearch([aThread("t1")])
+    const rail = screen.getByTestId("thread-rail")
+    expect(
+      await within(rail).findByRole("button", { name: "June spending breakdown" }),
+    ).toBeInTheDocument()
+    expect(screen.queryByTestId("thread-rail-loading")).not.toBeInTheDocument()
+  })
+
   it("refreshes the thread list when a run finishes", async () => {
     renderPage()
     await waitFor(() => expect(mockSearch).toHaveBeenCalledTimes(1))
