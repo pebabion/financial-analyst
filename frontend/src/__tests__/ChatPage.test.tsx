@@ -39,7 +39,7 @@ vi.mock("@/lib/agent", async (importOriginal) => {
   }
 })
 
-import { activityLabel, ChatPage, greetingForHour, visibleMessages } from "@/pages/ChatPage"
+import { activityLabel, ChatPage, greetingForHour, renderableTurns } from "@/pages/ChatPage"
 
 function streamStub(overrides: Partial<StreamStub> = {}): StreamStub {
   return { messages: [], isLoading: false, error: undefined, submit: mockSubmit, ...overrides }
@@ -50,9 +50,10 @@ const TRANSCRIPT: Message[] = [
   { id: "m2", type: "ai", content: "You spent $1,506.50 in June." },
 ]
 
-function aThread(id = "t1") {
+function aThread(id = "t1", updatedAt = new Date().toISOString()) {
   return {
     thread_id: id,
+    updated_at: updatedAt,
     values: { messages: [{ id: "m1", type: "human", content: "June spending breakdown" }] },
     metadata: { owner: "user_1" },
   }
@@ -66,8 +67,8 @@ describe("greetingForHour", () => {
   })
 })
 
-describe("visibleMessages", () => {
-  it("keeps only human and ai turns that carry text", () => {
+describe("renderableTurns", () => {
+  it("keeps only turns that carry text and counts tool calls per answer", () => {
     const messages: Message[] = [
       { id: "1", type: "human", content: "hi" },
       {
@@ -77,9 +78,37 @@ describe("visibleMessages", () => {
         tool_calls: [{ name: "execute_postgres_sql_query", args: {}, id: "c1" }],
       },
       { id: "3", type: "tool", content: '{"rows": []}', tool_call_id: "c1" },
-      { id: "4", type: "ai", content: "All done." },
+      {
+        id: "4",
+        type: "ai",
+        content: "",
+        tool_calls: [{ name: "execute_postgres_sql_query", args: {}, id: "c2" }],
+      },
+      { id: "5", type: "tool", content: '{"rows": []}', tool_call_id: "c2" },
+      { id: "6", type: "ai", content: "All done." },
     ]
-    expect(visibleMessages(messages).map((m) => m.id)).toEqual(["1", "4"])
+    expect(renderableTurns(messages)).toEqual([
+      { message: messages[0] },
+      { message: messages[5], queries: 2 },
+    ])
+  })
+
+  it("resets the query count on each user turn", () => {
+    const messages: Message[] = [
+      { id: "1", type: "human", content: "q1" },
+      {
+        id: "2",
+        type: "ai",
+        content: "",
+        tool_calls: [{ name: "execute_postgres_sql_query", args: {}, id: "c1" }],
+      },
+      { id: "3", type: "ai", content: "a1" },
+      { id: "4", type: "human", content: "q2" },
+      { id: "5", type: "ai", content: "a2" },
+    ]
+    const turns = renderableTurns(messages)
+    expect(turns[1].queries).toBe(1)
+    expect(turns[3].queries).toBe(0)
   })
 })
 
@@ -179,16 +208,39 @@ describe("ChatPage", () => {
     expect(mockSubmit).toHaveBeenCalledTimes(1)
   })
 
-  it("renders the streamed transcript", () => {
+  it("renders the transcript with a status line per answer", () => {
     mockUseStream.mockReturnValue(streamStub({ messages: TRANSCRIPT }))
     render(<ChatPage />)
 
     const thread = screen.getByTestId("chat-messages")
     expect(within(thread).getByText("How much did I spend in June?")).toBeInTheDocument()
     expect(within(thread).getByText("You spent $1,506.50 in June.")).toBeInTheDocument()
+    expect(within(thread).getByText("Done")).toBeInTheDocument()
   })
 
-  it("renders GFM markdown tables from the assistant", () => {
+  it("counts the answer's queries in the status line", () => {
+    mockUseStream.mockReturnValue(
+      streamStub({
+        messages: [
+          { id: "1", type: "human", content: "breakdown?" },
+          {
+            id: "2",
+            type: "ai",
+            content: "",
+            tool_calls: [
+              { name: "execute_postgres_sql_query", args: {}, id: "c1" },
+              { name: "execute_postgres_sql_query", args: {}, id: "c2" },
+            ],
+          },
+          { id: "3", type: "ai", content: "Here's the breakdown." },
+        ],
+      }),
+    )
+    render(<ChatPage />)
+    expect(screen.getByText("Done · 2 queries")).toBeInTheDocument()
+  })
+
+  it("renders GFM tables from the assistant as data cards", () => {
     mockUseStream.mockReturnValue(
       streamStub({
         messages: [
@@ -206,10 +258,13 @@ describe("ChatPage", () => {
     const thread = screen.getByTestId("chat-messages")
     // Without remark-gfm this renders as raw pipes, not a <table>.
     expect(within(thread).getByRole("table")).toBeInTheDocument()
-    expect(within(thread).getByRole("cell", { name: "$1,667.92" })).toBeInTheDocument()
+    const cell = within(thread).getByRole("cell", { name: "$1,667.92" })
+    // The table card right-aligns numeric columns with tabular figures.
+    expect(cell).toHaveClass("text-right", "numeric")
+    expect(within(thread).getByRole("button", { name: "Copy table" })).toBeInTheDocument()
   })
 
-  it("shows a tool activity bubble while the agent works", () => {
+  it("shows a shimmering activity line while the agent works", () => {
     mockUseStream.mockReturnValue(
       streamStub({
         isLoading: true,
@@ -230,7 +285,7 @@ describe("ChatPage", () => {
     expect(within(thread).getByText("Querying your financial data…")).toBeInTheDocument()
   })
 
-  it("shows an error bubble when the stream fails", () => {
+  it("shows an error line when the stream fails", () => {
     mockUseStream.mockReturnValue(
       streamStub({ messages: TRANSCRIPT.slice(0, 1), error: new Error("boom") }),
     )
@@ -240,12 +295,12 @@ describe("ChatPage", () => {
     expect(within(thread).getByText(/something went wrong/i)).toBeInTheDocument()
   })
 
-  it("lists recent chats and opens one as the active thread", async () => {
+  it("lists threads in the rail and opens one as the active thread", async () => {
     mockSearch.mockResolvedValue([aThread("t1")])
     render(<ChatPage />)
 
-    const recent = await screen.findByTestId("recent-chats")
-    await userEvent.click(within(recent).getByRole("button", { name: "June spending breakdown" }))
+    const rail = await screen.findByTestId("thread-rail")
+    await userEvent.click(within(rail).getByRole("button", { name: "June spending breakdown" }))
 
     // The stream hook is re-rendered bound to the selected thread.
     await waitFor(() =>
@@ -253,20 +308,36 @@ describe("ChatPage", () => {
     )
   })
 
-  it("deletes a recent chat from the list", async () => {
+  it("keeps the rail visible inside a thread", async () => {
+    mockSearch.mockResolvedValue([aThread("t1")])
+    mockUseStream.mockReturnValue(streamStub({ messages: TRANSCRIPT }))
+    render(<ChatPage />)
+
+    expect(screen.getByTestId("chat-messages")).toBeInTheDocument()
+    const rail = await screen.findByTestId("thread-rail")
+    expect(
+      within(rail).getByRole("button", { name: "June spending breakdown" }),
+    ).toBeInTheDocument()
+  })
+
+  it("deletes a thread from the rail", async () => {
     mockSearch.mockResolvedValue([aThread("t1")])
     render(<ChatPage />)
 
-    const recent = await screen.findByTestId("recent-chats")
+    const rail = await screen.findByTestId("thread-rail")
     await userEvent.click(
-      within(recent).getByRole("button", { name: "Delete June spending breakdown" }),
+      within(rail).getByRole("button", { name: "Delete June spending breakdown" }),
     )
 
     expect(mockDelete).toHaveBeenCalledWith("t1")
-    await waitFor(() => expect(screen.queryByTestId("recent-chats")).not.toBeInTheDocument())
+    await waitFor(() =>
+      expect(
+        within(rail).queryByRole("button", { name: "June spending breakdown" }),
+      ).not.toBeInTheDocument(),
+    )
   })
 
-  it("refreshes the recent-chats list when a run finishes", async () => {
+  it("refreshes the thread list when a run finishes", async () => {
     render(<ChatPage />)
     await waitFor(() => expect(mockSearch).toHaveBeenCalledTimes(1))
 

@@ -1,14 +1,15 @@
 import { useAuth, useUser } from "@clerk/clerk-react"
 import type { Message, Thread } from "@langchain/langgraph-sdk"
 import { useStream } from "@langchain/langgraph-sdk/react"
-import { ArrowUp, Plus, SquarePen, Trash2 } from "lucide-react"
+import { ArrowUp, Plus } from "lucide-react"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
+import { TableCard } from "@/components/chat/TableCard"
+import { ThreadRail } from "@/components/chat/ThreadRail"
 import { Button } from "@/components/ui/button"
 import { useSettings } from "@/contexts/SettingsContext"
-import { createAgentClient, FINANCE_ASSISTANT_ID, messageText, threadTitle } from "@/lib/agent"
-import { cn } from "@/lib/utils"
+import { createAgentClient, FINANCE_ASSISTANT_ID, messageText } from "@/lib/agent"
 
 const SUGGESTIONS = [
   "How much did I spend last month?",
@@ -40,11 +41,30 @@ export function greetingForHour(hour: number): string {
   return "Good evening"
 }
 
-/** The transcript to render: user turns and assistant turns that carry text. */
-export function visibleMessages(messages: Message[]): Message[] {
-  return messages.filter(
-    (m) => (m.type === "human" || m.type === "ai") && messageText(m).length > 0,
-  )
+export interface Turn {
+  message: Message
+  /** For assistant turns: tool calls made since the preceding user message. */
+  queries?: number
+}
+
+/**
+ * The renderable transcript: user turns and assistant turns that carry text,
+ * each assistant turn annotated with how many tool calls produced it. Tool
+ * results and tool-call-only messages are folded into that count.
+ */
+export function renderableTurns(messages: Message[]): Turn[] {
+  const turns: Turn[] = []
+  let queries = 0
+  for (const m of messages) {
+    if (m.type === "human" && messageText(m)) {
+      queries = 0
+      turns.push({ message: m })
+    } else if (m.type === "ai") {
+      queries += m.tool_calls?.length ?? 0
+      if (messageText(m)) turns.push({ message: m, queries })
+    }
+  }
+  return turns
 }
 
 /** Activity label while the agent works, from its most recent tool call. */
@@ -58,6 +78,15 @@ export function activityLabel(messages: Message[]): string {
     }
   }
   return "Thinking…"
+}
+
+function StatusLine({ queries }: { queries: number }) {
+  return (
+    <div className="mb-2 flex items-center gap-2 text-muted-foreground text-xs">
+      <span aria-hidden>✦</span>
+      Done{queries > 0 && ` · ${queries} ${queries === 1 ? "query" : "queries"}`}
+    </div>
+  )
 }
 
 export function ChatPage() {
@@ -80,7 +109,7 @@ export function ChatPage() {
   const refreshThreads = useCallback(async () => {
     try {
       // The server's auth handler scopes this to the current user's threads.
-      setThreads(await client.threads.search({ limit: 20 }))
+      setThreads(await client.threads.search({ limit: 30 }))
     } catch {
       // The list is non-critical; the chat itself still works.
     }
@@ -119,10 +148,10 @@ export function ChatPage() {
     }
   }
 
-  const messages = visibleMessages(stream.messages)
+  const turns = renderableTurns(stream.messages)
   const awaitingReply =
-    stream.isLoading && (messages.length === 0 || messages.at(-1)?.type === "human")
-  const hasThread = threadId !== null || messages.length > 0 || stream.isLoading
+    stream.isLoading && (turns.length === 0 || turns.at(-1)?.message.type === "human")
+  const hasThread = threadId !== null || turns.length > 0 || stream.isLoading
   const firstName = user?.firstName ?? "there"
   const greeting = greetingForHour(new Date().getHours())
 
@@ -171,111 +200,89 @@ export function ChatPage() {
     </form>
   )
 
-  if (!hasThread) {
-    return (
-      <div className="mx-auto flex h-full w-full max-w-2xl flex-col items-center justify-center gap-8">
-        <div className="text-center">
-          <h1 className="type-display">
-            {greeting}, {firstName}
-          </h1>
-          <p className="mt-2 type-title font-normal text-muted-foreground">
-            What can I help you with today?
-          </p>
-        </div>
-        <div className="w-full">
-          {composer}
-          <div className="mt-4 flex flex-wrap justify-center gap-2">
-            {SUGGESTIONS.map((s) => (
-              <Button key={s} variant="outline" size="sm" onClick={() => send(s)}>
-                {s}
-              </Button>
-            ))}
-          </div>
-          {threads.length > 0 && (
-            <div className="mt-8" data-testid="recent-chats">
-              <h2 className="px-2 type-caption text-muted-foreground">Recent chats</h2>
-              <ul className="mt-1">
-                {threads.map((t) => (
-                  <li key={t.thread_id} className="group flex items-center">
-                    <button
-                      type="button"
-                      onClick={() => setThreadId(t.thread_id)}
-                      className="min-w-0 flex-1 truncate rounded-md px-2 py-1.5 text-left type-body hover:bg-muted"
-                    >
-                      {threadTitle(t)}
-                    </button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`Delete ${threadTitle(t)}`}
-                      onClick={() => void removeThread(t.thread_id)}
-                      className="size-7 shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                    >
-                      <Trash2 className="size-4" />
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </div>
-      </div>
-    )
-  }
-
   return (
-    <div className="mx-auto flex h-full w-full max-w-2xl flex-col">
-      <div className="flex justify-end pt-4">
-        <Button variant="outline" size="sm" onClick={newChat} disabled={stream.isLoading}>
-          <SquarePen className="size-4" />
-          New chat
-        </Button>
-      </div>
-      <div className="flex-1 space-y-4 overflow-y-auto py-6" data-testid="chat-messages">
-        {messages.map((m, i) => {
-          const isUser = m.type === "human"
-          return (
-            <div key={m.id ?? i} className={cn("flex", isUser ? "justify-end" : "justify-start")}>
-              <div
-                data-role={isUser ? "user" : "assistant"}
-                className={cn(
-                  "max-w-[80%] rounded-lg px-4 py-2 type-body",
-                  isUser ? "bg-primary text-primary-foreground" : "bg-muted text-foreground",
-                )}
-              >
-                {isUser ? (
-                  messageText(m)
-                ) : (
-                  <div className="space-y-2 [&_a]:underline [&_li]:ml-4 [&_ol]:list-decimal [&_ul]:list-disc [&_code]:rounded [&_code]:bg-background/60 [&_code]:px-1 [&_table]:w-full [&_table]:border-collapse [&_table]:text-sm [&_th]:border [&_th]:border-border [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_th]:font-medium [&_td]:border [&_td]:border-border [&_td]:px-2 [&_td]:py-1 [&_td]:numeric">
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{messageText(m)}</ReactMarkdown>
+    <div className="flex h-full w-full gap-6">
+      <ThreadRail
+        threads={threads}
+        activeId={threadId}
+        disabled={stream.isLoading}
+        onNew={newChat}
+        onSelect={setThreadId}
+        onDelete={(id) => void removeThread(id)}
+      />
+
+      {!hasThread ? (
+        <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-8">
+          <div className="text-center">
+            <h1 className="type-display">
+              {greeting}, {firstName}
+            </h1>
+            <p className="mt-2 type-title font-normal text-muted-foreground">
+              What can I help you with today?
+            </p>
+          </div>
+          <div className="w-full max-w-2xl">
+            {composer}
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              {SUGGESTIONS.map((s) => (
+                <Button key={s} variant="outline" size="sm" onClick={() => send(s)}>
+                  {s}
+                </Button>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="flex-1 overflow-y-auto pt-6" data-testid="chat-messages">
+            <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+              {turns.map(({ message: m, queries }, i) =>
+                m.type === "human" ? (
+                  <div
+                    key={m.id ?? i}
+                    data-role="user"
+                    className="max-w-[75%] self-end rounded-2xl rounded-br-md bg-primary px-4 py-2 type-body text-primary-foreground"
+                  >
+                    {messageText(m)}
                   </div>
-                )}
-              </div>
-            </div>
-          )
-        })}
-        {awaitingReply && (
-          <div className="flex justify-start">
-            <div
-              data-role="assistant"
-              className="max-w-[80%] rounded-lg bg-muted px-4 py-2 type-body text-muted-foreground animate-pulse"
-            >
-              {activityLabel(stream.messages)}
+                ) : (
+                  <div key={m.id ?? i} data-role="assistant" className="type-body">
+                    <StatusLine queries={queries ?? 0} />
+                    <div className="space-y-2.5 [&_a]:underline [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_li]:ml-4 [&_ol]:list-decimal [&_ul]:list-disc">
+                      <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ table: TableCard }}>
+                        {messageText(m)}
+                      </ReactMarkdown>
+                    </div>
+                  </div>
+                ),
+              )}
+              {awaitingReply && (
+                <div
+                  data-role="assistant"
+                  className="flex items-center gap-2 text-muted-foreground text-xs"
+                >
+                  <span aria-hidden>✦</span>
+                  <span className="motion-safe:animate-pulse">
+                    {activityLabel(stream.messages)}
+                  </span>
+                </div>
+              )}
+              {Boolean(stream.error) && (
+                <div
+                  data-role="assistant"
+                  className="flex items-center gap-2 text-destructive text-xs"
+                >
+                  <span aria-hidden>✦</span>
+                  {ERROR_REPLY}
+                </div>
+              )}
             </div>
           </div>
-        )}
-        {Boolean(stream.error) && (
-          <div className="flex justify-start">
-            <div
-              data-role="assistant"
-              className="max-w-[80%] rounded-lg bg-muted px-4 py-2 type-body text-destructive"
-            >
-              {ERROR_REPLY}
-            </div>
+          <div className="sticky bottom-0 bg-gradient-to-t from-background via-background to-transparent pt-3 pb-4">
+            <div className="mx-auto w-full max-w-3xl">{composer}</div>
           </div>
-        )}
-      </div>
-      <div className="sticky bottom-0 bg-background pb-4">{composer}</div>
+        </div>
+      )}
     </div>
   )
 }
