@@ -52,6 +52,24 @@ export function messageText(message: Message): string {
   return ""
 }
 
+/**
+ * Thinking summaries carried by an assistant message. The agent runs Claude
+ * with adaptive thinking (`display: "summarized"`), so ai messages interleave
+ * `thinking` blocks with text and tool calls; each non-empty block is one
+ * reasoning step for the timeline.
+ */
+export function thinkingTexts(message: Message): string[] {
+  const { content } = message
+  if (!Array.isArray(content)) return []
+  return content
+    .map((block) => {
+      // The SDK's block union doesn't model Anthropic thinking blocks yet.
+      const b = block as { type?: string; thinking?: string }
+      return typeof b === "object" && b?.type === "thinking" ? (b.thinking ?? "") : ""
+    })
+    .filter((text) => text.trim().length > 0)
+}
+
 /** Human-readable title for a thread: its first user message, truncated. */
 export function threadTitle(thread: Thread): string {
   const messages = (thread.values as { messages?: Message[] } | null)?.messages ?? []

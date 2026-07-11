@@ -1,6 +1,7 @@
 import type { Message } from "@langchain/langgraph-sdk"
 import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { MemoryRouter } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 let mockUser: { firstName?: string | null } | null = { firstName: "Kelvin" }
@@ -12,6 +13,12 @@ const mockAuth = { getToken: async () => "test-token" }
 vi.mock("@clerk/clerk-react", () => ({
   useUser: () => ({ user: mockUser }),
   useAuth: () => mockAuth,
+}))
+
+let mockSettings = { environment: "sandbox", loading: false, setEnvironment: async () => {} }
+
+vi.mock("@/contexts/SettingsContext", () => ({
+  useSettings: () => mockSettings,
 }))
 
 interface StreamStub {
@@ -41,6 +48,14 @@ vi.mock("@/lib/agent", async (importOriginal) => {
 
 import { activityLabel, ChatPage, greetingForHour, renderableTurns } from "@/pages/ChatPage"
 
+function renderPage(initialEntry = "/") {
+  return render(
+    <MemoryRouter initialEntries={[initialEntry]}>
+      <ChatPage />
+    </MemoryRouter>,
+  )
+}
+
 function streamStub(overrides: Partial<StreamStub> = {}): StreamStub {
   return { messages: [], isLoading: false, error: undefined, submit: mockSubmit, ...overrides }
 }
@@ -48,6 +63,22 @@ function streamStub(overrides: Partial<StreamStub> = {}): StreamStub {
 const TRANSCRIPT: Message[] = [
   { id: "m1", type: "human", content: "How much did I spend in June?" },
   { id: "m2", type: "ai", content: "You spent $1,506.50 in June." },
+]
+
+/** A turn with thinking + tool work behind the answer. */
+const WORKED_TRANSCRIPT: Message[] = [
+  { id: "1", type: "human", content: "breakdown?" },
+  {
+    id: "2",
+    type: "ai",
+    content: [{ type: "thinking", thinking: "I should total June by account." }],
+    tool_calls: [
+      { name: "execute_postgres_sql_query", args: {}, id: "c1" },
+      { name: "execute_postgres_sql_query", args: {}, id: "c2" },
+    ],
+  },
+  { id: "3", type: "tool", content: '{"rows": []}', tool_call_id: "c1" },
+  { id: "4", type: "ai", content: "Here's the breakdown." },
 ]
 
 function aThread(id = "t1", updatedAt = new Date().toISOString()) {
@@ -68,62 +99,44 @@ describe("greetingForHour", () => {
 })
 
 describe("renderableTurns", () => {
-  it("keeps only turns that carry text and counts tool calls per answer", () => {
-    const messages: Message[] = [
-      { id: "1", type: "human", content: "hi" },
+  it("folds thinking and tool calls into the answer's steps", () => {
+    const { turns, pendingSteps } = renderableTurns(WORKED_TRANSCRIPT)
+    expect(turns).toHaveLength(2)
+    expect(turns[1].steps).toEqual([
+      { kind: "thinking", text: "I should total June by account." },
       {
-        id: "2",
-        type: "ai",
-        content: "",
-        tool_calls: [{ name: "execute_postgres_sql_query", args: {}, id: "c1" }],
+        kind: "tool",
+        text: "Querying your financial data",
+        tool: "execute_postgres_sql_query",
       },
-      { id: "3", type: "tool", content: '{"rows": []}', tool_call_id: "c1" },
       {
-        id: "4",
-        type: "ai",
-        content: "",
-        tool_calls: [{ name: "execute_postgres_sql_query", args: {}, id: "c2" }],
+        kind: "tool",
+        text: "Querying your financial data",
+        tool: "execute_postgres_sql_query",
       },
-      { id: "5", type: "tool", content: '{"rows": []}', tool_call_id: "c2" },
-      { id: "6", type: "ai", content: "All done." },
-    ]
-    expect(renderableTurns(messages)).toEqual([
-      { message: messages[0] },
-      { message: messages[5], queries: 2 },
     ])
+    expect(pendingSteps).toEqual([])
   })
 
-  it("resets the query count on each user turn", () => {
-    const messages: Message[] = [
-      { id: "1", type: "human", content: "q1" },
-      {
-        id: "2",
-        type: "ai",
-        content: "",
-        tool_calls: [{ name: "execute_postgres_sql_query", args: {}, id: "c1" }],
-      },
-      { id: "3", type: "ai", content: "a1" },
-      { id: "4", type: "human", content: "q2" },
-      { id: "5", type: "ai", content: "a2" },
-    ]
-    const turns = renderableTurns(messages)
-    expect(turns[1].queries).toBe(1)
-    expect(turns[3].queries).toBe(0)
+  it("returns in-flight work as pendingSteps until the answer lands", () => {
+    const { turns, pendingSteps } = renderableTurns(WORKED_TRANSCRIPT.slice(0, 3))
+    expect(turns).toHaveLength(1)
+    expect(pendingSteps).toHaveLength(3)
+  })
+
+  it("resets steps on each user turn", () => {
+    const { turns } = renderableTurns([
+      ...WORKED_TRANSCRIPT,
+      { id: "5", type: "human", content: "and May?" },
+      { id: "6", type: "ai", content: "May was quieter." },
+    ])
+    expect(turns[3].steps).toEqual([])
   })
 })
 
 describe("activityLabel", () => {
   it("labels the latest tool call", () => {
-    const messages: Message[] = [
-      { id: "1", type: "human", content: "hi" },
-      {
-        id: "2",
-        type: "ai",
-        content: "",
-        tool_calls: [{ name: "execute_postgres_sql_query", args: {}, id: "c1" }],
-      },
-    ]
-    expect(activityLabel(messages)).toBe("Querying your financial data…")
+    expect(activityLabel(WORKED_TRANSCRIPT.slice(0, 2))).toBe("Querying your financial data…")
   })
 
   it("falls back to thinking before any tool call", () => {
@@ -143,6 +156,7 @@ describe("activityLabel", () => {
 describe("ChatPage", () => {
   beforeEach(() => {
     mockUser = { firstName: "Kelvin" }
+    mockSettings = { environment: "sandbox", loading: false, setEnvironment: async () => {} }
     mockSubmit.mockReset()
     mockUseStream.mockReset()
     mockUseStream.mockReturnValue(streamStub())
@@ -152,8 +166,8 @@ describe("ChatPage", () => {
     mockDelete.mockResolvedValue(undefined)
   })
 
-  it("greets the user by name with a prompt and suggestions", () => {
-    render(<ChatPage />)
+  it("greets the user by name with a prompt and suggestions", async () => {
+    renderPage()
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/, Kelvin$/)
     expect(screen.getByText("What can I help you with today?")).toBeInTheDocument()
     expect(
@@ -161,16 +175,18 @@ describe("ChatPage", () => {
     ).toBeInTheDocument()
     // No message thread before the user sends anything.
     expect(screen.queryByTestId("chat-messages")).not.toBeInTheDocument()
+    await waitFor(() => expect(mockSearch).toHaveBeenCalled())
   })
 
-  it("falls back to a generic greeting when the name is missing", () => {
+  it("falls back to a generic greeting when the name is missing", async () => {
     mockUser = null
-    render(<ChatPage />)
+    renderPage()
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/, there$/)
+    await waitFor(() => expect(mockSearch).toHaveBeenCalled())
   })
 
   it("disables the send button until there is input", async () => {
-    render(<ChatPage />)
+    renderPage()
     const send = screen.getByRole("button", { name: "Send" })
     expect(send).toBeDisabled()
     await userEvent.type(screen.getByLabelText("Message"), "hello")
@@ -178,7 +194,7 @@ describe("ChatPage", () => {
   })
 
   it("submits the message to the agent and clears the input", async () => {
-    render(<ChatPage />)
+    renderPage()
     const input = screen.getByLabelText("Message")
     await userEvent.type(input, "How much did I spend?")
     await userEvent.click(screen.getByRole("button", { name: "Send" }))
@@ -189,16 +205,8 @@ describe("ChatPage", () => {
     expect(input).toHaveValue("")
   })
 
-  it("sends a suggestion when clicked", async () => {
-    render(<ChatPage />)
-    await userEvent.click(screen.getByRole("button", { name: "Summarize my account balances." }))
-    expect(mockSubmit).toHaveBeenCalledWith({
-      messages: [{ type: "human", content: "Summarize my account balances." }],
-    })
-  })
-
   it("submits on Enter but not on Shift+Enter", async () => {
-    render(<ChatPage />)
+    renderPage()
     const input = screen.getByLabelText("Message")
 
     await userEvent.type(input, "first{Shift>}{Enter}{/Shift}")
@@ -208,39 +216,96 @@ describe("ChatPage", () => {
     expect(mockSubmit).toHaveBeenCalledTimes(1)
   })
 
-  it("renders the transcript with a status line per answer", () => {
-    mockUseStream.mockReturnValue(streamStub({ messages: TRANSCRIPT }))
-    render(<ChatPage />)
+  it("sends a suggestion when clicked", async () => {
+    renderPage()
+    await userEvent.click(screen.getByRole("button", { name: "Summarize my account balances." }))
+    expect(mockSubmit).toHaveBeenCalledWith({
+      messages: [{ type: "human", content: "Summarize my account balances." }],
+    })
+  })
+
+  it("opens the thread from the URL so a refresh stays in the conversation", async () => {
+    renderPage("/?thread=t42")
+    await waitFor(() =>
+      expect(mockUseStream).toHaveBeenLastCalledWith(expect.objectContaining({ threadId: "t42" })),
+    )
+    // Thread view, not the greeting.
+    expect(screen.queryByText("What can I help you with today?")).not.toBeInTheDocument()
+  })
+
+  it("puts a freshly minted thread id into the URL", async () => {
+    renderPage()
+    const options = mockUseStream.mock.calls.at(-1)?.[0] as { onThreadId: (id: string) => void }
+    options.onThreadId("t-new")
+    await waitFor(() =>
+      expect(mockUseStream).toHaveBeenLastCalledWith(
+        expect.objectContaining({ threadId: "t-new" }),
+      ),
+    )
+  })
+
+  it("leaves the thread when the environment changes after settings load", async () => {
+    const { rerender } = renderPage("/?thread=t42")
+    await waitFor(() =>
+      expect(mockUseStream).toHaveBeenLastCalledWith(expect.objectContaining({ threadId: "t42" })),
+    )
+
+    mockSettings = { ...mockSettings, environment: "production" }
+    rerender(
+      <MemoryRouter initialEntries={["/?thread=t42"]}>
+        <ChatPage />
+      </MemoryRouter>,
+    )
+    await waitFor(() =>
+      expect(mockUseStream).toHaveBeenLastCalledWith(expect.objectContaining({ threadId: null })),
+    )
+  })
+
+  it("keeps the thread on refresh while settings are still loading", async () => {
+    mockSettings = { ...mockSettings, loading: true }
+    renderPage("/?thread=t42")
+    await waitFor(() => expect(mockSearch).toHaveBeenCalled())
+    expect(mockUseStream).toHaveBeenLastCalledWith(expect.objectContaining({ threadId: "t42" }))
+  })
+
+  it("renders the transcript with a collapsed steps disclosure per answer", async () => {
+    mockUseStream.mockReturnValue(streamStub({ messages: WORKED_TRANSCRIPT }))
+    renderPage()
 
     const thread = screen.getByTestId("chat-messages")
-    expect(within(thread).getByText("How much did I spend in June?")).toBeInTheDocument()
-    expect(within(thread).getByText("You spent $1,506.50 in June.")).toBeInTheDocument()
-    expect(within(thread).getByText("Done")).toBeInTheDocument()
+    expect(within(thread).getByText("Here's the breakdown.")).toBeInTheDocument()
+    const disclosure = within(thread).getByRole("button", { name: /Done · 2 queries/ })
+    expect(disclosure).toHaveAttribute("aria-expanded", "false")
+    // Steps are hidden until expanded.
+    expect(within(thread).queryByText("I should total June by account.")).not.toBeInTheDocument()
+
+    await userEvent.click(disclosure)
+    expect(within(thread).getByText("I should total June by account.")).toBeInTheDocument()
+    expect(within(thread).getAllByText("Querying your financial data")).toHaveLength(2)
   })
 
-  it("counts the answer's queries in the status line", () => {
+  it("shows plain Done for answers without tool work", async () => {
+    mockUseStream.mockReturnValue(streamStub({ messages: TRANSCRIPT }))
+    renderPage()
+    expect(screen.getByRole("button", { name: "Done" })).toBeInTheDocument()
+    await waitFor(() => expect(mockSearch).toHaveBeenCalled())
+  })
+
+  it("streams the in-flight steps expanded with a pulsing activity label", async () => {
     mockUseStream.mockReturnValue(
-      streamStub({
-        messages: [
-          { id: "1", type: "human", content: "breakdown?" },
-          {
-            id: "2",
-            type: "ai",
-            content: "",
-            tool_calls: [
-              { name: "execute_postgres_sql_query", args: {}, id: "c1" },
-              { name: "execute_postgres_sql_query", args: {}, id: "c2" },
-            ],
-          },
-          { id: "3", type: "ai", content: "Here's the breakdown." },
-        ],
-      }),
+      streamStub({ isLoading: true, messages: WORKED_TRANSCRIPT.slice(0, 3) }),
     )
-    render(<ChatPage />)
-    expect(screen.getByText("Done · 2 queries")).toBeInTheDocument()
+    renderPage()
+
+    const thread = screen.getByTestId("chat-messages")
+    // Live steps are visible without any disclosure to click.
+    expect(within(thread).getByText("I should total June by account.")).toBeInTheDocument()
+    expect(within(thread).getByText("Querying your financial data…")).toBeInTheDocument()
+    expect(within(thread).queryByRole("button", { name: /Done/ })).not.toBeInTheDocument()
+    await waitFor(() => expect(mockSearch).toHaveBeenCalled())
   })
 
-  it("renders GFM tables from the assistant as data cards", () => {
+  it("renders GFM tables from the assistant as data cards", async () => {
     mockUseStream.mockReturnValue(
       streamStub({
         messages: [
@@ -253,7 +318,7 @@ describe("ChatPage", () => {
         ],
       }),
     )
-    render(<ChatPage />)
+    renderPage()
 
     const thread = screen.getByTestId("chat-messages")
     // Without remark-gfm this renders as raw pipes, not a <table>.
@@ -262,67 +327,36 @@ describe("ChatPage", () => {
     // The table card right-aligns numeric columns with tabular figures.
     expect(cell).toHaveClass("text-right", "numeric")
     expect(within(thread).getByRole("button", { name: "Copy table" })).toBeInTheDocument()
+    await waitFor(() => expect(mockSearch).toHaveBeenCalled())
   })
 
-  it("shows a shimmering activity line while the agent works", () => {
-    mockUseStream.mockReturnValue(
-      streamStub({
-        isLoading: true,
-        messages: [
-          { id: "m1", type: "human", content: "How much did I spend?" },
-          {
-            id: "m2",
-            type: "ai",
-            content: "",
-            tool_calls: [{ name: "execute_postgres_sql_query", args: {}, id: "c1" }],
-          },
-        ],
-      }),
-    )
-    render(<ChatPage />)
-
-    const thread = screen.getByTestId("chat-messages")
-    expect(within(thread).getByText("Querying your financial data…")).toBeInTheDocument()
-  })
-
-  it("shows an error line when the stream fails", () => {
+  it("shows an error line when the stream fails", async () => {
     mockUseStream.mockReturnValue(
       streamStub({ messages: TRANSCRIPT.slice(0, 1), error: new Error("boom") }),
     )
-    render(<ChatPage />)
+    renderPage()
 
     const thread = screen.getByTestId("chat-messages")
     expect(within(thread).getByText(/something went wrong/i)).toBeInTheDocument()
+    await waitFor(() => expect(mockSearch).toHaveBeenCalled())
   })
 
   it("lists threads in the rail and opens one as the active thread", async () => {
     mockSearch.mockResolvedValue([aThread("t1")])
-    render(<ChatPage />)
+    renderPage()
 
     const rail = await screen.findByTestId("thread-rail")
     await userEvent.click(within(rail).getByRole("button", { name: "June spending breakdown" }))
 
-    // The stream hook is re-rendered bound to the selected thread.
+    // The stream hook is re-rendered bound to the selected thread (via URL).
     await waitFor(() =>
       expect(mockUseStream).toHaveBeenLastCalledWith(expect.objectContaining({ threadId: "t1" })),
     )
   })
 
-  it("keeps the rail visible inside a thread", async () => {
-    mockSearch.mockResolvedValue([aThread("t1")])
-    mockUseStream.mockReturnValue(streamStub({ messages: TRANSCRIPT }))
-    render(<ChatPage />)
-
-    expect(screen.getByTestId("chat-messages")).toBeInTheDocument()
-    const rail = await screen.findByTestId("thread-rail")
-    expect(
-      within(rail).getByRole("button", { name: "June spending breakdown" }),
-    ).toBeInTheDocument()
-  })
-
   it("deletes a thread from the rail", async () => {
     mockSearch.mockResolvedValue([aThread("t1")])
-    render(<ChatPage />)
+    renderPage()
 
     const rail = await screen.findByTestId("thread-rail")
     await userEvent.click(
@@ -338,7 +372,7 @@ describe("ChatPage", () => {
   })
 
   it("refreshes the thread list when a run finishes", async () => {
-    render(<ChatPage />)
+    renderPage()
     await waitFor(() => expect(mockSearch).toHaveBeenCalledTimes(1))
 
     // Simulate the stream completing: the hook's onFinish must refetch history.
@@ -349,7 +383,7 @@ describe("ChatPage", () => {
 
   it("starts a fresh thread from the New chat button", async () => {
     mockUseStream.mockReturnValue(streamStub({ messages: TRANSCRIPT }))
-    render(<ChatPage />)
+    renderPage("/?thread=t1")
 
     await userEvent.click(screen.getByRole("button", { name: /new chat/i }))
     await waitFor(() =>

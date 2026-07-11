@@ -56,7 +56,7 @@ export function TableCard(props: ComponentProps<"table">) {
     <div
       ref={ref}
       data-slot="table-card"
-      className="group/table relative my-3 overflow-hidden rounded-xl border border-border bg-card shadow-xs"
+      className="group/table relative my-3 overflow-hidden rounded-xl border border-border bg-card shadow-card"
     >
       <Button
         variant="ghost"
@@ -70,7 +70,7 @@ export function TableCard(props: ComponentProps<"table">) {
       <div className="overflow-x-auto">
         <table
           {...props}
-          className="w-full border-collapse text-sm [&_td]:border-b [&_td]:border-border/60 [&_td]:px-3.5 [&_td]:py-2 [&_th]:border-b [&_th]:border-border/60 [&_th]:bg-muted/40 [&_th]:px-3.5 [&_th]:py-2 [&_th]:text-left [&_th]:font-medium [&_th]:text-muted-foreground [&_th]:text-xs [&_tbody_tr:hover]:bg-muted/30 [&_tbody_tr:last-child_td]:border-b-0"
+          className="w-full border-collapse type-body [&_td]:border-b [&_td]:border-border/60 [&_td]:px-3.5 [&_td]:py-2 [&_th]:border-b [&_th]:border-border/60 [&_th]:bg-muted/40 [&_th]:px-3.5 [&_th]:py-2 [&_th]:type-caption [&_th]:text-left [&_th]:font-medium [&_tbody_tr:hover]:bg-muted/30 [&_tbody_tr:last-child_td]:border-b-0"
         />
       </div>
     </div>
