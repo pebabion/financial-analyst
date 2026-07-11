@@ -107,6 +107,7 @@ export function ChatPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const threadId = searchParams.get("thread")
   const [threads, setThreads] = useState<Thread[]>([])
+  const [threadsLoading, setThreadsLoading] = useState(true)
   const [input, setInput] = useState("")
 
   const stream = useStream({
@@ -125,6 +126,8 @@ export function ChatPage() {
       setThreads(await client.threads.search({ limit: 30 }))
     } catch {
       // The list is non-critical; the chat itself still works.
+    } finally {
+      setThreadsLoading(false)
     }
   }, [client])
 
@@ -224,6 +227,7 @@ export function ChatPage() {
       <ThreadRail
         threads={threads}
         activeId={threadId}
+        loading={threadsLoading}
         disabled={stream.isLoading}
         onNew={newChat}
         onSelect={(id) => setSearchParams({ thread: id })}

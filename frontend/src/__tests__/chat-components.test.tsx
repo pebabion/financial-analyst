@@ -66,19 +66,24 @@ describe("groupThreads", () => {
   const thread = (id: string, updatedAt: string): Thread =>
     ({ thread_id: id, updated_at: updatedAt, values: null, metadata: {} }) as unknown as Thread
 
-  it("splits threads into Today and Earlier", () => {
+  it("buckets threads by recency", () => {
     const now = new Date("2026-07-11T18:00:00")
     const groups = groupThreads(
       [
-        thread("a", "2026-07-11T09:00:00"),
-        thread("b", "2026-07-10T23:00:00"),
-        thread("c", "2026-06-01T12:00:00"),
+        thread("today", "2026-07-11T09:00:00"),
+        thread("yesterday", "2026-07-10T23:00:00"),
+        thread("thisWeek", "2026-07-06T12:00:00"),
+        thread("old", "2026-06-01T12:00:00"),
       ],
       now,
     )
-    expect(groups.map((g) => g.label)).toEqual(["Today", "Earlier"])
-    expect(groups[0].threads.map((t) => t.thread_id)).toEqual(["a"])
-    expect(groups[1].threads.map((t) => t.thread_id)).toEqual(["b", "c"])
+    expect(groups.map((g) => g.label)).toEqual(["Today", "Yesterday", "Previous 7 days", "Earlier"])
+    expect(groups.map((g) => g.threads.map((t) => t.thread_id))).toEqual([
+      ["today"],
+      ["yesterday"],
+      ["thisWeek"],
+      ["old"],
+    ])
   })
 
   it("omits empty groups", () => {
