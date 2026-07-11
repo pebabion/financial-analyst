@@ -276,10 +276,15 @@ describe("ChatPage", () => {
     expect(within(thread).getByText("Here's the breakdown.")).toBeInTheDocument()
     const disclosure = within(thread).getByRole("button", { name: /Done · 2 queries/ })
     expect(disclosure).toHaveAttribute("aria-expanded", "false")
-    // Steps are hidden until expanded.
-    expect(within(thread).queryByText("I should total June by account.")).not.toBeInTheDocument()
+    // Steps stay mounted (the collapse animates) but are hidden from
+    // assistive tech and visually collapsed until expanded.
+    const body = thread.querySelector('[data-slot="steps-body"]')
+    expect(body).toHaveAttribute("aria-hidden", "true")
+    expect(body).toHaveAttribute("data-state", "closed")
 
     await userEvent.click(disclosure)
+    expect(body).toHaveAttribute("aria-hidden", "false")
+    expect(body).toHaveAttribute("data-state", "open")
     expect(within(thread).getByText("I should total June by account.")).toBeInTheDocument()
     expect(within(thread).getAllByText("Querying your financial data")).toHaveLength(2)
   })

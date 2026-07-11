@@ -250,12 +250,16 @@ export function ChatPage() {
                   <div
                     key={m.id ?? i}
                     data-role="user"
-                    className="max-w-[75%] self-end rounded-2xl rounded-br-md bg-primary px-4 py-2 type-body text-primary-foreground"
+                    className="max-w-[75%] self-end rounded-2xl rounded-br-md bg-primary px-4 py-2 type-body text-primary-foreground motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:animate-in motion-safe:duration-300"
                   >
                     {messageText(m)}
                   </div>
                 ) : (
-                  <div key={m.id ?? i} data-role="assistant" className="type-body">
+                  <div
+                    key={m.id ?? i}
+                    data-role="assistant"
+                    className="type-body motion-safe:fade-in motion-safe:animate-in motion-safe:duration-300"
+                  >
                     <StepsTimeline steps={steps ?? []} />
                     <div className="space-y-2.5 [&_a]:underline [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_li]:ml-4 [&_ol]:list-decimal [&_ul]:list-disc">
                       <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ table: TableCard }}>

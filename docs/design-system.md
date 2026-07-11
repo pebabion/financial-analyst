@@ -46,6 +46,34 @@ This is a financial app, so the semantic layer includes:
 - `numeric` utility — applies `tabular-nums` so figures align in columns. Put it
   on any monetary cell or stat.
 
+## Motion
+
+Interactive elements always transition — a state that flips with no
+transition reads as broken. Presets in `src/styles/motion.css` pair the
+motion primitives (`--duration-*`, `--ease-*`); compose them with a
+transition property utility:
+
+| Preset | Use for | Timing |
+|---|---|---|
+| `motion-fast` | hover feedback (color, background) | 120ms, standard |
+| `motion-base` | reveals & transforms (opacity, rotation) | 200ms, standard |
+| `motion-slow` | layout changes (expand/collapse) | 320ms, emphasized |
+
+```tsx
+<button className="transition-colors motion-fast hover:bg-muted" />
+<ChevronRight className="transition-transform motion-base rotate-90" />
+```
+
+- Expand/collapse: animate `grid-template-rows` (`grid-rows-[0fr]` ↔
+  `grid-rows-[1fr]` with an `overflow-hidden` inner) — never `max-height`
+  hacks. See `components/chat/StepsTimeline.tsx`.
+- Enter animations use `tw-animate-css` (`animate-in fade-in …`) behind the
+  `motion-safe:` variant; layout-moving transitions add
+  `motion-reduce:transition-none`. Color/opacity transitions are fine under
+  reduced motion.
+- Note `Button` already ships `transition-all` — don't re-add transitions on
+  top of it.
+
 ## Typography
 
 Use the named scale instead of ad-hoc `text-2xl font-semibold`:
