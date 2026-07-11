@@ -36,6 +36,9 @@ export function toolStepLabel(toolName: string): string {
 }
 
 export interface Step {
+  /** Stable render key. Steps stream append-only, so positional identity
+   * assigned at derivation (renderableTurns) is deterministic. */
+  id: string
   kind: "thinking" | "tool"
   text: string
   /** Tool name for tool steps — picks the icon. */
@@ -100,10 +103,9 @@ export function StepsTimeline({ steps, activity, className, ...props }: StepsTim
         >
           <div className="overflow-hidden">
             <ol className="mt-2 mb-0.5 ml-1.5 flex flex-col gap-2.5 border-border/70 border-l pl-3.5">
-              {steps.map((step, i) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: steps are append-only
+              {steps.map((step) => (
                 <li
-                  key={i}
+                  key={step.id}
                   className="flex items-start gap-2 motion-safe:fade-in motion-safe:slide-in-from-bottom-1 motion-safe:animate-in motion-safe:duration-300"
                 >
                   <StepIcon step={step} />

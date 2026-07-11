@@ -54,17 +54,27 @@ export interface Transcript {
 export function renderableTurns(messages: Message[]): Transcript {
   const turns: Turn[] = []
   let steps: Step[] = []
+  // Positional ids: the stream is append-only, so turn/step position is a
+  // stable identity for React keys even while a step's text is still growing.
+  const stepId = () => `t${turns.length}.s${steps.length}`
   for (const m of messages) {
     if (m.type === "human" && messageText(m)) {
       steps = []
       turns.push({ message: m })
     } else if (m.type === "ai") {
-      steps.push(...thinkingTexts(m).map((text): Step => ({ kind: "thinking", text })))
-      steps.push(
-        ...(m.tool_calls ?? [])
-          .filter((call) => call.name)
-          .map((call): Step => ({ kind: "tool", text: toolStepLabel(call.name), tool: call.name })),
-      )
+      for (const text of thinkingTexts(m)) {
+        steps.push({ id: stepId(), kind: "thinking", text })
+      }
+      for (const call of m.tool_calls ?? []) {
+        if (call.name) {
+          steps.push({
+            id: stepId(),
+            kind: "tool",
+            text: toolStepLabel(call.name),
+            tool: call.name,
+          })
+        }
+      }
       if (messageText(m)) {
         turns.push({ message: m, steps })
         steps = []

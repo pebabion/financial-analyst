@@ -103,13 +103,15 @@ describe("renderableTurns", () => {
     const { turns, pendingSteps } = renderableTurns(WORKED_TRANSCRIPT)
     expect(turns).toHaveLength(2)
     expect(turns[1].steps).toEqual([
-      { kind: "thinking", text: "I should total June by account." },
+      { id: "t1.s0", kind: "thinking", text: "I should total June by account." },
       {
+        id: "t1.s1",
         kind: "tool",
         text: "Querying your financial data",
         tool: "execute_postgres_sql_query",
       },
       {
+        id: "t1.s2",
         kind: "tool",
         text: "Querying your financial data",
         tool: "execute_postgres_sql_query",
