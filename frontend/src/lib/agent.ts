@@ -6,8 +6,17 @@ import { Client, type Message, type Thread } from "@langchain/langgraph-sdk"
  * with the SDK; the server's auth handler verifies the Clerk token and scopes
  * every thread operation to its owner.
  */
-export const AGENT_API_URL =
-  import.meta.env.VITE_AGENT_API_URL ?? (import.meta.env.DEV ? "http://localhost:2024" : "/agent")
+// Must be an ABSOLUTE URL: the SDK client does `new URL(apiUrl)`, which
+// throws on a bare path like "/agent" (prod serves the agent behind Caddy
+// on the same origin). Exported as a function so both branches are testable.
+export function resolveAgentUrl(
+  env: { VITE_AGENT_API_URL?: string; DEV: boolean },
+  origin: string,
+): string {
+  return env.VITE_AGENT_API_URL ?? (env.DEV ? "http://localhost:2024" : `${origin}/agent`)
+}
+
+export const AGENT_API_URL = resolveAgentUrl(import.meta.env, window.location.origin)
 
 export const FINANCE_ASSISTANT_ID = "finance"
 

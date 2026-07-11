@@ -1,6 +1,24 @@
 import type { Message, Thread } from "@langchain/langgraph-sdk"
 import { describe, expect, it } from "vitest"
-import { authHook, createAgentClient, messageText, threadTitle } from "@/lib/agent"
+import { authHook, createAgentClient, messageText, resolveAgentUrl, threadTitle } from "@/lib/agent"
+
+describe("resolveAgentUrl", () => {
+  it("prefers the explicit override", () => {
+    expect(resolveAgentUrl({ VITE_AGENT_API_URL: "https://x.dev", DEV: true }, "https://a")).toBe(
+      "https://x.dev",
+    )
+  })
+
+  it("uses localhost in dev", () => {
+    expect(resolveAgentUrl({ DEV: true }, "http://localhost:5173")).toBe("http://localhost:2024")
+  })
+
+  it("builds an absolute same-origin URL in prod (the SDK rejects bare paths)", () => {
+    const url = resolveAgentUrl({ DEV: false }, "https://financier.pebabion.com")
+    expect(url).toBe("https://financier.pebabion.com/agent")
+    expect(() => new URL(url)).not.toThrow()
+  })
+})
 
 describe("authHook", () => {
   it("adds a fresh bearer token to the request", async () => {
