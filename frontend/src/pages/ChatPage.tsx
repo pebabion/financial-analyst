@@ -2,35 +2,27 @@ import { useAuth, useUser } from "@clerk/clerk-react"
 import type { Message, Thread } from "@langchain/langgraph-sdk"
 import { useStream } from "@langchain/langgraph-sdk/react"
 import { ArrowUp, Plus } from "lucide-react"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import ReactMarkdown from "react-markdown"
+import { useSearchParams } from "react-router-dom"
 import remarkGfm from "remark-gfm"
+import {
+  type Step,
+  StepsTimeline,
+  toolActivityLabel,
+  toolStepLabel,
+} from "@/components/chat/StepsTimeline"
 import { TableCard } from "@/components/chat/TableCard"
 import { ThreadRail } from "@/components/chat/ThreadRail"
 import { Button } from "@/components/ui/button"
 import { useSettings } from "@/contexts/SettingsContext"
-import { createAgentClient, FINANCE_ASSISTANT_ID, messageText } from "@/lib/agent"
+import { createAgentClient, FINANCE_ASSISTANT_ID, messageText, thinkingTexts } from "@/lib/agent"
 
 const SUGGESTIONS = [
   "How much did I spend last month?",
   "What were my largest transactions?",
   "Summarize my account balances.",
 ]
-
-/** Friendly labels shown while the agent runs a tool. */
-const TOOL_LABELS: Record<string, string> = {
-  // Finance data tool
-  execute_postgres_sql_query: "Querying your financial data…",
-  // deepagents harness built-ins
-  write_todos: "Planning the analysis…",
-  task: "Working on a subtask…",
-  ls: "Organizing notes…",
-  read_file: "Organizing notes…",
-  write_file: "Organizing notes…",
-  edit_file: "Organizing notes…",
-  glob: "Organizing notes…",
-  grep: "Organizing notes…",
-}
 
 const ERROR_REPLY = "Something went wrong answering that. Please try again."
 
@@ -43,28 +35,43 @@ export function greetingForHour(hour: number): string {
 
 export interface Turn {
   message: Message
-  /** For assistant turns: tool calls made since the preceding user message. */
-  queries?: number
+  /** For assistant turns: the work (thinking + tool calls) behind the answer. */
+  steps?: Step[]
+}
+
+export interface Transcript {
+  turns: Turn[]
+  /** Steps of the in-flight turn — work done since the last user message
+   * that has no answer text to attach to yet. */
+  pendingSteps: Step[]
 }
 
 /**
- * The renderable transcript: user turns and assistant turns that carry text,
- * each assistant turn annotated with how many tool calls produced it. Tool
- * results and tool-call-only messages are folded into that count.
+ * The renderable transcript: user turns and assistant turns that carry text.
+ * Thinking summaries and tool calls in between are folded into each answer's
+ * step timeline; a trailing run-in-progress accumulates as pendingSteps.
  */
-export function renderableTurns(messages: Message[]): Turn[] {
+export function renderableTurns(messages: Message[]): Transcript {
   const turns: Turn[] = []
-  let queries = 0
+  let steps: Step[] = []
   for (const m of messages) {
     if (m.type === "human" && messageText(m)) {
-      queries = 0
+      steps = []
       turns.push({ message: m })
     } else if (m.type === "ai") {
-      queries += m.tool_calls?.length ?? 0
-      if (messageText(m)) turns.push({ message: m, queries })
+      steps.push(...thinkingTexts(m).map((text): Step => ({ kind: "thinking", text })))
+      steps.push(
+        ...(m.tool_calls ?? [])
+          .filter((call) => call.name)
+          .map((call): Step => ({ kind: "tool", text: toolStepLabel(call.name), tool: call.name })),
+      )
+      if (messageText(m)) {
+        turns.push({ message: m, steps })
+        steps = []
+      }
     }
   }
-  return turns
+  return { turns, pendingSteps: steps }
 }
 
 /** Activity label while the agent works, from its most recent tool call. */
@@ -73,28 +80,22 @@ export function activityLabel(messages: Message[]): string {
     const m = messages[i]
     if (m.type === "ai") {
       const call = m.tool_calls?.at(-1)
-      if (call?.name) return TOOL_LABELS[call.name] ?? "Looking that up…"
+      if (call?.name) return toolActivityLabel(call.name)
       break
     }
   }
   return "Thinking…"
 }
 
-function StatusLine({ queries }: { queries: number }) {
-  return (
-    <div className="mb-2 flex items-center gap-2 text-muted-foreground text-xs">
-      <span aria-hidden>✦</span>
-      Done{queries > 0 && ` · ${queries} ${queries === 1 ? "query" : "queries"}`}
-    </div>
-  )
-}
-
 export function ChatPage() {
   const { user } = useUser()
   const { getToken } = useAuth()
-  const { environment } = useSettings()
+  const { environment, loading: settingsLoading } = useSettings()
   const client = useMemo(() => createAgentClient(getToken), [getToken])
-  const [threadId, setThreadId] = useState<string | null>(null)
+  // The active thread lives in the URL (?thread=<id>) so a refresh or a
+  // shared link reopens the same conversation instead of the home screen.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const threadId = searchParams.get("thread")
   const [threads, setThreads] = useState<Thread[]>([])
   const [input, setInput] = useState("")
 
@@ -102,7 +103,9 @@ export function ChatPage() {
     client,
     assistantId: FINANCE_ASSISTANT_ID,
     threadId,
-    onThreadId: setThreadId,
+    // A new thread is minted on first submit: swap it into the URL without a
+    // history entry, so Back from a fresh conversation returns home.
+    onThreadId: (id) => setSearchParams({ thread: id }, { replace: true }),
     onFinish: () => void refreshThreads(),
   })
 
@@ -121,10 +124,16 @@ export function ChatPage() {
 
   // Runs execute in the user's active environment (resolved server-side at
   // auth time) — leave the thread on Demo<->Live switch to avoid mixing.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset-on-change effect
+  // Settings load async (sandbox -> stored env), so only genuine changes
+  // after load count; otherwise every refresh would clear the thread URL.
+  const lastEnvironment = useRef<string | null>(null)
   useEffect(() => {
-    setThreadId(null)
-  }, [environment])
+    if (settingsLoading) return
+    if (lastEnvironment.current !== null && lastEnvironment.current !== environment) {
+      setSearchParams({}, { replace: true })
+    }
+    lastEnvironment.current = environment
+  }, [environment, settingsLoading, setSearchParams])
 
   function send(text: string) {
     const content = text.trim()
@@ -135,20 +144,20 @@ export function ChatPage() {
 
   function newChat() {
     if (stream.isLoading) return
-    setThreadId(null)
+    setSearchParams({})
   }
 
   async function removeThread(id: string) {
     try {
       await client.threads.delete(id)
       setThreads((prev) => prev.filter((t) => t.thread_id !== id))
-      if (id === threadId) setThreadId(null)
+      if (id === threadId) setSearchParams({}, { replace: true })
     } catch {
       // Deletion is best-effort in the UI; the row stays if the call fails.
     }
   }
 
-  const turns = renderableTurns(stream.messages)
+  const { turns, pendingSteps } = renderableTurns(stream.messages)
   const awaitingReply =
     stream.isLoading && (turns.length === 0 || turns.at(-1)?.message.type === "human")
   const hasThread = threadId !== null || turns.length > 0 || stream.isLoading
@@ -207,7 +216,7 @@ export function ChatPage() {
         activeId={threadId}
         disabled={stream.isLoading}
         onNew={newChat}
-        onSelect={setThreadId}
+        onSelect={(id) => setSearchParams({ thread: id })}
         onDelete={(id) => void removeThread(id)}
       />
 
@@ -236,7 +245,7 @@ export function ChatPage() {
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex-1 overflow-y-auto pt-6" data-testid="chat-messages">
             <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-              {turns.map(({ message: m, queries }, i) =>
+              {turns.map(({ message: m, steps }, i) =>
                 m.type === "human" ? (
                   <div
                     key={m.id ?? i}
@@ -247,7 +256,7 @@ export function ChatPage() {
                   </div>
                 ) : (
                   <div key={m.id ?? i} data-role="assistant" className="type-body">
-                    <StatusLine queries={queries ?? 0} />
+                    <StepsTimeline steps={steps ?? []} />
                     <div className="space-y-2.5 [&_a]:underline [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_li]:ml-4 [&_ol]:list-decimal [&_ul]:list-disc">
                       <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ table: TableCard }}>
                         {messageText(m)}
@@ -257,23 +266,14 @@ export function ChatPage() {
                 ),
               )}
               {awaitingReply && (
-                <div
-                  data-role="assistant"
-                  className="flex items-center gap-2 text-muted-foreground text-xs"
-                >
-                  <span aria-hidden>✦</span>
-                  <span className="motion-safe:animate-pulse">
-                    {activityLabel(stream.messages)}
-                  </span>
+                <div data-role="assistant">
+                  <StepsTimeline steps={pendingSteps} activity={activityLabel(stream.messages)} />
                 </div>
               )}
               {Boolean(stream.error) && (
-                <div
-                  data-role="assistant"
-                  className="flex items-center gap-2 text-destructive text-xs"
-                >
+                <div data-role="assistant" className="flex items-center gap-2 type-caption">
                   <span aria-hidden>✦</span>
-                  {ERROR_REPLY}
+                  <span className="text-destructive">{ERROR_REPLY}</span>
                 </div>
               )}
             </div>

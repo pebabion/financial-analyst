@@ -51,6 +51,7 @@ export function ThreadRail({
 }: ThreadRailProps) {
   return (
     <aside
+      data-slot="thread-rail"
       data-testid="thread-rail"
       className="hidden w-60 shrink-0 flex-col overflow-y-auto border-r border-border/60 py-4 pr-3 md:flex"
     >

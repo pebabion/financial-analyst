@@ -1,6 +1,13 @@
 import type { Message, Thread } from "@langchain/langgraph-sdk"
 import { describe, expect, it } from "vitest"
-import { authHook, createAgentClient, messageText, resolveAgentUrl, threadTitle } from "@/lib/agent"
+import {
+  authHook,
+  createAgentClient,
+  messageText,
+  resolveAgentUrl,
+  thinkingTexts,
+  threadTitle,
+} from "@/lib/agent"
 
 describe("resolveAgentUrl", () => {
   it("prefers the explicit override", () => {
@@ -60,6 +67,25 @@ describe("messageText", () => {
 
   it("returns empty for content-less messages", () => {
     expect(messageText({ type: "ai", content: undefined } as unknown as Message)).toBe("")
+  })
+})
+
+describe("thinkingTexts", () => {
+  it("collects non-empty thinking blocks", () => {
+    const message = {
+      type: "ai",
+      content: [
+        { type: "thinking", thinking: "First I'll total June." },
+        { type: "thinking", thinking: "  " },
+        { type: "text", text: "You spent $5." },
+        { type: "thinking", thinking: "Now compare to May." },
+      ],
+    } as unknown as Message
+    expect(thinkingTexts(message)).toEqual(["First I'll total June.", "Now compare to May."])
+  })
+
+  it("returns empty for plain-string content", () => {
+    expect(thinkingTexts({ type: "ai", content: "hi" } as Message)).toEqual([])
   })
 })
 
