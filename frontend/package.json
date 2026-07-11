@@ -15,7 +15,8 @@
     "typecheck": "tsc --noEmit",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
-    "dead-exports": "ts-prune -p tsconfig.app.json",
+    "dead-exports": "ts-prune -p tsconfig.app.json -i src/components/ui/index.ts",
+    "dead-exports:check": "bash scripts/check-dead-exports.sh",
     "registry:build": "shadcn build",
     "e2e": "playwright test",
     "e2e:ui": "playwright test --ui"

@@ -85,7 +85,7 @@ Full-stack financial dashboard that syncs bank data via the Teller API.
 - `hooks/useTellerConnect.ts` — Wraps Teller Connect widget; posts enrollment to backend on success.
 - `lib/api.ts` — `apiFetch()` helper: base URL `http://localhost:8000/api`, adds Bearer token.
 - `lib/agent.ts` — LangGraph SDK `Client` factory (fresh Clerk token per request via `onRequest`) for the agent server (`VITE_AGENT_API_URL`, default `localhost:2024` dev / `/agent` prod behind Caddy). `pages/ChatPage.tsx` uses the SDK's `useStream` hook (assistant `finance`, `threadId`/`onThreadId`) and `client.threads.search/delete` for history — no bespoke SSE code.
-- `components/ui/` — design-system component library (barrel: `@/components/ui`). Layered tokens in `src/styles/` (primitives → semantic → typography). Conventions, token rules, and Storybook usage: **`docs/design-system.md`**. Follow it when adding/editing UI.
+- `components/ui/` — design-system component library. App code imports directly from modules (`@/components/ui/button`); the barrel `index.ts` is the registry/external surface only. Feature-scoped components live in `components/<feature>/` (e.g. `components/chat/`) — same code conventions, no barrel/registry/stories obligation. Layered tokens in `src/styles/` (primitives → semantic → typography). Conventions, token rules, and Storybook usage: **`docs/design-system.md`**. Follow it when adding/editing UI. `pnpm dead-exports:check` (CI-enforced) fails on unused exports.
 - Path alias: `@/` maps to `src/`.
 
 **Data flow:** Users link banks via Teller Connect → enrollment saved to DB → ARQ worker syncs accounts/balances/transactions on schedule → frontend reads from backend API.
