@@ -1,7 +1,7 @@
 import { useAuth, useUser } from "@clerk/clerk-react"
 import type { Message, Thread } from "@langchain/langgraph-sdk"
 import { useStream } from "@langchain/langgraph-sdk/react"
-import { ArrowUp, Plus } from "lucide-react"
+import { ArrowUp, PanelLeft, Plus } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import ReactMarkdown from "react-markdown"
 import { useSearchParams } from "react-router-dom"
@@ -15,6 +15,7 @@ import {
 import { TableCard } from "@/components/chat/TableCard"
 import { ThreadRail } from "@/components/chat/ThreadRail"
 import { Button } from "@/components/ui/button"
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import { useSettings } from "@/contexts/SettingsContext"
 import { createAgentClient, FINANCE_ASSISTANT_ID, messageText, thinkingTexts } from "@/lib/agent"
 
@@ -108,6 +109,7 @@ export function ChatPage() {
   const threadId = searchParams.get("thread")
   const [threads, setThreads] = useState<Thread[]>([])
   const [threadsLoading, setThreadsLoading] = useState(true)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const [input, setInput] = useState("")
 
   const stream = useStream({
@@ -222,17 +224,52 @@ export function ChatPage() {
     </form>
   )
 
+  const railProps = {
+    threads,
+    activeId: threadId,
+    loading: threadsLoading,
+    disabled: stream.isLoading,
+    onNew: newChat,
+    onSelect: (id: string) => setSearchParams({ thread: id }),
+    onDelete: (id: string) => void removeThread(id),
+  }
+
   return (
     <div className="flex h-full w-full gap-6">
-      <ThreadRail
-        threads={threads}
-        activeId={threadId}
-        loading={threadsLoading}
-        disabled={stream.isLoading}
-        onNew={newChat}
-        onSelect={(id) => setSearchParams({ thread: id })}
-        onDelete={(id) => void removeThread(id)}
-      />
+      <ThreadRail {...railProps} />
+
+      {/* Mobile: the rail is hidden <md, so history lives in a left drawer. */}
+      <div className="absolute top-4 left-2 z-10 md:hidden">
+        <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
+          <SheetTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Chat history"
+                className="text-muted-foreground"
+              >
+                <PanelLeft className="size-5" />
+              </Button>
+            }
+          />
+          <SheetContent side="left" className="w-80 max-w-[85vw] gap-0">
+            <SheetTitle className="sr-only">Chat history</SheetTitle>
+            <ThreadRail
+              {...railProps}
+              variant="sheet"
+              onNew={() => {
+                newChat()
+                setHistoryOpen(false)
+              }}
+              onSelect={(id) => {
+                setSearchParams({ thread: id })
+                setHistoryOpen(false)
+              }}
+            />
+          </SheetContent>
+        </Sheet>
+      </div>
 
       {!hasThread ? (
         <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-8">

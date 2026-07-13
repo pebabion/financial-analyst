@@ -402,6 +402,35 @@ describe("ChatPage", () => {
     expect(screen.queryByTestId("thread-rail-loading")).not.toBeInTheDocument()
   })
 
+  it("opens chat history in a drawer and selects a thread from it", async () => {
+    mockSearch.mockResolvedValue([aThread("t1")])
+    renderPage()
+
+    await userEvent.click(screen.getByRole("button", { name: "Chat history" }))
+    const drawer = await screen.findByTestId("thread-rail-sheet")
+    await userEvent.click(within(drawer).getByRole("button", { name: "June spending breakdown" }))
+
+    // Selecting navigates to the thread and closes the drawer.
+    await waitFor(() =>
+      expect(mockUseStream).toHaveBeenLastCalledWith(expect.objectContaining({ threadId: "t1" })),
+    )
+    await waitFor(() => expect(screen.queryByTestId("thread-rail-sheet")).not.toBeInTheDocument())
+  })
+
+  it("starts a new chat from the drawer and closes it", async () => {
+    mockUseStream.mockReturnValue(streamStub({ messages: TRANSCRIPT }))
+    renderPage("/?thread=t1")
+
+    await userEvent.click(screen.getByRole("button", { name: "Chat history" }))
+    const drawer = await screen.findByTestId("thread-rail-sheet")
+    await userEvent.click(within(drawer).getByRole("button", { name: "New chat" }))
+
+    await waitFor(() =>
+      expect(mockUseStream).toHaveBeenLastCalledWith(expect.objectContaining({ threadId: null })),
+    )
+    await waitFor(() => expect(screen.queryByTestId("thread-rail-sheet")).not.toBeInTheDocument())
+  })
+
   it("refreshes the thread list when a run finishes", async () => {
     renderPage()
     await waitFor(() => expect(mockSearch).toHaveBeenCalledTimes(1))

@@ -48,6 +48,9 @@ interface ThreadRailProps {
   activeId: string | null
   loading?: boolean
   disabled?: boolean
+  /** "rail": persistent desktop column (hidden <md). "sheet": fills the
+   * mobile history drawer. Same content in both — no forked lists. */
+  variant?: "rail" | "sheet"
   onNew: () => void
   onSelect: (id: string) => void
   onDelete: (id: string) => void
@@ -63,6 +66,7 @@ export function ThreadRail({
   activeId,
   loading,
   disabled,
+  variant = "rail",
   onNew,
   onSelect,
   onDelete,
@@ -70,8 +74,13 @@ export function ThreadRail({
   return (
     <aside
       data-slot="thread-rail"
-      data-testid="thread-rail"
-      className="hidden w-64 shrink-0 flex-col gap-0.5 overflow-y-auto border-border/60 border-r py-5 pr-4 md:flex"
+      data-testid={variant === "rail" ? "thread-rail" : "thread-rail-sheet"}
+      className={cn(
+        "flex-col gap-0.5 overflow-y-auto",
+        variant === "rail"
+          ? "hidden w-64 shrink-0 border-border/60 border-r py-5 pr-4 md:flex"
+          : "flex h-full w-full px-3 py-5",
+      )}
     >
       <div className="mb-4 flex items-center justify-between pl-2.5">
         <h2 className="type-label text-foreground">Chats</h2>
