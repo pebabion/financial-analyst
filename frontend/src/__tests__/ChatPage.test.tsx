@@ -288,8 +288,22 @@ describe("ChatPage", () => {
   it("keeps the thread on refresh while settings are still loading", async () => {
     mockSettings = { ...mockSettings, loading: true }
     renderPage("/?thread=t42")
-    await waitFor(() => expect(mockSearch).toHaveBeenCalled())
+    // The list waits for the real environment (no fetch with the default),
+    // showing skeletons meanwhile — and the URL thread is preserved.
+    expect(screen.getByTestId("thread-rail-loading")).toBeInTheDocument()
+    expect(mockSearch).not.toHaveBeenCalled()
     expect(mockUseStream).toHaveBeenLastCalledWith(expect.objectContaining({ threadId: "t42" }))
+  })
+
+  it("filters the thread list by the active environment", async () => {
+    mockSettings = { ...mockSettings, environment: "production" }
+    renderPage()
+    await waitFor(() =>
+      expect(mockSearch).toHaveBeenCalledWith({
+        limit: 30,
+        metadata: { environment: "production" },
+      }),
+    )
   })
 
   it("renders the transcript with a collapsed steps disclosure per answer", async () => {

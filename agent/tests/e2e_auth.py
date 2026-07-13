@@ -24,8 +24,10 @@ async def authenticate(headers: dict) -> dict:
     if not authorization or not authorization.startswith("Bearer e2e-"):
         raise Auth.exceptions.HTTPException(status_code=401, detail="Invalid e2e token")
     user_id, _, environment = authorization.removeprefix("Bearer e2e-").partition(":")
+    # Empty env (token "e2e-<user>:") simulates LEGACY resources: add_owner
+    # skips the environment stamp, like threads created before it existed.
     return {
         "identity": user_id,
-        "environment": environment or "sandbox",
+        "environment": environment,
         "is_authenticated": True,
     }
