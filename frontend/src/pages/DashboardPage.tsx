@@ -30,9 +30,9 @@ export function DashboardPage() {
         title="Accounts"
         description="Balances and transactions across your linked banks."
       />
-      <div className="flex min-h-[420px] gap-6">
+      <div className="flex min-h-[420px] flex-col gap-6 md:flex-row">
         {/* Left column — accounts */}
-        <div className="w-72 shrink-0">
+        <div className="md:w-72 md:shrink-0">
           {accountsLoading && (
             <div className="flex flex-col gap-1">
               {["a1", "a2", "a3", "a4"].map((a) => (

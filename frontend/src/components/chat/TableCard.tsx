@@ -63,7 +63,7 @@ export function TableCard(props: ComponentProps<"table">) {
         size="icon"
         aria-label="Copy table"
         onClick={() => void copyAsTsv()}
-        className="absolute top-1 right-1 size-7 bg-card/80 text-muted-foreground opacity-0 backdrop-blur-sm group-hover/table:opacity-100 focus-visible:opacity-100"
+        className="absolute top-1 right-1 size-7 bg-card/80 text-muted-foreground opacity-0 backdrop-blur-sm after:absolute after:-inset-2 group-hover/table:opacity-100 focus-visible:opacity-100 max-md:opacity-100"
       >
         {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
       </Button>

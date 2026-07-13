@@ -91,7 +91,7 @@ export function ThreadRail({
           title="New chat"
           onClick={onNew}
           disabled={disabled}
-          className="size-7 text-muted-foreground hover:text-foreground"
+          className="relative size-7 text-muted-foreground after:absolute after:-inset-2 hover:text-foreground"
         >
           <SquarePen className="size-4" />
         </Button>
@@ -129,7 +129,7 @@ export function ThreadRail({
                     aria-current={active ? "true" : undefined}
                     onClick={() => onSelect(t.thread_id)}
                     className={cn(
-                      "min-w-0 flex-1 truncate py-2 pl-2.5 text-left type-body",
+                      "min-w-0 flex-1 truncate py-2 pl-2.5 text-left type-body max-md:py-2.5",
                       active ? "font-medium text-foreground" : "text-muted-foreground",
                     )}
                   >
@@ -140,7 +140,7 @@ export function ThreadRail({
                     size="icon"
                     aria-label={`Delete ${threadTitle(t)}`}
                     onClick={() => onDelete(t.thread_id)}
-                    className="mr-1 size-6 shrink-0 text-muted-foreground opacity-0 hover:bg-transparent hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100"
+                    className="relative mr-1 size-6 shrink-0 text-muted-foreground opacity-0 after:absolute after:-inset-2 hover:bg-transparent hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 max-md:opacity-100"
                   >
                     <Trash2 className="size-3.5" />
                   </Button>
