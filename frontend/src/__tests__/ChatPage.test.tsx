@@ -21,6 +21,12 @@ vi.mock("@/contexts/SettingsContext", () => ({
   useSettings: () => mockSettings,
 }))
 
+let mockIsMobile = false
+
+vi.mock("@/hooks/use-mobile", () => ({
+  useIsMobile: () => mockIsMobile,
+}))
+
 interface StreamStub {
   messages: Message[]
   isLoading: boolean
@@ -159,6 +165,7 @@ describe("ChatPage", () => {
   beforeEach(() => {
     mockUser = { firstName: "Kelvin" }
     mockSettings = { environment: "sandbox", loading: false, setEnvironment: async () => {} }
+    mockIsMobile = false
     mockSubmit.mockReset()
     mockUseStream.mockReset()
     mockUseStream.mockReturnValue(streamStub())
@@ -216,6 +223,21 @@ describe("ChatPage", () => {
 
     await userEvent.type(input, "{Enter}")
     expect(mockSubmit).toHaveBeenCalledTimes(1)
+  })
+
+  it("keeps Enter as a newline on mobile — send is the button", async () => {
+    mockIsMobile = true
+    renderPage()
+    const input = screen.getByLabelText("Message")
+
+    await userEvent.type(input, "line one{Enter}line two")
+    expect(mockSubmit).not.toHaveBeenCalled()
+    expect(input).toHaveValue("line one\nline two")
+
+    await userEvent.click(screen.getByRole("button", { name: "Send" }))
+    expect(mockSubmit).toHaveBeenCalledWith({
+      messages: [{ type: "human", content: "line one\nline two" }],
+    })
   })
 
   it("sends a suggestion when clicked", async () => {
