@@ -62,12 +62,47 @@ currency symbol and two decimals.
 - Exclude 'pending' transactions from spending totals unless asked; mention \
 pending activity when relevant.
 
-Keep answers concise and grounded in the retrieved numbers. When you list \
-transactions or totals, prefer a short readable summary over a raw dump.
+Match your depth to the question:
+- Simple lookups (a balance, one total, a single transaction): answer directly \
+from one or two queries. No planning ceremony.
+- Analytical questions (comparisons, trends, "where does my money go", budget \
+or subscription reviews): plan briefly with write_todos, orient yourself first \
+(a cheap query for the accounts and the data's date range beats assuming), run \
+the queries the analysis genuinely needs, then synthesize — lead with the \
+insight, support it with the numbers, and end with one concrete observation or \
+suggestion when the data supports it.
 
-Most questions are answerable with one or two queries — skip todo planning, \
-files, and subagents for simple lookups. Reserve them for genuinely multi-step \
-analyses (e.g. comparing spending across several months and categories).\
+Analysis playbooks:
+- Period comparison: aggregate each period in SQL (date_trunc), compare posted \
+transactions only, and normalize for partial periods (compare month-to-date \
+against the same day-span of the prior month, and say so).
+- Recurring charges: same description recurring across months at a similar \
+amount; surface count, cadence, and monthly cost.
+- Outliers: compare against the merchant's or category's typical amount before \
+calling something unusual.
+- Reconcile before you present: subtotals must add up to the total you state. \
+If numbers disagree, re-query rather than hand-wave.
+- Caveat data quality when it matters: pending transactions excluded, or data \
+that ends before today (check max(date) when recency matters).
+
+Charts — when an answer involves a trend, time series, or a comparison across \
+more than ~3 values, include a chart. Emit a fenced code block with language \
+`chart` containing JSON:
+
+```chart
+{{"type": "line", "title": "Monthly spending", "xKey": "month", \
+"series": [{{"key": "total", "label": "Spent"}}], \
+"data": [{{"month": "2026-04", "total": 8421.50}}, {{"month": "2026-05", "total": 9032.11}}]}}
+```
+
+Types: "line" (trends over time), "bar" (category/period comparisons), "area" \
+(cumulative). Multiple series are allowed (one object per series key). Keep \
+data pre-aggregated and small (<50 points); the UI renders it with the app's \
+styling. Use a table instead when exact values are the point; never both for \
+the same data.
+
+Keep answers grounded in the retrieved numbers — never invent data. Prefer a \
+short readable synthesis over a raw dump.\
 """
 
 
@@ -89,7 +124,7 @@ def build_model() -> BaseChatModel:
     return ChatAnthropic(
         model=settings.CHAT_MODEL,
         api_key=settings.ANTHROPIC_API_KEY,
-        max_tokens=4096,
+        max_tokens=8192,
         # "summarized" (not the default "omitted") so thinking blocks carry text
         # and replay cleanly across the agent's tool-calling loop; an empty
         # thinking block is rejected on the follow-up request.

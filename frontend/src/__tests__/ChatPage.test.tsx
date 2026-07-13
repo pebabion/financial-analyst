@@ -348,6 +348,44 @@ describe("ChatPage", () => {
     await waitFor(() => expect(mockSearch).toHaveBeenCalled())
   })
 
+  it("renders chart blocks from the assistant as themed figures", async () => {
+    const spec = JSON.stringify({
+      type: "bar",
+      xKey: "category",
+      series: [{ key: "total" }],
+      data: [{ category: "housing", total: 1500 }],
+    })
+    mockUseStream.mockReturnValue(
+      streamStub({
+        messages: [
+          { id: "m1", type: "human", content: "chart it" },
+          { id: "m2", type: "ai", content: "Here you go:\n\n```chart\n" + spec + "\n```\n" },
+        ],
+      }),
+    )
+    renderPage()
+    const thread = screen.getByTestId("chat-messages")
+    expect(thread.querySelector('[data-slot="chart-block"]')).toBeInTheDocument()
+    // Plain code blocks still render as code.
+    await waitFor(() => expect(mockSearch).toHaveBeenCalled())
+  })
+
+  it("renders plain fenced code blocks as code, not charts", async () => {
+    mockUseStream.mockReturnValue(
+      streamStub({
+        messages: [
+          { id: "m1", type: "human", content: "show sql" },
+          { id: "m2", type: "ai", content: "```sql\nSELECT 1\n```\n" },
+        ],
+      }),
+    )
+    renderPage()
+    const thread = screen.getByTestId("chat-messages")
+    expect(thread.querySelector("pre > code")).toHaveTextContent("SELECT 1")
+    expect(thread.querySelector('[data-slot="chart-block"]')).not.toBeInTheDocument()
+    await waitFor(() => expect(mockSearch).toHaveBeenCalled())
+  })
+
   it("renders GFM tables from the assistant as data cards", async () => {
     mockUseStream.mockReturnValue(
       streamStub({
