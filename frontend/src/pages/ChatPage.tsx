@@ -297,7 +297,7 @@ export function ChatPage() {
         </div>
       ) : (
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex-1 overflow-y-auto pt-6" data-testid="chat-messages">
+          <div className="flex-1 overflow-y-auto pt-6 max-md:pt-16" data-testid="chat-messages">
             <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
               {turns.map(({ message: m, steps }, i) =>
                 m.type === "human" ? (
