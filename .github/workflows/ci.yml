@@ -176,6 +176,25 @@ jobs:
     defaults:
       run:
         working-directory: agent
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: app_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      # tests/conftest.py provisions the test schema at import time — the
+      # platform tests themselves never touch the app DB (stub auth, no runs).
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/app_test
+      CHAT_DB_PASSWORD: postgres
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
