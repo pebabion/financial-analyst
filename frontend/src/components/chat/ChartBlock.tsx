@@ -5,8 +5,12 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  Cell,
+  Legend,
   Line,
   LineChart,
+  Pie,
+  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -15,7 +19,7 @@ import {
 
 /** Spec the agent emits in ```chart fenced blocks (documented in its prompt). */
 export interface ChartSpec {
-  type: "line" | "bar" | "area"
+  type: "line" | "bar" | "area" | "pie"
   xKey: string
   series: { key: string; label?: string }[]
   data: Record<string, unknown>[]
@@ -26,7 +30,7 @@ export interface ChartSpec {
 export function parseChartSpec(source: string): ChartSpec | null {
   try {
     const spec = JSON.parse(source)
-    const validType = ["line", "bar", "area"].includes(spec?.type)
+    const validType = ["line", "bar", "area", "pie"].includes(spec?.type)
     const validShape =
       typeof spec?.xKey === "string" &&
       Array.isArray(spec?.series) &&
@@ -40,6 +44,51 @@ export function parseChartSpec(source: string): ChartSpec | null {
   }
 }
 
+/**
+ * Axis labels for ISO dates at their aggregation grain (per the agent's
+ * prompt contract): "2026-04" -> "Apr 2026", "2026-04-15" -> "Apr 15".
+ * Anything else passes through. Exported for unit tests.
+ */
+export function formatAxisLabel(value: unknown): string {
+  const text = String(value ?? "")
+  const month = /^(\d{4})-(\d{2})$/.exec(text)
+  if (month) {
+    const date = new Date(Number(month[1]), Number(month[2]) - 1, 1)
+    return date.toLocaleDateString("en-US", { month: "short", year: "numeric" })
+  }
+  const day = /^(\d{4})-(\d{2})-(\d{2})/.exec(text)
+  if (day) {
+    const date = new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3]))
+    return date.toLocaleDateString("en-US", { month: "short", day: "numeric" })
+  }
+  return text
+}
+
+/** Compact tick values: 8421.5 -> "8.4K"; small values keep their digits. */
+export function formatTickNumber(value: unknown): string {
+  const n = Number(value)
+  if (!Number.isFinite(n)) return String(value ?? "")
+  if (Math.abs(n) >= 1000) {
+    return new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(
+      n,
+    )
+  }
+  return n.toLocaleString("en-US")
+}
+
+/** Exact values for tooltips. Exported for unit tests. */
+export function formatTooltipNumber(value: unknown): string {
+  const n = Number(value)
+  return Number.isFinite(n)
+    ? n.toLocaleString("en-US", { maximumFractionDigits: 2 })
+    : String(value ?? "")
+}
+
+/** Legend entries share the axis-label formatting (dates pass through). */
+export function legendText(value: unknown) {
+  return <span style={{ fontSize: 12 }}>{formatAxisLabel(value)}</span>
+}
+
 const SERIES_COLORS = [
   "var(--chart-1)",
   "var(--chart-2)",
@@ -49,6 +98,103 @@ const SERIES_COLORS = [
 ]
 
 const AXIS_STYLE = { fontSize: 11, fill: "var(--muted-foreground)" }
+
+const TOOLTIP_STYLE = {
+  borderRadius: "0.5rem",
+  border: "1px solid var(--border)",
+  background: "var(--popover)",
+  fontSize: 12,
+}
+
+function PieBlock({ spec }: { spec: ChartSpec }) {
+  const valueKey = spec.series[0].key
+  return (
+    <PieChart>
+      <Tooltip contentStyle={TOOLTIP_STYLE} formatter={formatTooltipNumber} />
+      <Legend verticalAlign="bottom" formatter={legendText} />
+      <Pie
+        data={spec.data}
+        dataKey={valueKey}
+        nameKey={spec.xKey}
+        innerRadius="45%"
+        outerRadius="75%"
+        paddingAngle={2}
+        strokeWidth={0}
+      >
+        {spec.data.map((row, i) => (
+          <Cell key={String(row[spec.xKey] ?? i)} fill={SERIES_COLORS[i % SERIES_COLORS.length]} />
+        ))}
+      </Pie>
+    </PieChart>
+  )
+}
+
+function CartesianBlock({ spec }: { spec: ChartSpec }) {
+  const ChartComponent =
+    spec.type === "bar" ? BarChart : spec.type === "area" ? AreaChart : LineChart
+  return (
+    <ChartComponent data={spec.data} margin={{ top: 4, right: 12, left: 0, bottom: 0 }}>
+      <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+      <XAxis
+        dataKey={spec.xKey}
+        tick={AXIS_STYLE}
+        tickLine={false}
+        axisLine={false}
+        tickFormatter={formatAxisLabel}
+      />
+      <YAxis
+        tick={AXIS_STYLE}
+        tickLine={false}
+        axisLine={false}
+        width={56}
+        tickFormatter={formatTickNumber}
+      />
+      <Tooltip
+        contentStyle={TOOLTIP_STYLE}
+        labelFormatter={formatAxisLabel}
+        formatter={formatTooltipNumber}
+      />
+      {spec.series.length > 1 && <Legend verticalAlign="bottom" formatter={legendText} />}
+      {spec.series.map((s, i) => {
+        const color = SERIES_COLORS[i % SERIES_COLORS.length]
+        if (spec.type === "bar") {
+          return (
+            <Bar
+              key={s.key}
+              dataKey={s.key}
+              name={s.label ?? s.key}
+              fill={color}
+              radius={[4, 4, 0, 0]}
+            />
+          )
+        }
+        if (spec.type === "area") {
+          return (
+            <Area
+              key={s.key}
+              dataKey={s.key}
+              name={s.label ?? s.key}
+              stroke={color}
+              fill={color}
+              fillOpacity={0.15}
+              strokeWidth={2}
+            />
+          )
+        }
+        return (
+          <Line
+            key={s.key}
+            dataKey={s.key}
+            name={s.label ?? s.key}
+            stroke={color}
+            strokeWidth={2}
+            dot={false}
+          />
+        )
+      })}
+    </ChartComponent>
+  )
+}
 
 /**
  * Renders the agent's ```chart blocks as themed recharts figures. While a
@@ -69,9 +215,6 @@ export function ChartBlock({ source }: { source: string }) {
     )
   }
 
-  const ChartComponent =
-    spec.type === "bar" ? BarChart : spec.type === "area" ? AreaChart : LineChart
-
   return (
     <figure
       data-slot="chart-block"
@@ -84,56 +227,7 @@ export function ChartBlock({ source }: { source: string }) {
       )}
       <div className="h-56 w-full px-2 pt-3 pb-1">
         <ResponsiveContainer width="100%" height="100%">
-          <ChartComponent data={spec.data} margin={{ top: 4, right: 12, left: 0, bottom: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-            <XAxis dataKey={spec.xKey} tick={AXIS_STYLE} tickLine={false} axisLine={false} />
-            <YAxis tick={AXIS_STYLE} tickLine={false} axisLine={false} width={56} />
-            <Tooltip
-              contentStyle={{
-                borderRadius: "0.5rem",
-                border: "1px solid var(--border)",
-                background: "var(--popover)",
-                fontSize: 12,
-              }}
-            />
-            {spec.series.map((s, i) => {
-              const color = SERIES_COLORS[i % SERIES_COLORS.length]
-              if (spec.type === "bar") {
-                return (
-                  <Bar
-                    key={s.key}
-                    dataKey={s.key}
-                    name={s.label ?? s.key}
-                    fill={color}
-                    radius={[4, 4, 0, 0]}
-                  />
-                )
-              }
-              if (spec.type === "area") {
-                return (
-                  <Area
-                    key={s.key}
-                    dataKey={s.key}
-                    name={s.label ?? s.key}
-                    stroke={color}
-                    fill={color}
-                    fillOpacity={0.15}
-                    strokeWidth={2}
-                  />
-                )
-              }
-              return (
-                <Line
-                  key={s.key}
-                  dataKey={s.key}
-                  name={s.label ?? s.key}
-                  stroke={color}
-                  strokeWidth={2}
-                  dot={false}
-                />
-              )
-            })}
-          </ChartComponent>
+          {spec.type === "pie" ? <PieBlock spec={spec} /> : <CartesianBlock spec={spec} />}
         </ResponsiveContainer>
       </div>
     </figure>
