@@ -17,11 +17,24 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   projects: isCI
-    ? [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }]
+    ? [
+        { name: "chromium", use: { ...devices["Desktop Chrome"] }, testIgnore: /mobile\.spec\.ts/ },
+        // Mobile checks run chromium-only in CI to keep runtime in check.
+        {
+          name: "mobile-chromium",
+          use: { ...devices["iPhone 14"], defaultBrowserType: "chromium" },
+          testMatch: /mobile\.spec\.ts/,
+        },
+      ]
     : [
-        { name: "chromium", use: { ...devices["Desktop Chrome"] } },
-        { name: "firefox", use: { ...devices["Desktop Firefox"] } },
-        { name: "webkit", use: { ...devices["Desktop Safari"] } },
+        { name: "chromium", use: { ...devices["Desktop Chrome"] }, testIgnore: /mobile\.spec\.ts/ },
+        { name: "firefox", use: { ...devices["Desktop Firefox"] }, testIgnore: /mobile\.spec\.ts/ },
+        { name: "webkit", use: { ...devices["Desktop Safari"] }, testIgnore: /mobile\.spec\.ts/ },
+        {
+          name: "mobile-chromium",
+          use: { ...devices["iPhone 14"], defaultBrowserType: "chromium" },
+          testMatch: /mobile\.spec\.ts/,
+        },
       ],
   webServer: {
     command: isCI ? "pnpm preview --port 5173" : "pnpm dev",
