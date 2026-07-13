@@ -19,6 +19,7 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.runnables import RunnableConfig
 
 from agent_graph.config import settings
+from agent_graph.llm_usage import LLMUsageLogger
 from agent_graph.sql_tool import _MAX_ROWS, build_sql_tool
 
 SYSTEM_PROMPT = """\
@@ -100,10 +101,13 @@ def make_graph(config: RunnableConfig):
     """Per-run graph factory (see langgraph.json). No checkpointer is attached
     here — the platform injects its own Postgres-backed one per thread."""
     user_id, environment = auth_identity(config)
-    return create_deep_agent(
+    graph = create_deep_agent(
         model=build_model(),
         tools=[build_sql_tool(user_id, environment)],
         system_prompt=SYSTEM_PROMPT.format(
             today=datetime.date.today().isoformat(), max_rows=_MAX_ROWS
         ),
     )
+    # Graph-level callback: propagates to every child runnable, so each model
+    # call (subagents included) is metered exactly once into llm_calls.
+    return graph.with_config({"callbacks": [LLMUsageLogger()]})
