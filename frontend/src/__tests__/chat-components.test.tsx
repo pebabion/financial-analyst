@@ -2,6 +2,7 @@ import type { Thread } from "@langchain/langgraph-sdk"
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
+import { ChartBlock, parseChartSpec } from "@/components/chat/ChartBlock"
 import { isNumericText, TableCard } from "@/components/chat/TableCard"
 import { groupThreads } from "@/components/chat/ThreadRail"
 
@@ -92,5 +93,62 @@ describe("groupThreads", () => {
       "Today",
     ])
     expect(groupThreads([], now)).toEqual([])
+  })
+})
+
+const SPEC = JSON.stringify({
+  type: "line",
+  title: "Monthly spending",
+  xKey: "month",
+  series: [{ key: "total", label: "Spent" }],
+  data: [
+    { month: "2026-04", total: 8421.5 },
+    { month: "2026-05", total: 9032.11 },
+  ],
+})
+
+describe("parseChartSpec", () => {
+  it("accepts a valid spec", () => {
+    expect(parseChartSpec(SPEC)?.type).toBe("line")
+  })
+
+  it("rejects partial JSON (still streaming), wrong types, and empty data", () => {
+    expect(parseChartSpec(SPEC.slice(0, 40))).toBeNull()
+    expect(
+      parseChartSpec(
+        JSON.stringify({ type: "pie", xKey: "m", series: [{ key: "t" }], data: [{}] }),
+      ),
+    ).toBeNull()
+    expect(
+      parseChartSpec(JSON.stringify({ type: "bar", xKey: "m", series: [], data: [{}] })),
+    ).toBeNull()
+    expect(
+      parseChartSpec(JSON.stringify({ type: "bar", xKey: "m", series: [{ key: "t" }], data: [] })),
+    ).toBeNull()
+  })
+})
+
+describe("ChartBlock", () => {
+  it("renders a themed figure with the title for a valid spec", () => {
+    render(<ChartBlock source={SPEC} />)
+    const figure = screen.getByRole("figure")
+    expect(figure).toHaveAttribute("data-slot", "chart-block")
+    expect(screen.getByText("Monthly spending")).toBeInTheDocument()
+  })
+
+  it("renders area and multi-series specs", () => {
+    const spec = JSON.stringify({
+      type: "area",
+      xKey: "month",
+      series: [{ key: "in" }, { key: "out" }],
+      data: [{ month: "2026-04", in: 5000, out: 4200 }],
+    })
+    render(<ChartBlock source={spec} />)
+    expect(screen.getByRole("figure")).toHaveAttribute("data-slot", "chart-block")
+  })
+
+  it("shows a quiet placeholder while the block is still streaming", () => {
+    render(<ChartBlock source={SPEC.slice(0, 40)} />)
+    expect(screen.getByText("Preparing chart…")).toBeInTheDocument()
   })
 })

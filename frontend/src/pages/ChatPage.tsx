@@ -2,10 +2,19 @@ import { useAuth, useUser } from "@clerk/clerk-react"
 import type { Message, Thread } from "@langchain/langgraph-sdk"
 import { useStream } from "@langchain/langgraph-sdk/react"
 import { ArrowUp, PanelLeft, Plus } from "lucide-react"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import {
+  type ComponentProps,
+  isValidElement,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import ReactMarkdown from "react-markdown"
 import { useSearchParams } from "react-router-dom"
 import remarkGfm from "remark-gfm"
+import { ChartBlock } from "@/components/chat/ChartBlock"
 import {
   type Step,
   StepsTimeline,
@@ -84,6 +93,30 @@ export function renderableTurns(messages: Message[]): Transcript {
     }
   }
   return { turns, pendingSteps: steps }
+}
+
+function MarkdownCode({ className, children, ...props }: ComponentProps<"code">) {
+  // The agent emits ```chart fenced blocks (JSON specs) for trends/comparisons.
+  if (className?.includes("language-chart")) {
+    return <ChartBlock source={String(children).trim()} />
+  }
+  return (
+    <code className={className} {...props}>
+      {children}
+    </code>
+  )
+}
+
+function MarkdownPre({ children, ...props }: ComponentProps<"pre">) {
+  // Chart figures must not live inside <pre> — unwrap them.
+  const child = Array.isArray(children) ? children[0] : children
+  if (
+    isValidElement(child) &&
+    String((child.props as { className?: string })?.className ?? "").includes("language-chart")
+  ) {
+    return <>{children}</>
+  }
+  return <pre {...props}>{children}</pre>
 }
 
 /** Activity label while the agent works, from its most recent tool call. */
@@ -320,7 +353,10 @@ export function ChatPage() {
                   >
                     <StepsTimeline steps={steps ?? []} />
                     <div className="space-y-2.5 [&_a]:underline [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_li]:ml-4 [&_ol]:list-decimal [&_ul]:list-disc">
-                      <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ table: TableCard }}>
+                      <ReactMarkdown
+                        remarkPlugins={[remarkGfm]}
+                        components={{ table: TableCard, code: MarkdownCode, pre: MarkdownPre }}
+                      >
                         {messageText(m)}
                       </ReactMarkdown>
                     </div>
