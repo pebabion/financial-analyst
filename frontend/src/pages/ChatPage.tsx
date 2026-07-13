@@ -17,6 +17,7 @@ import { ThreadRail } from "@/components/chat/ThreadRail"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import { useSettings } from "@/contexts/SettingsContext"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { createAgentClient, FINANCE_ASSISTANT_ID, messageText, thinkingTexts } from "@/lib/agent"
 
 const SUGGESTIONS = [
@@ -111,6 +112,7 @@ export function ChatPage() {
   const [threadsLoading, setThreadsLoading] = useState(true)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [input, setInput] = useState("")
+  const isMobile = useIsMobile()
 
   const stream = useStream({
     client,
@@ -191,7 +193,8 @@ export function ChatPage() {
         value={input}
         onChange={(e) => setInput(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey) {
+          // Mobile keyboards use Enter for newlines; send is the button.
+          if (e.key === "Enter" && !e.shiftKey && !isMobile) {
             e.preventDefault()
             send(input)
           }
@@ -199,7 +202,7 @@ export function ChatPage() {
         placeholder="Ask about your finances…"
         rows={3}
         aria-label="Message"
-        className="block max-h-60 w-full resize-none bg-transparent px-4 pt-4 type-body outline-none placeholder:text-muted-foreground"
+        className="block max-h-60 w-full resize-none bg-transparent px-4 pt-4 type-body outline-none placeholder:text-muted-foreground max-md:text-base"
       />
       <div className="flex items-center justify-between px-2 pb-2">
         <Button
@@ -333,7 +336,7 @@ export function ChatPage() {
               )}
             </div>
           </div>
-          <div className="sticky bottom-0 bg-gradient-to-t from-background via-background to-transparent pt-3 pb-4">
+          <div className="sticky bottom-0 bg-gradient-to-t from-background via-background to-transparent pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
             <div className="mx-auto w-full max-w-3xl">{composer}</div>
           </div>
         </div>
