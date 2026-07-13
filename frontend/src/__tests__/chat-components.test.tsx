@@ -2,7 +2,14 @@ import type { Thread } from "@langchain/langgraph-sdk"
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
-import { ChartBlock, parseChartSpec } from "@/components/chat/ChartBlock"
+import {
+  ChartBlock,
+  formatAxisLabel,
+  formatTickNumber,
+  formatTooltipNumber,
+  legendText,
+  parseChartSpec,
+} from "@/components/chat/ChartBlock"
 import { isNumericText, TableCard } from "@/components/chat/TableCard"
 import { groupThreads } from "@/components/chat/ThreadRail"
 
@@ -116,7 +123,7 @@ describe("parseChartSpec", () => {
     expect(parseChartSpec(SPEC.slice(0, 40))).toBeNull()
     expect(
       parseChartSpec(
-        JSON.stringify({ type: "pie", xKey: "m", series: [{ key: "t" }], data: [{}] }),
+        JSON.stringify({ type: "scatter", xKey: "m", series: [{ key: "t" }], data: [{}] }),
       ),
     ).toBeNull()
     expect(
@@ -150,5 +157,58 @@ describe("ChartBlock", () => {
   it("shows a quiet placeholder while the block is still streaming", () => {
     render(<ChartBlock source={SPEC.slice(0, 40)} />)
     expect(screen.getByText("Preparing chart…")).toBeInTheDocument()
+  })
+})
+
+describe("formatAxisLabel", () => {
+  it("formats ISO months and days per the prompt contract", () => {
+    expect(formatAxisLabel("2026-04")).toBe("Apr 2026")
+    expect(formatAxisLabel("2026-04-15")).toBe("Apr 15")
+  })
+
+  it("passes non-date labels through", () => {
+    expect(formatAxisLabel("housing")).toBe("housing")
+    expect(formatAxisLabel(2026)).toBe("2026")
+    expect(formatAxisLabel(null)).toBe("")
+  })
+})
+
+describe("formatTickNumber", () => {
+  it("compacts thousands and keeps small values readable", () => {
+    expect(formatTickNumber(8421.5)).toBe("8.4K")
+    expect(formatTickNumber(-125000)).toBe("-125K")
+    expect(formatTickNumber(42)).toBe("42")
+    expect(formatTickNumber("n/a")).toBe("n/a")
+  })
+})
+
+describe("ChartBlock pie", () => {
+  it("accepts and renders composition specs", () => {
+    const spec = JSON.stringify({
+      type: "pie",
+      title: "Where the money goes",
+      xKey: "category",
+      series: [{ key: "total" }],
+      data: [
+        { category: "housing", total: 1500 },
+        { category: "food_and_drink", total: 640 },
+      ],
+    })
+    expect(parseChartSpec(spec)?.type).toBe("pie")
+    render(<ChartBlock source={spec} />)
+    expect(screen.getByRole("figure")).toHaveAttribute("data-slot", "chart-block")
+    expect(screen.getByText("Where the money goes")).toBeInTheDocument()
+  })
+})
+
+describe("formatTooltipNumber and legendText", () => {
+  it("formats exact tooltip values", () => {
+    expect(formatTooltipNumber(8421.5)).toBe("8,421.5")
+    expect(formatTooltipNumber("n/a")).toBe("n/a")
+  })
+
+  it("legend entries reuse axis-label formatting", () => {
+    render(legendText("2026-04"))
+    expect(screen.getByText("Apr 2026")).toBeInTheDocument()
   })
 })

@@ -85,9 +85,11 @@ If numbers disagree, re-query rather than hand-wave.
 - Caveat data quality when it matters: pending transactions excluded, or data \
 that ends before today (check max(date) when recency matters).
 
-Charts — when an answer involves a trend, time series, or a comparison across \
-more than ~3 values, include a chart. Emit a fenced code block with language \
-`chart` containing JSON:
+Charts — use one when it genuinely aids the answer: a trend over time, a \
+period comparison beyond ~3 values, or the composition of a whole ("where \
+does my money go"). Always chart when the user explicitly asks to visualize. \
+Use a table instead when exact values are the point; never both for the same \
+data. Emit a fenced code block with language `chart` containing JSON:
 
 ```chart
 {{"type": "line", "title": "Monthly spending", "xKey": "month", \
@@ -95,11 +97,17 @@ more than ~3 values, include a chart. Emit a fenced code block with language \
 "data": [{{"month": "2026-04", "total": 8421.50}}, {{"month": "2026-05", "total": 9032.11}}]}}
 ```
 
-Types: "line" (trends over time), "bar" (category/period comparisons), "area" \
-(cumulative). Multiple series are allowed (one object per series key). Keep \
-data pre-aggregated and small (<50 points); the UI renders it with the app's \
-styling. Use a table instead when exact values are the point; never both for \
-the same data.
+- Types: "line" (trends), "bar" (period/category comparisons), "area" \
+(cumulative), "pie" (composition of a whole — at most 6 slices, otherwise a \
+bar). line/bar/area allow multiple series (one object per key).
+- Dates on the x-axis must be ISO strings at the aggregation grain — \
+"2026-04" for monthly data, "2026-04-15" for daily — exactly one \
+pre-aggregated point per period (aggregate in SQL), fewer than 50 points. \
+The UI formats axis labels; never pre-format dates as "Apr 2026" yourself.
+- Pie slices are rows: xKey names the slice, the single series key its value.
+- Present the insight, never the mechanics: "Spending has climbed steadily \
+since April" — not "I've created a line chart showing...". The chart renders \
+inline automatically; the user never sees JSON.
 
 Keep answers grounded in the retrieved numbers — never invent data. Prefer a \
 short readable synthesis over a raw dump.\
