@@ -111,19 +111,28 @@ async def authenticate(headers: dict) -> FinanceUserDict:
 # ── Resource authorization ──────────────────────────────────────────
 
 
+# Actions whose payload carries resource metadata to persist. On "search",
+# value["metadata"] is the CLIENT'S QUERY — stamping into it would silently
+# narrow every search (e.g. hide threads created before a new key existed).
+_WRITE_ACTIONS = {"create", "create_run", "update"}
+
+
 @auth.on
 async def add_owner(ctx: Auth.types.AuthContext, value: dict) -> dict:
     """Stamp owner metadata on created resources and scope every operation.
 
-    Applies to all resources (threads, runs, crons, assistants): on create the
-    owner is persisted into metadata; the returned filter restricts reads,
-    searches, updates, and deletes to resources whose metadata matches.
+    Applies to all resources (threads, runs, crons, assistants): on write
+    actions the owner + environment are persisted into resource metadata;
+    the returned filter restricts reads, searches, updates, and deletes to
+    resources whose metadata matches the owner. Filtering is by owner ONLY —
+    environment is attribution (for llm_calls), not an access boundary.
     """
-    metadata = value.setdefault("metadata", {})
-    metadata["owner"] = ctx.user.identity
-    environment = getattr(ctx.user, "environment", None)
-    if environment is None and hasattr(ctx.user, "get"):
-        environment = ctx.user.get("environment")
-    if environment:
-        metadata["environment"] = environment
+    if ctx.action in _WRITE_ACTIONS:
+        metadata = value.setdefault("metadata", {})
+        metadata["owner"] = ctx.user.identity
+        environment = getattr(ctx.user, "environment", None)
+        if environment is None and hasattr(ctx.user, "get"):
+            environment = ctx.user.get("environment")
+        if environment:
+            metadata["environment"] = environment
     return {"owner": ctx.user.identity}

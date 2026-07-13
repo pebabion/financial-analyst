@@ -85,6 +85,37 @@ class TestAddOwner:
         assert value["metadata"]["owner"] == TEST_USER_ID
         assert filters == {"owner": TEST_USER_ID}
 
+    async def test_search_returns_filter_without_touching_the_query(self):
+        """On search, value["metadata"] is the client's query — stamping into
+        it hides resources created before a metadata key existed (the bug that
+        made threads/search return 0 results after environment stamping)."""
+
+        class _User:
+            identity = TEST_USER_ID
+            environment = "sandbox"
+
+        ctx = Auth.types.AuthContext(
+            permissions=[], user=_User(), resource="threads", action="search"
+        )
+        value: dict = {"metadata": {}, "limit": 30}
+        filters = await add_owner(ctx, value)
+        assert value == {"metadata": {}, "limit": 30}  # untouched
+        assert filters == {"owner": TEST_USER_ID}
+
+    async def test_read_and_delete_do_not_mutate_value(self):
+        class _User:
+            identity = TEST_USER_ID
+            environment = "sandbox"
+
+        for action in ("read", "delete"):
+            ctx = Auth.types.AuthContext(
+                permissions=[], user=_User(), resource="threads", action=action
+            )
+            value: dict = {"thread_id": "t1"}
+            filters = await add_owner(ctx, value)
+            assert value == {"thread_id": "t1"}
+            assert filters == {"owner": TEST_USER_ID}
+
     async def test_preserves_existing_metadata(self):
         class _User:
             identity = TEST_USER_ID
