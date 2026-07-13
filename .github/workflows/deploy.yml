@@ -56,3 +56,14 @@ jobs:
             docker compose build backend worker agent
             docker compose up -d --remove-orphans
           EOF
+
+      - name: Post-deploy smoke
+        run: |
+          sleep 20
+          # Backend is up
+          curl -sf https://financier.pebabion.com/api/health > /dev/null
+          # Frontend serves
+          test "$(curl -s -o /dev/null -w '%{http_code}' https://financier.pebabion.com/)" = "200"
+          # Agent is up AND its auth wall is enforced
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST https://financier.pebabion.com/agent/threads/search -H 'Content-Type: application/json' -d '{}')" = "401"
+          echo "smoke OK"

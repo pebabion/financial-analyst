@@ -170,6 +170,47 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: pytest
 
+  agent-platform-e2e:
+    name: Agent Platform E2E
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: agent
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: app_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      # tests/conftest.py provisions the test schema at import time — the
+      # platform tests themselves never touch the app DB (stub auth, no runs).
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/app_test
+      CHAT_DB_PASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -e ".[dev]"
+      # Real LangGraph server + REAL resource-auth handlers (stub authenticator).
+      # Catches handler-vs-platform regressions unit tests can't (e.g. #70:
+      # search silently narrowed by stamped metadata).
+      - name: Start langgraph dev
+        run: |
+          nohup langgraph dev --no-browser --port 2024 --config langgraph.e2e.json > /tmp/lg.log 2>&1 &
+          timeout 90 bash -c 'until curl -sf localhost:2024/ok >/dev/null; do sleep 1; done' || (cat /tmp/lg.log; exit 1)
+      - run: RUN_PLATFORM_E2E=1 pytest tests/test_platform_e2e.py -q --no-cov
+
   backend-lint:
     name: Backend Lint
     runs-on: ubuntu-latest
