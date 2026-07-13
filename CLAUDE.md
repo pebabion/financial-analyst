@@ -57,6 +57,13 @@ git config core.hooksPath .githooks
 ```
 The pre-commit hook runs biome (frontend) and ruff (backend + agent) on staged files.
 
+
+## Merge guardrails
+
+- PRs touching the security surface — `agent/agent_graph/auth.py`, `backend/app/core/rls.py`, `backend/app/core/auth.py`, `Caddyfile`, or `docker-compose.yml` — must **not** be auto-merged; they require explicit human review pre-merge, even when CI is green. Keep such changes in their own PR, never riding along with a feature.
+- When adding a metadata key, filter, or column that scopes queries: ask "how does this behave against resources created **before** this change?" (the #70 lesson — new filter keys don't exist on old data). Add a legacy-shape test when the answer isn't "unaffected".
+- `Agent Platform E2E` (CI) runs the real LangGraph server with the real auth handlers (`langgraph.e2e.json`, stub authenticator) — thread lifecycle, owner isolation, and search-visibility regressions live there, not in unit tests.
+
 ## Architecture
 
 Full-stack financial dashboard that syncs bank data via the Teller API.
