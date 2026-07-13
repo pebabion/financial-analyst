@@ -125,15 +125,19 @@ export function ChatPage() {
   })
 
   const refreshThreads = useCallback(async () => {
+    // Wait for the real environment — filtering by the pre-load default would
+    // flash the wrong env's list (and Live users would see Demo threads).
+    if (settingsLoading) return
     try {
-      // The server's auth handler scopes this to the current user's threads.
-      setThreads(await client.threads.search({ limit: 30 }))
+      // Owner scoping is server-side (auth handler); environment is a VIEW
+      // filter the client owns — threads are stamped with it on creation.
+      setThreads(await client.threads.search({ limit: 30, metadata: { environment } }))
     } catch {
       // The list is non-critical; the chat itself still works.
     } finally {
       setThreadsLoading(false)
     }
-  }, [client])
+  }, [client, environment, settingsLoading])
 
   useEffect(() => {
     void refreshThreads()
