@@ -16,10 +16,10 @@ import httpx
 from clerk_backend_api import Clerk
 from clerk_backend_api.security.types import AuthenticateRequestOptions
 from langgraph_sdk.auth import Auth
-from sqlalchemy import create_engine, text
-from sqlalchemy.engine import Engine
+from sqlalchemy import text
 
 from agent_graph.config import settings
+from agent_graph.db import app_engine
 
 logger = logging.getLogger(__name__)
 
@@ -52,19 +52,9 @@ def effective_environment(stored: str | None, claims: dict) -> str:
 
 # ── Identity ────────────────────────────────────────────────────────
 
-_APP_ENGINE: Engine | None = None
-
-
-def _app_engine() -> Engine:
-    """App-role engine for reading `users` (environment resolution only)."""
-    global _APP_ENGINE
-    if _APP_ENGINE is None:
-        _APP_ENGINE = create_engine(settings.DATABASE_URL, pool_pre_ping=True)
-    return _APP_ENGINE
-
 
 def _stored_environment(user_id: str) -> str | None:
-    with _app_engine().connect() as conn:
+    with app_engine().connect() as conn:
         row = conn.execute(
             text("SELECT teller_environment FROM users WHERE id = :uid"), {"uid": user_id}
         ).first()
@@ -131,4 +121,9 @@ async def add_owner(ctx: Auth.types.AuthContext, value: dict) -> dict:
     """
     metadata = value.setdefault("metadata", {})
     metadata["owner"] = ctx.user.identity
+    environment = getattr(ctx.user, "environment", None)
+    if environment is None and hasattr(ctx.user, "get"):
+        environment = ctx.user.get("environment")
+    if environment:
+        metadata["environment"] = environment
     return {"owner": ctx.user.identity}

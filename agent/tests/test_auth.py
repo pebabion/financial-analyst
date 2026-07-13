@@ -19,11 +19,13 @@ def clerk_claims(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def test_app_engine(monkeypatch, test_db_url):
-    """Point the auth handler's users-table lookup at the test database."""
+    """Point the agent's app-DB engine at the test database."""
     from sqlalchemy import create_engine
 
+    import agent_graph.db as db_module
+
     engine = create_engine(test_db_url)
-    monkeypatch.setattr(auth_module, "_APP_ENGINE", engine)
+    monkeypatch.setattr(db_module, "_APP_ENGINE", engine)
     yield
     engine.dispose()
 
