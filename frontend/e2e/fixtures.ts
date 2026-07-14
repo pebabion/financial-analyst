@@ -21,8 +21,10 @@ export const test = base.extend({
       },
     })
 
-    // Wait for the app shell to load after sign-in
-    await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible({ timeout: 15000 })
+    // Wait for the app shell to load after sign-in. Use the chat composer as
+    // the readiness signal — it is present on every viewport, whereas the
+    // account menu now lives in the sidebar/drawer (hidden on mobile).
+    await expect(page.getByLabelText("Message")).toBeVisible({ timeout: 15000 })
     await use(page)
   },
 })
