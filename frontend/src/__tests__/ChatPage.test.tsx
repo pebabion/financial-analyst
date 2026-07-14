@@ -13,6 +13,7 @@ const mockAuth = { getToken: async () => "test-token" }
 vi.mock("@clerk/clerk-react", () => ({
   useUser: () => ({ user: mockUser }),
   useAuth: () => mockAuth,
+  useClerk: () => ({ signOut: vi.fn() }),
 }))
 
 let mockSettings = { environment: "sandbox", loading: false, setEnvironment: async () => {} }

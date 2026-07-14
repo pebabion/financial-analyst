@@ -65,6 +65,13 @@ describe("UserMenu", () => {
     expect(screen.getByText("Demo")).toBeInTheDocument()
   })
 
+  it("renders a full-width identity row in the rail variant", () => {
+    render(<UserMenu variant="rail" />)
+    // Name/email appear in both the trigger row and the dropdown content.
+    expect(screen.getAllByText("Test User").length).toBeGreaterThanOrEqual(2)
+    expect(screen.getAllByText("test@example.com").length).toBeGreaterThanOrEqual(2)
+  })
+
   it("falls back gracefully when user details are missing", () => {
     mockUser = null
     render(<UserMenu />)
