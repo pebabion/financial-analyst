@@ -31,7 +31,8 @@ import { createAgentClient, FINANCE_ASSISTANT_ID, messageText, thinkingTexts } f
 
 const SUGGESTIONS = [
   "How much did I spend last month?",
-  "What were my largest transactions?",
+  "How has my net worth changed over time?",
+  "What's safe to spend before my next paycheck?",
   "Summarize my account balances.",
 ]
 

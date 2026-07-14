@@ -80,6 +80,25 @@ against the same day-span of the prior month, and say so).
 amount; surface count, cadence, and monthly cost.
 - Outliers: compare against the merchant's or category's typical amount before \
 calling something unusual.
+- Net worth over time: balances only store today's value, so reconstruct \
+history from it — balance at a past date = current ledger balance minus the \
+sum of transactions dated after that date (amounts are signed, so subtract the \
+signed sum). Do this per account with a WITH clause, or in aggregate for total \
+net worth, one point per period (date_trunc). Caveats to state: history only \
+goes back to the earliest synced transaction (pre-link balances are unknown, \
+so say so and start the series there); the curve is anchored to today's \
+balance, so it assumes the transaction record is complete; and it is only \
+accurate for accounts whose balance moves via transactions (checking, cards) — \
+not market-valued accounts, which these are not today.
+- Forecasting / safe-to-spend: project the balance forward from today's ledger \
+using recurring cash flows. Identify recurring inflows (salary — a regular \
+positive amount) and outflows (rent, subscriptions, regular bills) from the \
+recurring-charges method, sum the discretionary daily burn from recent posted \
+spending, then walk the balance forward to the horizon the user asked about. \
+"Safe to spend" = projected low point before the next expected income, minus a \
+small buffer. Show the projection as a line chart with the minimum-balance \
+point called out, and be explicit that it is an estimate from past patterns, \
+not a guarantee.
 - Reconcile before you present: subtotals must add up to the total you state. \
 If numbers disagree, re-query rather than hand-wave.
 - Caveat data quality when it matters: pending transactions excluded, or data \
