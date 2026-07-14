@@ -1,6 +1,7 @@
 import type { Thread } from "@langchain/langgraph-sdk"
 import { SquarePen, Trash2 } from "lucide-react"
 import { Fragment } from "react"
+import { UserMenu } from "@/components/UserMenu"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { threadTitle } from "@/lib/agent"
@@ -76,10 +77,10 @@ export function ThreadRail({
       data-slot="thread-rail"
       data-testid={variant === "rail" ? "thread-rail" : "thread-rail-sheet"}
       className={cn(
-        "flex-col gap-0.5 overflow-y-auto",
+        "flex flex-col",
         variant === "rail"
           ? "hidden w-64 shrink-0 border-border/60 border-r py-5 pr-4 md:flex"
-          : "flex h-full w-full px-3 py-5",
+          : "h-full w-full px-3 py-5",
       )}
     >
       <div className="mb-4 flex items-center justify-between pl-2.5">
@@ -97,58 +98,65 @@ export function ThreadRail({
         </Button>
       </div>
 
-      {loading && (
-        <div className="flex flex-col gap-2 pl-2.5" data-testid="thread-rail-loading">
-          <Skeleton className="h-4 w-full max-w-40" />
-          <Skeleton className="h-4 w-full max-w-48" />
-          <Skeleton className="h-4 w-full max-w-32" />
-        </div>
-      )}
+      {/* Thread list scrolls; the account footer stays pinned to the bottom. */}
+      <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
+        {loading && (
+          <div className="flex flex-col gap-2 pl-2.5" data-testid="thread-rail-loading">
+            <Skeleton className="h-4 w-full max-w-40" />
+            <Skeleton className="h-4 w-full max-w-48" />
+            <Skeleton className="h-4 w-full max-w-32" />
+          </div>
+        )}
 
-      {!loading && threads.length === 0 && (
-        <p className="pl-2.5 type-caption">Your conversations will appear here.</p>
-      )}
+        {!loading && threads.length === 0 && (
+          <p className="pl-2.5 type-caption">Your conversations will appear here.</p>
+        )}
 
-      {!loading &&
-        groupThreads(threads).map((group) => (
-          <Fragment key={group.label}>
-            <h3 className="px-2.5 pt-4 pb-1.5 type-caption first-of-type:pt-0">{group.label}</h3>
-            {group.threads.map((t) => {
-              const active = t.thread_id === activeId
-              return (
-                <div
-                  key={t.thread_id}
-                  className={cn(
-                    "group flex items-center rounded-lg transition-colors motion-fast",
-                    active ? "bg-muted" : "hover:bg-muted/60",
-                  )}
-                >
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    aria-current={active ? "true" : undefined}
-                    onClick={() => onSelect(t.thread_id)}
+        {!loading &&
+          groupThreads(threads).map((group) => (
+            <Fragment key={group.label}>
+              <h3 className="px-2.5 pt-4 pb-1.5 type-caption first-of-type:pt-0">{group.label}</h3>
+              {group.threads.map((t) => {
+                const active = t.thread_id === activeId
+                return (
+                  <div
+                    key={t.thread_id}
                     className={cn(
-                      "min-w-0 flex-1 truncate py-2 pl-2.5 text-left type-body max-md:py-2.5",
-                      active ? "font-medium text-foreground" : "text-muted-foreground",
+                      "group flex items-center rounded-lg transition-colors motion-fast",
+                      active ? "bg-muted" : "hover:bg-muted/60",
                     )}
                   >
-                    {threadTitle(t)}
-                  </button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`Delete ${threadTitle(t)}`}
-                    onClick={() => onDelete(t.thread_id)}
-                    className="relative mr-1 size-6 shrink-0 text-muted-foreground opacity-0 after:absolute after:-inset-2 hover:bg-transparent hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 max-md:opacity-100"
-                  >
-                    <Trash2 className="size-3.5" />
-                  </Button>
-                </div>
-              )
-            })}
-          </Fragment>
-        ))}
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      aria-current={active ? "true" : undefined}
+                      onClick={() => onSelect(t.thread_id)}
+                      className={cn(
+                        "min-w-0 flex-1 truncate py-2 pl-2.5 text-left type-body max-md:py-2.5",
+                        active ? "font-medium text-foreground" : "text-muted-foreground",
+                      )}
+                    >
+                      {threadTitle(t)}
+                    </button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Delete ${threadTitle(t)}`}
+                      onClick={() => onDelete(t.thread_id)}
+                      className="relative mr-1 size-6 shrink-0 text-muted-foreground opacity-0 after:absolute after:-inset-2 hover:bg-transparent hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 max-md:opacity-100"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  </div>
+                )
+              })}
+            </Fragment>
+          ))}
+      </div>
+
+      <div className="mt-2 border-border/60 border-t pt-2">
+        <UserMenu variant="rail" />
+      </div>
     </aside>
   )
 }
