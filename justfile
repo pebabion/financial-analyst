@@ -149,6 +149,14 @@ dev:
 ios-build:
     cd ios/FinancierKit && swift build
 
+# Regenerate iOS drift-lock fixtures from backend pydantic schemas
+ios-fixtures:
+    cd backend && .venv/bin/python scripts/export_ios_fixtures.py
+
+# Regenerate the Xcode project from project.yml (xcodegen)
+ios-project:
+    cd ios/Financier && xcodegen
+
 # Run FinancierKit tests (needs full Xcode — CLT lacks swift-testing/XCTest)
 ios-test:
     cd ios/FinancierKit && swift test

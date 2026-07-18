@@ -130,6 +130,12 @@ public enum ChatTitle {
   }
 }
 
+/// `GET /threads/{id}/state` envelope. A never-run thread has `values: {}`
+/// (empty object, not null) — both decode to no messages.
+struct AgentThreadState: Decodable {
+  let values: AgentThread.ThreadValues?
+}
+
 /// One SSE frame from a run stream: the event name plus its raw JSON payload.
 /// Kept loosely typed at this layer; view models decode `data` per event kind.
 public struct AgentStreamEvent: Sendable, Equatable {

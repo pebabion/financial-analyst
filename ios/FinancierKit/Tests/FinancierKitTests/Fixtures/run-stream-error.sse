@@ -1,0 +1,6 @@
+event: metadata
+data: {"run_id":"019f77a6-c98c-7030-bcd6-46132265912c","attempt":1}
+
+event: error
+data: {"error":"TypeError","message":"\"Could not resolve authentication method. Expected one of api_key, auth_token, or credentials to be set. Or for one of the `X-Api-Key` or `Authorization` headers to be explicitly omitted\""}
+

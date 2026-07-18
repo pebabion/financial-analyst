@@ -37,7 +37,7 @@ public struct AgentClient: Sendable {
   /// Rehydrate a conversation: the thread's checkpointed messages.
   public func messages(threadID: String) async throws -> [AgentMessage] {
     let payload = try await data(for: makeRequest("GET", "threads/\(threadID)/state"))
-    let state = try JSONCoding.decoder().decode(ThreadState.self, from: payload)
+    let state = try JSONCoding.decoder().decode(AgentThreadState.self, from: payload)
     return state.values?.messages ?? []
   }
 
@@ -110,10 +110,6 @@ public struct AgentClient: Sendable {
     let assistantId: String
     let input: RunInput
     let streamMode: [String]
-  }
-
-  private struct ThreadState: Decodable {
-    let values: AgentThread.ThreadValues?
   }
 
   private func send<T: Decodable>(

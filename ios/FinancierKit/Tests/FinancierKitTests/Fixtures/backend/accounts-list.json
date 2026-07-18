@@ -1,0 +1,16 @@
+[
+  {
+    "id": "acc_test123",
+    "enrollment_id": "enr_test123",
+    "institution": {
+      "id": "chase",
+      "name": "Chase"
+    },
+    "name": "Premium Checking",
+    "type": "depository",
+    "subtype": "checking",
+    "currency": "USD",
+    "last_four": "4321",
+    "status": "open"
+  }
+]

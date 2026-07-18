@@ -1,0 +1,31 @@
+# Declarative Xcode project — regenerate with `just ios-project` (xcodegen).
+# The .xcodeproj is generated output and stays untracked.
+name: Financier
+options:
+  bundleIdPrefix: com.pebabion
+  deploymentTarget:
+    iOS: "17.0"
+  xcodeVersion: "26.0"
+packages:
+  FinancierKit:
+    path: ../FinancierKit
+targets:
+  Financier:
+    type: application
+    platform: iOS
+    sources:
+      - Sources
+    dependencies:
+      - package: FinancierKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.pebabion.financier
+        GENERATE_INFOPLIST_FILE: YES
+        CURRENT_PROJECT_VERSION: 1
+        MARKETING_VERSION: 0.1.0
+        SWIFT_VERSION: "6.0"
+        SWIFT_STRICT_CONCURRENCY: complete
+        TARGETED_DEVICE_FAMILY: 1 # iPhone-only for v1
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_CFBundleDisplayName: Financier
