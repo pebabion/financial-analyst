@@ -20,7 +20,7 @@ interface TransactionListProps {
 export function TransactionList({ transactions, loading }: TransactionListProps) {
   if (loading) {
     return (
-      <div className="flex flex-col gap-3 rounded-xl border p-4">
+      <div className="flex flex-col gap-3 rounded-xl border bg-card p-4 shadow-card">
         {["r1", "r2", "r3", "r4", "r5"].map((r) => (
           <div key={r} className="flex items-center gap-4">
             <Skeleton className="h-4 w-20" />
@@ -40,7 +40,7 @@ export function TransactionList({ transactions, loading }: TransactionListProps)
   }
 
   return (
-    <div className="enter-fade overflow-hidden rounded-xl border">
+    <div className="enter-fade overflow-hidden rounded-xl border bg-card shadow-card">
       <Table>
         <TableHeader>
           <TableRow>

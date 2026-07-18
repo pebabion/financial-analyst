@@ -63,7 +63,7 @@ export function ConnectionsPage() {
       />
 
       {loading ? (
-        <div className="overflow-hidden rounded-xl border">
+        <div className="overflow-hidden rounded-xl border bg-card shadow-card">
           {["c1", "c2"].map((c, i) => (
             <div key={c} className={cn("flex items-center gap-3 px-4 py-3", i > 0 && "border-t")}>
               <Skeleton className="size-9 rounded-lg" />
@@ -86,7 +86,7 @@ export function ConnectionsPage() {
       ) : (
         <div className="enter-fade flex flex-col gap-6">
           {active.length > 0 && (
-            <div className="overflow-hidden rounded-xl border">
+            <div className="overflow-hidden rounded-xl border bg-card shadow-card">
               {active.map((enrollment, i) => (
                 <div
                   key={enrollment.id}
@@ -114,7 +114,7 @@ export function ConnectionsPage() {
           {disconnected.length > 0 && (
             <div className="flex flex-col gap-3">
               <h3 className="type-caption font-semibold uppercase tracking-wider">Disconnected</h3>
-              <div className="overflow-hidden rounded-xl border">
+              <div className="overflow-hidden rounded-xl border bg-card shadow-card">
                 {disconnected.map((enrollment, i) => (
                   <div
                     key={enrollment.id}

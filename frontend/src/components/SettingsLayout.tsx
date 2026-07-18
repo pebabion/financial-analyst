@@ -39,7 +39,7 @@ export function SettingsLayout() {
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 py-6">
       <Link
         to="/"
-        className="flex w-fit items-center gap-1.5 type-label text-muted-foreground transition-colors hover:text-foreground"
+        className="flex w-fit items-center gap-1.5 rounded-md type-label text-muted-foreground outline-none transition-colors motion-fast hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
       >
         <ArrowLeft className="size-4" />
         Back to chat
@@ -65,7 +65,7 @@ export function SettingsLayout() {
                   to={item.to}
                   className={({ isActive }) =>
                     cn(
-                      "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 type-label transition-colors motion-fast",
+                      "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 type-label outline-none transition-colors motion-fast focus-visible:ring-2 focus-visible:ring-ring",
                       isActive
                         ? "bg-primary text-primary-foreground"
                         : "text-muted-foreground hover:bg-muted hover:text-foreground",

@@ -98,8 +98,11 @@ export function ThreadRail({
         </Button>
       </div>
 
-      {/* Thread list scrolls; the account footer stays pinned to the bottom. */}
-      <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
+      {/* Thread list scrolls; the account footer stays pinned to the bottom.
+       * overflow-x is clipped: the delete buttons' after:-inset-2 hit areas
+       * extend past the right edge and would otherwise add a horizontal
+       * scrollbar. Thin scrollbar — a full-width one eats the narrow rail. */}
+      <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-x-hidden overflow-y-auto [scrollbar-color:var(--border)_transparent] [scrollbar-width:thin]">
         {loading && (
           <div className="flex flex-col gap-2 pl-2.5" data-testid="thread-rail-loading">
             <Skeleton className="h-4 w-full max-w-40" />
@@ -144,7 +147,7 @@ export function ThreadRail({
                       size="icon"
                       aria-label={`Delete ${threadTitle(t)}`}
                       onClick={() => onDelete(t.thread_id)}
-                      className="relative mr-1 size-6 shrink-0 text-muted-foreground opacity-0 transition-opacity motion-fast after:absolute after:-inset-2 hover:bg-transparent hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 max-md:opacity-100"
+                      className="relative mr-1 size-6 shrink-0 text-muted-foreground opacity-0 transition-[color,opacity] motion-fast after:absolute after:-inset-2 hover:bg-transparent hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 max-md:opacity-100"
                     >
                       <Trash2 className="size-3.5" />
                     </Button>

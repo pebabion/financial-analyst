@@ -112,7 +112,7 @@ describe("WorkerStatusPage", () => {
     await waitFor(() => {
       expect(screen.getByText("sync_all")).toBeInTheDocument()
     })
-    expect(screen.getByText("abcdef123456...")).toBeInTheDocument()
+    expect(screen.getByText("abcdef123456…")).toBeInTheDocument()
   })
 
   it("shows empty jobs message", async () => {

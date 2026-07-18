@@ -81,7 +81,7 @@ export function StepsTimeline({ steps, activity, className, ...props }: StepsTim
           type="button"
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
-          className="flex items-center gap-1.5 rounded-md py-0.5 pr-1.5 transition-colors motion-fast hover:text-foreground"
+          className="flex items-center gap-1.5 rounded-md py-0.5 pr-1.5 outline-none transition-colors motion-fast hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ChevronRight
             aria-hidden

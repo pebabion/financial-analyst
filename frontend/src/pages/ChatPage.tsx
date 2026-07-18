@@ -154,6 +154,10 @@ export function ChatPage() {
   const [historyOpen, setHistoryOpen] = useState(false)
   const [input, setInput] = useState("")
   const isMobile = useIsMobile()
+  const scrollRef = useRef<HTMLDivElement>(null)
+  // Follow the conversation: pinned to the newest message while it streams
+  // in, released the moment the user scrolls up to read history.
+  const stickToBottom = useRef(true)
 
   const stream = useStream({
     client,
@@ -197,10 +201,25 @@ export function ChatPage() {
     lastEnvironment.current = environment
   }, [environment, settingsLoading, setSearchParams])
 
+  // Opening a different thread re-pins: it should land on its latest message.
+  const lastThreadId = useRef(threadId)
+  if (lastThreadId.current !== threadId) {
+    lastThreadId.current = threadId
+    stickToBottom.current = true
+  }
+
+  // After every render (each streamed chunk re-renders): keep the newest
+  // content in view unless the user has scrolled away.
+  useEffect(() => {
+    const el = scrollRef.current
+    if (el && stickToBottom.current) el.scrollTop = el.scrollHeight
+  })
+
   function send(text: string) {
     const content = text.trim()
     if (!content || stream.isLoading) return
     setInput("")
+    stickToBottom.current = true
     stream.submit({ messages: [{ type: "human", content }] })
   }
 
@@ -253,9 +272,11 @@ export function ChatPage() {
           }
         }}
         placeholder="Ask about your finances…"
+        // rows is the fallback height where field-sizing isn't supported;
+        // otherwise the box grows with the message up to max-h-60.
         rows={3}
         aria-label="Message"
-        className="block max-h-60 w-full resize-none bg-transparent px-4 pt-4 type-body outline-none placeholder:text-muted-foreground max-md:text-base"
+        className="block max-h-60 min-h-[4.75rem] w-full field-sizing-content resize-none bg-transparent px-4 pt-4 type-body outline-none placeholder:text-muted-foreground max-md:text-base"
       />
       <div className="flex items-center justify-between px-2 pb-2">
         <Button
@@ -328,7 +349,7 @@ export function ChatPage() {
       </div>
 
       {!hasThread ? (
-        <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-8">
+        <div className="enter-fade flex min-w-0 flex-1 flex-col items-center justify-center gap-8">
           <div className="text-center">
             <h1 className="type-display">
               {greeting}, {firstName}
@@ -341,7 +362,13 @@ export function ChatPage() {
             {composer}
             <div className="mt-4 flex flex-wrap justify-center gap-2">
               {SUGGESTIONS.map((s) => (
-                <Button key={s} variant="outline" size="sm" onClick={() => send(s)}>
+                <Button
+                  key={s}
+                  variant="outline"
+                  size="sm"
+                  className="rounded-full"
+                  onClick={() => send(s)}
+                >
                   {s}
                 </Button>
               ))}
@@ -350,7 +377,15 @@ export function ChatPage() {
         </div>
       ) : (
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex-1 overflow-y-auto pt-6 max-md:pt-16" data-testid="chat-messages">
+          <div
+            ref={scrollRef}
+            onScroll={(e) => {
+              const el = e.currentTarget
+              stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 96
+            }}
+            className="flex-1 overflow-y-auto pt-6 max-md:pt-16"
+            data-testid="chat-messages"
+          >
             <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
               {turns.map(({ message: m, steps }, i) =>
                 m.type === "human" ? (

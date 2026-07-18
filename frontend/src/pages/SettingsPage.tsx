@@ -23,7 +23,10 @@ export function SettingsPage() {
         <SectionHeading title="Environment" description="Choose which data this workspace uses." />
         <div className="flex flex-col gap-3">
           {["e1", "e2"].map((e) => (
-            <div key={e} className="flex items-start gap-4 rounded-xl border p-4">
+            <div
+              key={e}
+              className="flex items-start gap-4 rounded-xl border bg-card p-4 shadow-card"
+            >
               <Skeleton className="size-5 rounded" />
               <div className="flex-1 space-y-2">
                 <Skeleton className="h-4 w-24" />
@@ -46,7 +49,7 @@ export function SettingsPage() {
           type="button"
           onClick={() => setEnvironment("sandbox")}
           className={cn(
-            "flex cursor-pointer items-start gap-4 rounded-xl border p-4 text-left outline-none transition-colors motion-fast focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
+            "flex items-start gap-4 rounded-xl border bg-card p-4 text-left shadow-card outline-none transition-colors motion-fast focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
             environment === "sandbox"
               ? "border-primary bg-primary/5"
               : "border-border hover:border-muted-foreground/30",
@@ -73,7 +76,7 @@ export function SettingsPage() {
             type="button"
             onClick={() => setEnvironment("production")}
             className={cn(
-              "flex cursor-pointer items-start gap-4 rounded-xl border p-4 text-left outline-none transition-colors motion-fast focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
+              "flex items-start gap-4 rounded-xl border bg-card p-4 text-left shadow-card outline-none transition-colors motion-fast focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
               environment === "production"
                 ? "border-primary bg-primary/5"
                 : "border-border hover:border-muted-foreground/30",
@@ -96,7 +99,7 @@ export function SettingsPage() {
             )}
           </button>
         ) : (
-          <div className="flex items-start gap-4 rounded-xl border border-border p-4">
+          <div className="flex items-start gap-4 rounded-xl border border-border bg-card p-4 shadow-card">
             <ShieldCheck className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
             <div className="flex-1">
               <div className="flex items-center gap-2">
