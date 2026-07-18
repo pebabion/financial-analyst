@@ -1,5 +1,5 @@
 import { useClerk, useUser } from "@clerk/clerk-react"
-import { ChevronsUpDown, Gem, LogOut, Settings } from "lucide-react"
+import { ChevronsUpDown, Gem, LogOut, Settings, SunMoon } from "lucide-react"
 import { useNavigate } from "react-router-dom"
 import { EnvironmentBadge } from "@/components/EnvironmentBadge"
 import {
@@ -7,9 +7,15 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { type Theme, useTheme } from "@/contexts/ThemeContext"
 import { cn } from "@/lib/utils"
 
 interface UserMenuProps {
@@ -27,6 +33,7 @@ export function UserMenu({ variant = "floating" }: UserMenuProps) {
   const navigate = useNavigate()
   const { user } = useUser()
   const { signOut } = useClerk()
+  const { theme, setTheme } = useTheme()
   const name = user?.fullName ?? "User"
   const email = user?.primaryEmailAddress?.emailAddress ?? ""
 
@@ -76,6 +83,22 @@ export function UserMenu({ variant = "floating" }: UserMenuProps) {
             <Gem />
             Subscription
           </DropdownMenuItem>
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <SunMoon />
+              Theme
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              <DropdownMenuRadioGroup
+                value={theme}
+                onValueChange={(value) => setTheme(value as Theme)}
+              >
+                <DropdownMenuRadioItem value="light">Light</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="dark">Dark</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="system">System</DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={() => signOut()}>

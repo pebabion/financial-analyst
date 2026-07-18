@@ -5,6 +5,24 @@
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <title>Financier</title>
+    <!-- Pre-paint theme: apply .dark before first paint so a dark-mode user
+         never sees a light flash. Mirrors ThemeContext ("theme" key; absent
+         key = follow the OS). -->
+    <script>
+      ;(function () {
+        try {
+          var stored = localStorage.getItem("theme")
+          if (
+            stored === "dark" ||
+            (stored !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches)
+          ) {
+            document.documentElement.classList.add("dark")
+          }
+        } catch (e) {
+          /* no localStorage (e.g. blocked) — default to light */
+        }
+      })()
+    </script>
     <script src="https://cdn.teller.io/connect/connect.js" async></script>
   </head>
   <body>

@@ -55,6 +55,7 @@ describe("SettingsLayout", () => {
       ["Accounts", "/settings/accounts"],
       ["Connections", "/settings/connections"],
       ["Environment", "/settings/environment"],
+      ["Appearance", "/settings/appearance"],
       ["Subscription", "/settings/subscription"],
       ["Sync & worker", "/settings/worker"],
     ]

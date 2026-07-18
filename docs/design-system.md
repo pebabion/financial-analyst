@@ -29,6 +29,17 @@ index.css       → imports the above, then @theme bridges semantics → utiliti
   Tailwind utility namespace, so `--color-positive` becomes `bg-positive` /
   `text-positive`, `--shadow-card` becomes `shadow-card`, etc.
 
+### Dark mode
+
+Dark values live under `.dark` in `tokens.css`. `ThemeProvider`
+(`src/contexts/ThemeContext.tsx`) owns the class on `<html>`: an explicit
+choice is stored in `localStorage` under `theme`, no key means follow the OS.
+A pre-paint script in `index.html` applies the same logic before React mounts
+so dark users never see a light flash. Users switch via Settings → Appearance
+or the account menu's Theme submenu; Storybook's toolbar toggle uses the same
+class. Because everything routes through semantic tokens, components get dark
+mode for free — if you hardcode a raw color, you break it.
+
 ### Adding a token
 
 1. If it's a new raw value, add it to `primitives.css`.
