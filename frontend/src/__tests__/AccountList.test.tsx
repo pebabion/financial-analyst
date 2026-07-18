@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 import { AccountList } from "@/components/AccountList"
-import type { Account } from "@/types/teller"
+import type { Account, Balance } from "@/types/teller"
 
 const accounts: Account[] = [
   {
@@ -73,9 +73,11 @@ describe("AccountList", () => {
     expect(screen.getByText(/5678/)).toBeInTheDocument()
   })
 
-  it("shows the institution for each account", () => {
+  it("groups accounts under one header per institution", () => {
     render(<AccountList accounts={accounts} selectedId={null} onSelect={() => {}} />)
-    expect(screen.getAllByText(/Chase/)).toHaveLength(2)
+    // Chase appears once as a group header even though it has two accounts.
+    expect(screen.getAllByText("Chase")).toHaveLength(1)
+    expect(screen.getAllByText("American Express")).toHaveLength(1)
   })
 
   it("humanizes the account type (credit_card -> Credit card)", () => {
@@ -92,6 +94,25 @@ describe("AccountList", () => {
     expect(screen.getByText("Mystery Account")).toBeInTheDocument()
   })
 
+  it("shows balances: available for cash, amount owed for credit", () => {
+    const balances: Record<string, Balance> = {
+      acc_1: { account_id: "acc_1", available: "1200.50", ledger: "1250.00" },
+      // No available -> falls back to the ledger figure.
+      acc_2: { account_id: "acc_2", available: null, ledger: "80.00" },
+      // Credit card -> shows the ledger (amount owed), not available credit.
+      acc_3: { account_id: "acc_3", available: "9000.00", ledger: "2416.00" },
+      // Ledger missing too -> no figure rendered.
+      acc_4: { account_id: "acc_4", available: null, ledger: null },
+    }
+    render(
+      <AccountList accounts={accounts} selectedId={null} onSelect={() => {}} balances={balances} />,
+    )
+    expect(screen.getByText("$1,200.50")).toBeInTheDocument()
+    expect(screen.getByText("$80.00")).toBeInTheDocument()
+    expect(screen.getByText("$2,416.00")).toBeInTheDocument()
+    expect(screen.queryByText("$9,000.00")).not.toBeInTheDocument()
+  })
+
   it("calls onSelect when an account is clicked", async () => {
     const user = userEvent.setup()
     const onSelect = vi.fn()
@@ -100,10 +121,10 @@ describe("AccountList", () => {
     expect(onSelect).toHaveBeenCalledWith("acc_1")
   })
 
-  it("highlights the selected account", () => {
+  it("marks the selected account with aria-current", () => {
     render(<AccountList accounts={accounts} selectedId="acc_1" onSelect={() => {}} />)
     const buttons = screen.getAllByRole("button")
-    expect(buttons[0].className).toContain("border-primary")
-    expect(buttons[1].className).not.toContain("border-primary")
+    expect(buttons[0]).toHaveAttribute("aria-current", "true")
+    expect(buttons[1]).toHaveAttribute("aria-current", "false")
   })
 })

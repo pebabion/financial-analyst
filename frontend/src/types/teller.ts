@@ -12,8 +12,8 @@ export interface Account {
 
 export interface Balance {
   account_id: string
-  available: string
-  ledger: string
+  available: string | null
+  ledger: string | null
 }
 
 export interface Transaction {
