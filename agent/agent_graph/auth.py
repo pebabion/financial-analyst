@@ -61,6 +61,19 @@ def _stored_environment(user_id: str) -> str | None:
         return row[0] if row else None
 
 
+def azp_permitted(payload: dict) -> bool:
+    """Browser-equivalent ``azp`` check (mirrors backend/app/core/auth.py, the
+    authoritative copy — keep in sync): a token that names an authorized party
+    must name one of ours; a token without ``azp`` passes. Clerk only stamps
+    ``azp`` (a CSRF defense for cookie flows) from a browser Origin — tokens
+    minted by the native iOS/Android SDKs carry no ``azp``, and the Python
+    SDK's built-in check would reject them outright, so the policy lives here
+    instead of in ``AuthenticateRequestOptions``.
+    """
+    azp = payload.get("azp")
+    return azp is None or azp in settings.CLERK_AUTHORIZED_PARTIES
+
+
 def verify_clerk_token(headers: dict) -> dict:
     """Verify the bearer token against Clerk and return its (trusted) claims.
 
@@ -82,10 +95,15 @@ def verify_clerk_token(headers: dict) -> dict:
     )
     state = _clerk.authenticate_request(
         request,
-        AuthenticateRequestOptions(authorized_parties=settings.CLERK_AUTHORIZED_PARTIES),
+        AuthenticateRequestOptions(),
     )
     if not state.is_signed_in or not (state.payload or {}).get("sub"):
         logger.info("Clerk authentication failed: %s", state.reason)
+        raise Auth.exceptions.HTTPException(status_code=401, detail="Invalid token")
+    if not azp_permitted(state.payload):
+        logger.info(
+            "Clerk token rejected: azp %r is not an authorized party", state.payload.get("azp")
+        )
         raise Auth.exceptions.HTTPException(status_code=401, detail="Invalid token")
     return state.payload
 

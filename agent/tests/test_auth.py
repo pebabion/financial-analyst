@@ -1,11 +1,13 @@
 """Auth handler tests: Clerk verification boundary, environment resolution,
 and the owner metadata/filter contract that scopes all thread access."""
 
+import types
+
 import pytest
 from langgraph_sdk.auth import Auth
 
 import agent_graph.auth as auth_module
-from agent_graph.auth import add_owner, authenticate, effective_environment
+from agent_graph.auth import add_owner, authenticate, effective_environment, verify_clerk_token
 from tests.conftest import TEST_USER_ID
 
 
@@ -41,6 +43,57 @@ class TestEntitlements:
 
     def test_multiple_plans(self):
         assert effective_environment("production", {"pla": "u:free,u:pro"}) == "production"
+
+
+def _clerk_state(*, signed_in: bool, payload: dict | None = None, reason: str = "token-invalid"):
+    return types.SimpleNamespace(is_signed_in=signed_in, payload=payload, reason=reason)
+
+
+class TestVerifyClerkToken:
+    """azp policy: browser-equivalent semantics enforced by azp_permitted, not
+    the SDK — native mobile tokens carry no azp and must still verify."""
+
+    HEADERS = {b"authorization": b"Bearer tok"}
+
+    def test_sdk_is_not_given_authorized_parties(self, monkeypatch):
+        captured: dict = {}
+
+        def fake(req, opts):
+            captured["opts"] = opts
+            return _clerk_state(signed_in=True, payload={"sub": "u1"})
+
+        monkeypatch.setattr(auth_module._clerk, "authenticate_request", fake)
+        verify_clerk_token(self.HEADERS)
+        assert captured["opts"].authorized_parties is None
+
+    def test_accepts_native_token_without_azp(self, monkeypatch):
+        monkeypatch.setattr(
+            auth_module._clerk,
+            "authenticate_request",
+            lambda req, opts: _clerk_state(signed_in=True, payload={"sub": "u1"}),
+        )
+        assert verify_clerk_token(self.HEADERS)["sub"] == "u1"
+
+    def test_accepts_token_with_authorized_azp(self, monkeypatch):
+        azp = auth_module.settings.CLERK_AUTHORIZED_PARTIES[0]
+        monkeypatch.setattr(
+            auth_module._clerk,
+            "authenticate_request",
+            lambda req, opts: _clerk_state(signed_in=True, payload={"sub": "u1", "azp": azp}),
+        )
+        assert verify_clerk_token(self.HEADERS)["sub"] == "u1"
+
+    def test_rejects_token_with_unauthorized_azp(self, monkeypatch):
+        monkeypatch.setattr(
+            auth_module._clerk,
+            "authenticate_request",
+            lambda req, opts: _clerk_state(
+                signed_in=True, payload={"sub": "u1", "azp": "https://evil.example"}
+            ),
+        )
+        with pytest.raises(Auth.exceptions.HTTPException) as exc:
+            verify_clerk_token(self.HEADERS)
+        assert exc.value.status_code == 401
 
 
 class TestAuthenticate:
