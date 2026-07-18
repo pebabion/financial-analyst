@@ -1,4 +1,5 @@
-import { Activity, ArrowLeft, CreditCard, FlaskConical, Link2, Sparkles } from "lucide-react"
+import { useClerk } from "@clerk/clerk-react"
+import { Activity, ArrowLeft, CreditCard, FlaskConical, Gem, Link2, LogOut } from "lucide-react"
 import type { ComponentType } from "react"
 import { Link, NavLink, Outlet } from "react-router-dom"
 import { cn } from "@/lib/utils"
@@ -23,7 +24,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
   },
   {
     label: "Billing",
-    items: [{ to: "/settings/subscription", label: "Subscription", icon: Sparkles }],
+    items: [{ to: "/settings/subscription", label: "Subscription", icon: Gem }],
   },
   {
     label: "Advanced",
@@ -32,6 +33,8 @@ const navGroups: { label: string; items: NavItem[] }[] = [
 ]
 
 export function SettingsLayout() {
+  const { signOut } = useClerk()
+
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 py-6">
       <Link
@@ -75,6 +78,15 @@ export function SettingsLayout() {
               ))}
             </div>
           ))}
+
+          <button
+            type="button"
+            onClick={() => signOut()}
+            className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 type-label text-muted-foreground outline-none transition-colors motion-fast hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:mt-1"
+          >
+            <LogOut className="size-4" />
+            Sign out
+          </button>
         </nav>
 
         <div className="min-w-0">

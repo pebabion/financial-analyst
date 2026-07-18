@@ -1,18 +1,10 @@
-import { Outlet, useLocation } from "react-router-dom"
-import { UserMenu } from "@/components/UserMenu"
+import { Outlet } from "react-router-dom"
 
 export function AppLayout() {
-  // On the chat page the account control lives at the bottom of the thread
-  // rail; the floating avatar is only for pages without a sidebar (Settings).
-  const onChat = useLocation().pathname === "/"
-
+  // Account controls live where each surface already has a nav: the bottom of
+  // the chat rail, and the Settings sidebar. No floating corner avatar.
   return (
-    <div className="relative flex h-svh flex-col">
-      {!onChat && (
-        <div className="absolute top-4 right-4 z-10">
-          <UserMenu />
-        </div>
-      )}
+    <div className="flex h-svh flex-col">
       <main className="flex-1 overflow-y-auto px-4 sm:px-6">
         <Outlet />
       </main>

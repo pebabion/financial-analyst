@@ -1,5 +1,5 @@
 import { useClerk, useUser } from "@clerk/clerk-react"
-import { ChevronsUpDown, LogOut, Settings, Sparkles } from "lucide-react"
+import { ChevronsUpDown, Gem, LogOut, Settings } from "lucide-react"
 import { useNavigate } from "react-router-dom"
 import { EnvironmentBadge } from "@/components/EnvironmentBadge"
 import {
@@ -73,7 +73,7 @@ export function UserMenu({ variant = "floating" }: UserMenuProps) {
             Settings
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => navigate("/settings/subscription")}>
-            <Sparkles />
+            <Gem />
             Subscription
           </DropdownMenuItem>
         </DropdownMenuGroup>

@@ -1,5 +1,11 @@
 import { render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
+
+const mockSignOut = vi.fn()
+vi.mock("@clerk/clerk-react", () => ({
+  useClerk: () => ({ signOut: mockSignOut }),
+}))
 
 vi.mock("react-router-dom", () => ({
   NavLink: ({
@@ -56,5 +62,11 @@ describe("SettingsLayout", () => {
       const link = screen.getByRole("link", { name: label })
       expect(link).toHaveAttribute("href", href)
     }
+  })
+
+  it("signs out from the nav", async () => {
+    render(<SettingsLayout />)
+    await userEvent.click(screen.getByRole("button", { name: "Sign out" }))
+    expect(mockSignOut).toHaveBeenCalled()
   })
 })
