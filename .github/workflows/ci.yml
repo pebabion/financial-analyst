@@ -296,8 +296,13 @@ jobs:
           sed 's|^SF:|SF:backend/|' backend-cov/coverage.lcov > combined.lcov
           sed 's|^SF:|SF:frontend/|' frontend-cov/lcov.info >> combined.lcov
       - name: Enforce coverage on changed lines
+        # No --depth on the fetch: if the base branch moves while this run is
+        # in flight (e.g. the PR merges first), a shallow fetch grabs the new
+        # tip with its parents cut off and diff-cover dies with "no merge
+        # base". The checkout above is already full-history; fetching the base
+        # unshallowed keeps a merge base available no matter when we run.
         run: |
-          git fetch origin "${{ github.base_ref }}" --depth=1
+          git fetch origin "${{ github.base_ref }}"
           diff-cover combined.lcov \
             --compare-branch "origin/${{ github.base_ref }}" \
             --fail-under=90
