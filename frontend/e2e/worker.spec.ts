@@ -5,6 +5,6 @@ test.describe("Worker Status page", () => {
     await page.goto("/settings/worker")
     await expect(page.getByRole("heading", { name: "Sync & worker" })).toBeVisible()
     await expect(page.getByText("Health", { exact: true })).toBeVisible()
-    await expect(page.getByText("Job History", { exact: true })).toBeVisible()
+    await expect(page.getByText("Job history", { exact: true })).toBeVisible()
   })
 })
