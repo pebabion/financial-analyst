@@ -95,13 +95,13 @@ export function DashboardPage() {
         <div className="flex flex-col gap-6">
           <div className="grid gap-3 sm:grid-cols-2">
             {["s1", "s2"].map((s) => (
-              <div key={s} className="rounded-xl border p-4">
+              <div key={s} className="rounded-xl border bg-card p-4 shadow-card">
                 <Skeleton className="h-3 w-16" />
                 <Skeleton className="mt-2 h-7 w-28" />
               </div>
             ))}
           </div>
-          <div className="overflow-hidden rounded-xl border">
+          <div className="overflow-hidden rounded-xl border bg-card shadow-card">
             {["a1", "a2", "a3"].map((a, i) => (
               <div
                 key={a}
@@ -130,14 +130,14 @@ export function DashboardPage() {
           {(totals.cashCount > 0 || totals.cardCount > 0) && (
             <div className="grid gap-3 sm:grid-cols-2">
               {totals.cashCount > 0 && (
-                <div className="rounded-xl border p-4">
+                <div className="rounded-xl border bg-card p-4 shadow-card">
                   <div className="type-caption">Cash</div>
                   <div className="mt-1 type-title numeric">{formatCurrency(totals.cash)}</div>
                   <div className="mt-0.5 type-caption">{plural(totals.cashCount, "account")}</div>
                 </div>
               )}
               {totals.cardCount > 0 && (
-                <div className="rounded-xl border p-4">
+                <div className="rounded-xl border bg-card p-4 shadow-card">
                   <div className="type-caption">Card balances</div>
                   <div className="mt-1 type-title numeric">{formatCurrency(totals.cards)}</div>
                   <div className="mt-0.5 type-caption">{plural(totals.cardCount, "card")}</div>

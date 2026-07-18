@@ -117,24 +117,28 @@ export function WorkerStatusPage() {
                   <StatCard
                     label="Completed"
                     value={health.jobs_complete ?? 0}
-                    className="text-center"
+                    className="flex-1 text-center"
                   />
                   <StatCard
                     label="Failed"
                     value={health.jobs_failed ?? 0}
-                    className="text-center"
+                    className="flex-1 text-center"
                   />
                   <StatCard
                     label="Retried"
                     value={health.jobs_retried ?? 0}
-                    className="text-center"
+                    className="flex-1 text-center"
                   />
                   <StatCard
                     label="In progress"
                     value={health.jobs_ongoing ?? 0}
-                    className="text-center"
+                    className="flex-1 text-center"
                   />
-                  <StatCard label="Queued" value={health.queued ?? 0} className="text-center" />
+                  <StatCard
+                    label="Queued"
+                    value={health.queued ?? 0}
+                    className="flex-1 text-center"
+                  />
                 </div>
               )}
             </>
@@ -154,7 +158,7 @@ export function WorkerStatusPage() {
           <div className="flex items-center justify-between">
             <CardTitle>Manual sync</CardTitle>
             <Button onClick={triggerSync} disabled={syncing} size="sm">
-              {syncing ? "Triggering..." : "Trigger sync now"}
+              {syncing ? "Triggering…" : "Trigger sync now"}
             </Button>
           </div>
         </CardHeader>
@@ -199,7 +203,7 @@ export function WorkerStatusPage() {
                 {jobs.map((job) => (
                   <TableRow key={job.job_id} className="hover:bg-transparent">
                     <TableCell className="whitespace-nowrap font-mono text-xs">
-                      {job.job_id.slice(0, 12)}...
+                      {job.job_id.slice(0, 12)}…
                     </TableCell>
                     <TableCell>{job.function}</TableCell>
                     <TableCell>

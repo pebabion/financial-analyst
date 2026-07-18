@@ -80,4 +80,10 @@
   html {
     @apply font-sans;
   }
+  /* Tailwind v4 resets buttons to cursor: default; this app wants pointer
+     affordance on every enabled control, without each component opting in. */
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
 }

@@ -47,7 +47,7 @@ export function AccountList({ accounts, selectedId, onSelect, balances }: Accoun
             </span>
           </div>
 
-          <div className="overflow-hidden rounded-xl border">
+          <div className="overflow-hidden rounded-xl border bg-card shadow-card">
             {group.accounts.map((account, i) => {
               const selected = selectedId === account.id
               const type = formatAccountType(account)
@@ -59,7 +59,7 @@ export function AccountList({ accounts, selectedId, onSelect, balances }: Accoun
                   onClick={() => onSelect(account.id)}
                   aria-current={selected}
                   className={cn(
-                    "flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left outline-none transition-colors motion-fast focus-visible:relative focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                    "flex w-full items-center gap-3 px-4 py-3 text-left outline-none transition-colors motion-fast focus-visible:relative focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
                     i > 0 && "border-t",
                     selected ? "bg-primary/5" : "hover:bg-muted",
                   )}

@@ -32,7 +32,7 @@ export function SubscriptionPage() {
         <SectionHeading title="Subscription" description="Manage your plan and billing." />
         <div className="flex flex-col gap-3">
           <Skeleton className="h-3 w-24" />
-          <div className="space-y-3 rounded-xl border border-border p-5">
+          <div className="space-y-3 rounded-xl border border-border bg-card p-5 shadow-card">
             <Skeleton className="h-5 w-16" />
             <Skeleton className="h-4 w-full max-w-sm" />
           </div>
@@ -65,7 +65,7 @@ export function SubscriptionPage() {
           {/* Current plan */}
           <div className="flex flex-col gap-3">
             <SubLabel>Current plan</SubLabel>
-            <div className="rounded-xl border border-border p-5">
+            <div className="rounded-xl border border-border bg-card p-5 shadow-card">
               <div className="flex items-center gap-3">
                 <Badge variant="warning" className="px-2.5 py-0.5 text-sm">
                   Pro
@@ -89,7 +89,7 @@ export function SubscriptionPage() {
           {subscription.nextPayment && (
             <div className="flex flex-col gap-3">
               <SubLabel>Next payment</SubLabel>
-              <div className="rounded-xl border border-border p-5">
+              <div className="rounded-xl border border-border bg-card p-5 shadow-card">
                 <div className="flex items-center justify-between">
                   <span className="type-title numeric">
                     {subscription.nextPayment.amount.amountFormatted}
@@ -114,7 +114,7 @@ export function SubscriptionPage() {
           {/* Manage / Cancel */}
           <div className="flex flex-col gap-3">
             <SubLabel>Manage</SubLabel>
-            <div className="rounded-xl border border-border p-5">
+            <div className="rounded-xl border border-border bg-card p-5 shadow-card">
               <p className="type-body text-muted-foreground">
                 View billing details or cancel your subscription.
               </p>
@@ -130,7 +130,7 @@ export function SubscriptionPage() {
         <div className="flex flex-col gap-6">
           <div className="flex flex-col gap-3">
             <SubLabel>Current plan</SubLabel>
-            <div className="rounded-xl border border-border p-5">
+            <div className="rounded-xl border border-border bg-card p-5 shadow-card">
               <Badge variant="secondary" className="px-2.5 py-0.5 text-sm">
                 Free
               </Badge>
@@ -142,7 +142,7 @@ export function SubscriptionPage() {
 
           <div className="flex flex-col gap-3">
             <SubLabel>Upgrade</SubLabel>
-            <div className="rounded-xl border border-border p-5">
+            <div className="rounded-xl border border-border bg-card p-5 shadow-card">
               <Badge variant="warning" className="px-2.5 py-0.5 text-sm">
                 Pro
               </Badge>
