@@ -59,14 +59,14 @@ export function AccountList({ accounts, selectedId, onSelect, balances }: Accoun
                   onClick={() => onSelect(account.id)}
                   aria-current={selected}
                   className={cn(
-                    "flex w-full items-center gap-3 px-4 py-3 text-left transition-colors motion-fast",
+                    "flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left outline-none transition-colors motion-fast focus-visible:relative focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
                     i > 0 && "border-t",
                     selected ? "bg-primary/5" : "hover:bg-muted",
                   )}
                 >
                   <span
                     className={cn(
-                      "h-8 w-0.5 shrink-0 rounded-full",
+                      "h-8 w-0.5 shrink-0 rounded-full transition-colors motion-fast",
                       selected ? "bg-primary" : "bg-transparent",
                     )}
                   />

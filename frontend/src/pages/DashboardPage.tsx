@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { Link } from "react-router-dom"
 import { AccountList } from "@/components/AccountList"
+import { ErrorState } from "@/components/ErrorState"
 import { SectionHeading } from "@/components/SectionHeading"
 import { TransactionList } from "@/components/TransactionList"
 import { Button } from "@/components/ui/button"
@@ -20,6 +21,7 @@ export function DashboardPage() {
     data: accounts,
     loading: accountsLoading,
     error: accountsError,
+    refetch: refetchAccounts,
   } = useApi<Account[]>("/teller/accounts")
 
   const { data: balanceList } = useApi<Balance[]>("/teller/balances")
@@ -71,9 +73,11 @@ export function DashboardPage() {
           title="Accounts"
           description="Balances and transactions across your linked banks."
         />
-        <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 type-body text-destructive">
-          Error: {accountsError}
-        </div>
+        <ErrorState
+          title="Couldn't load accounts"
+          message={accountsError}
+          onRetry={refetchAccounts}
+        />
       </div>
     )
   }
@@ -120,7 +124,7 @@ export function DashboardPage() {
           </Button>
         </div>
       ) : (
-        <>
+        <div className="enter-fade flex flex-col gap-6">
           {(totals.cashCount > 0 || totals.cardCount > 0) && (
             <div className="grid gap-3 sm:grid-cols-2">
               {totals.cashCount > 0 && (
@@ -155,7 +159,7 @@ export function DashboardPage() {
                   <span className="text-muted-foreground"> ···· {selectedAccount.last_four}</span>
                 </h3>
                 {selectedBalance && (
-                  <div className="flex gap-5 type-caption">
+                  <div className="flex gap-4 type-caption">
                     {selectedBalance.available != null && (
                       <span>
                         Available{" "}
@@ -178,7 +182,7 @@ export function DashboardPage() {
               <TransactionList transactions={transactions} loading={txnLoading} />
             </div>
           )}
-        </>
+        </div>
       )}
     </div>
   )

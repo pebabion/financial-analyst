@@ -1,5 +1,6 @@
 import { useAuth } from "@clerk/clerk-react"
 import { useCallback, useState } from "react"
+import { ErrorState } from "@/components/ErrorState"
 import { SectionHeading } from "@/components/SectionHeading"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -44,8 +45,18 @@ function jobStatus(success: boolean | "queued"): string {
 
 export function WorkerStatusPage() {
   const { getToken } = useAuth()
-  const { data: health, loading: healthLoading } = useApi<WorkerHealth>("/worker/health")
-  const { data: jobs, loading: jobsLoading } = useApi<JobRecord[]>("/worker/jobs")
+  const {
+    data: health,
+    loading: healthLoading,
+    error: healthError,
+    refetch: refetchHealth,
+  } = useApi<WorkerHealth>("/worker/health")
+  const {
+    data: jobs,
+    loading: jobsLoading,
+    error: jobsError,
+    refetch: refetchJobs,
+  } = useApi<JobRecord[]>("/worker/jobs")
   const [syncing, setSyncing] = useState(false)
   const [syncResult, setSyncResult] = useState<string | null>(null)
 
@@ -90,15 +101,13 @@ export function WorkerStatusPage() {
             <>
               <div className="flex items-center gap-3">
                 <span
-                  className={`inline-block h-3 w-3 rounded-full ${
-                    health.status === "online" ? "bg-green-500" : "bg-red-500"
+                  className={`inline-block h-3 w-3 rounded-full transition-colors motion-base ${
+                    health.status === "online" ? "bg-positive" : "bg-negative"
                   }`}
                 />
-                <span className="font-medium capitalize">{health.status}</span>
+                <span className="type-label capitalize">{health.status}</span>
                 {health.last_heartbeat && (
-                  <span className="text-sm text-muted-foreground">
-                    Last heartbeat: {health.last_heartbeat}
-                  </span>
+                  <span className="type-caption">Last heartbeat: {health.last_heartbeat}</span>
                 )}
               </div>
               {health.status === "online" && (
@@ -119,7 +128,7 @@ export function WorkerStatusPage() {
                     className="text-center"
                   />
                   <StatCard
-                    label="In Progress"
+                    label="In progress"
                     value={health.jobs_ongoing ?? 0}
                     className="text-center"
                   />
@@ -128,7 +137,11 @@ export function WorkerStatusPage() {
               )}
             </>
           ) : (
-            <p className="text-destructive">Failed to fetch health status</p>
+            <ErrorState
+              title="Couldn't load worker health"
+              message={healthError ?? "Failed to fetch health status"}
+              onRetry={refetchHealth}
+            />
           )}
         </CardContent>
       </Card>
@@ -137,15 +150,15 @@ export function WorkerStatusPage() {
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
-            <CardTitle>Manual Sync</CardTitle>
+            <CardTitle>Manual sync</CardTitle>
             <Button onClick={triggerSync} disabled={syncing} size="sm">
-              {syncing ? "Triggering..." : "Trigger Sync Now"}
+              {syncing ? "Triggering..." : "Trigger sync now"}
             </Button>
           </div>
         </CardHeader>
         {syncResult && (
           <CardContent>
-            <p className="text-sm text-muted-foreground">{syncResult}</p>
+            <p className="type-caption">{syncResult}</p>
           </CardContent>
         )}
       </Card>
@@ -153,7 +166,7 @@ export function WorkerStatusPage() {
       {/* Job history */}
       <Card>
         <CardHeader>
-          <CardTitle>Job History</CardTitle>
+          <CardTitle>Job history</CardTitle>
         </CardHeader>
         <CardContent>
           {jobsLoading ? (
@@ -167,8 +180,10 @@ export function WorkerStatusPage() {
                 </div>
               ))}
             </div>
+          ) : jobsError ? (
+            <ErrorState title="Couldn't load jobs" message={jobsError} onRetry={refetchJobs} />
           ) : jobs && jobs.length > 0 ? (
-            <Table>
+            <Table className="enter-fade">
               <TableHeader>
                 <TableRow>
                   <TableHead>Job ID</TableHead>
@@ -180,7 +195,7 @@ export function WorkerStatusPage() {
               </TableHeader>
               <TableBody>
                 {jobs.map((job) => (
-                  <TableRow key={job.job_id}>
+                  <TableRow key={job.job_id} className="hover:bg-transparent">
                     <TableCell className="whitespace-nowrap font-mono text-xs">
                       {job.job_id.slice(0, 12)}...
                     </TableCell>

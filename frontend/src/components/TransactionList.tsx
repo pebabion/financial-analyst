@@ -40,7 +40,7 @@ export function TransactionList({ transactions, loading }: TransactionListProps)
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border">
+    <div className="enter-fade overflow-hidden rounded-xl border">
       <Table>
         <TableHeader>
           <TableRow>
@@ -53,9 +53,11 @@ export function TransactionList({ transactions, loading }: TransactionListProps)
         </TableHeader>
         <TableBody>
           {transactions.map((txn) => (
-            <TableRow key={txn.id}>
+            <TableRow key={txn.id} className="hover:bg-transparent">
               <TableCell className="whitespace-nowrap">{txn.date}</TableCell>
-              <TableCell>{txn.description}</TableCell>
+              <TableCell className="max-w-[16rem] truncate" title={txn.description}>
+                {txn.description}
+              </TableCell>
               <TableCell
                 className={cn(
                   "numeric whitespace-nowrap text-right",

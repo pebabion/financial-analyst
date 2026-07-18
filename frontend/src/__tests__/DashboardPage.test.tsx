@@ -1,4 +1,5 @@
 import { render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -126,7 +127,7 @@ describe("DashboardPage", () => {
     expect(connect).toHaveAttribute("href", "/settings/connections")
   })
 
-  it("shows error state", async () => {
+  it("shows a recoverable error state that refetches on retry", async () => {
     mockFetch.mockImplementation((url: string) => {
       if (url.includes("/teller/accounts") && !url.includes("/transactions")) {
         return Promise.resolve({
@@ -141,7 +142,15 @@ describe("DashboardPage", () => {
     renderPage()
 
     await waitFor(() => {
-      expect(screen.getByText(/Error:/)).toBeInTheDocument()
+      expect(screen.getByText("Couldn't load accounts")).toBeInTheDocument()
     })
+
+    const accountCalls = () =>
+      mockFetch.mock.calls.filter(
+        (c) => String(c[0]).includes("/teller/accounts") && !String(c[0]).includes("/transactions"),
+      ).length
+    const before = accountCalls()
+    await userEvent.click(screen.getByRole("button", { name: /try again/i }))
+    await waitFor(() => expect(accountCalls()).toBeGreaterThan(before))
   })
 })

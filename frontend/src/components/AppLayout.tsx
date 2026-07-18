@@ -13,7 +13,7 @@ export function AppLayout() {
           <UserMenu />
         </div>
       )}
-      <main className="flex-1 overflow-y-auto px-4">
+      <main className="flex-1 overflow-y-auto px-4 sm:px-6">
         <Outlet />
       </main>
     </div>
