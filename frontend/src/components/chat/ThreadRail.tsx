@@ -130,9 +130,10 @@ export function ThreadRail({
                       type="button"
                       disabled={disabled}
                       aria-current={active ? "true" : undefined}
+                      title={threadTitle(t)}
                       onClick={() => onSelect(t.thread_id)}
                       className={cn(
-                        "min-w-0 flex-1 truncate py-2 pl-2.5 text-left type-body max-md:py-2.5",
+                        "min-w-0 flex-1 truncate rounded-lg py-2 pl-2.5 text-left type-body outline-none focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset max-md:py-2.5",
                         active ? "font-medium text-foreground" : "text-muted-foreground",
                       )}
                     >
@@ -143,7 +144,7 @@ export function ThreadRail({
                       size="icon"
                       aria-label={`Delete ${threadTitle(t)}`}
                       onClick={() => onDelete(t.thread_id)}
-                      className="relative mr-1 size-6 shrink-0 text-muted-foreground opacity-0 after:absolute after:-inset-2 hover:bg-transparent hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 max-md:opacity-100"
+                      className="relative mr-1 size-6 shrink-0 text-muted-foreground opacity-0 transition-opacity motion-fast after:absolute after:-inset-2 hover:bg-transparent hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 max-md:opacity-100"
                     >
                       <Trash2 className="size-3.5" />
                     </Button>

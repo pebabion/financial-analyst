@@ -143,6 +143,56 @@ describe("WorkerStatusPage", () => {
     })
   })
 
+  it("shows a recoverable error when health fails to load", async () => {
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        text: () => Promise.resolve("boom"),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve([]),
+      })
+
+    render(<WorkerStatusPage />)
+
+    await waitFor(() => {
+      expect(screen.getByText("Couldn't load worker health")).toBeInTheDocument()
+    })
+    expect(screen.getByRole("button", { name: /try again/i })).toBeInTheDocument()
+  })
+
+  it("distinguishes a jobs load failure from an empty list", async () => {
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () =>
+          Promise.resolve({
+            status: "online",
+            jobs_complete: 0,
+            jobs_failed: 0,
+            jobs_retried: 0,
+            jobs_ongoing: 0,
+            queued: 0,
+          }),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        text: () => Promise.resolve("boom"),
+      })
+
+    render(<WorkerStatusPage />)
+
+    await waitFor(() => {
+      expect(screen.getByText("Couldn't load jobs")).toBeInTheDocument()
+    })
+    expect(screen.queryByText(/no jobs found/i)).not.toBeInTheDocument()
+  })
+
   it("triggers sync and shows result", async () => {
     const user = userEvent.setup()
 
@@ -179,7 +229,7 @@ describe("WorkerStatusPage", () => {
       json: () => Promise.resolve({ job_id: "job_abc123" }),
     })
 
-    await user.click(screen.getByText("Trigger Sync Now"))
+    await user.click(screen.getByText("Trigger sync now"))
 
     await waitFor(() => {
       expect(screen.getByText(/job queued.*job_abc123/i)).toBeInTheDocument()

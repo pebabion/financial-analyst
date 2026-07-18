@@ -99,7 +99,7 @@ describe("ConnectionsPage", () => {
     expect(screen.getByText("Bank of America")).toBeInTheDocument()
   })
 
-  it("has connect button", async () => {
+  it("has connect buttons in the header and the empty state", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       status: 200,
@@ -108,7 +108,24 @@ describe("ConnectionsPage", () => {
 
     render(<ConnectionsPage />)
 
-    expect(screen.getByRole("button", { name: /connect a bank/i })).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.getAllByRole("button", { name: /connect a bank/i }).length).toBeGreaterThan(1)
+    })
+  })
+
+  it("shows a recoverable error state when the load fails", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 500,
+      text: () => Promise.resolve("boom"),
+    })
+
+    render(<ConnectionsPage />)
+
+    await waitFor(() => {
+      expect(screen.getByText("Couldn't load connections")).toBeInTheDocument()
+    })
+    expect(screen.getByRole("button", { name: /try again/i })).toBeInTheDocument()
   })
 
   it("calls disconnect endpoint", async () => {

@@ -1,5 +1,6 @@
 import { useAuth } from "@clerk/clerk-react"
 import { useCallback, useState } from "react"
+import { ErrorState } from "@/components/ErrorState"
 import { InstitutionLogo } from "@/components/InstitutionLogo"
 import { SectionHeading } from "@/components/SectionHeading"
 import { Badge } from "@/components/ui/badge"
@@ -21,7 +22,11 @@ interface Enrollment {
 export function ConnectionsPage() {
   const { getToken } = useAuth()
   const [refreshKey, setRefreshKey] = useState(0)
-  const { data: enrollments, loading } = useApi<Enrollment[]>(`/connections?_r=${refreshKey}`)
+  const {
+    data: enrollments,
+    loading,
+    error,
+  } = useApi<Enrollment[]>(`/connections?_r=${refreshKey}`)
 
   const refresh = useCallback(() => setRefreshKey((k) => k + 1), [])
 
@@ -58,7 +63,7 @@ export function ConnectionsPage() {
       {loading ? (
         <div className="overflow-hidden rounded-xl border">
           {["c1", "c2"].map((c, i) => (
-            <div key={c} className={cn("flex items-center gap-3.5 px-4 py-3", i > 0 && "border-t")}>
+            <div key={c} className={cn("flex items-center gap-3 px-4 py-3", i > 0 && "border-t")}>
               <Skeleton className="size-9 rounded-lg" />
               <div className="flex-1 space-y-1.5">
                 <Skeleton className="h-4 w-40" />
@@ -67,20 +72,23 @@ export function ConnectionsPage() {
             </div>
           ))}
         </div>
+      ) : error ? (
+        <ErrorState title="Couldn't load connections" message={error} onRetry={refresh} />
       ) : isEmpty ? (
-        <div className="rounded-xl border border-dashed py-12 text-center">
-          <p className="type-body text-muted-foreground">
+        <div className="flex flex-col items-center gap-4 rounded-xl border border-dashed py-12 text-center">
+          <p className="max-w-sm type-body text-muted-foreground">
             No bank connections yet. Connect a bank to start syncing your accounts.
           </p>
+          <Button onClick={open}>Connect a bank</Button>
         </div>
       ) : (
-        <div className="flex flex-col gap-6">
+        <div className="enter-fade flex flex-col gap-6">
           {active.length > 0 && (
             <div className="overflow-hidden rounded-xl border">
               {active.map((enrollment, i) => (
                 <div
                   key={enrollment.id}
-                  className={cn("flex items-center gap-3.5 px-4 py-3", i > 0 && "border-t")}
+                  className={cn("flex items-center gap-3 px-4 py-3", i > 0 && "border-t")}
                 >
                   <InstitutionLogo name={enrollment.institution_name} />
                   <div className="min-w-0 flex-1">
@@ -109,7 +117,7 @@ export function ConnectionsPage() {
                   <div
                     key={enrollment.id}
                     className={cn(
-                      "flex items-center gap-3.5 px-4 py-3 opacity-70",
+                      "flex items-center gap-3 px-4 py-3 opacity-70",
                       i > 0 && "border-t",
                     )}
                   >

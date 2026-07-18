@@ -25,3 +25,10 @@
   transition-duration: var(--duration-slow);
   transition-timing-function: var(--ease-emphasized);
 }
+
+/* Entrance — a subtle fade + rise for content that swaps in after loading
+ * (lists, tables). Guarded by motion-safe so reduced-motion users get an
+ * instant swap with no movement. */
+@utility enter-fade {
+  @apply motion-safe:fade-in motion-safe:slide-in-from-bottom-1 motion-safe:animate-in motion-safe:duration-300;
+}
