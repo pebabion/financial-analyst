@@ -221,7 +221,7 @@ export function ChatPage() {
 
   const composer = (
     <form
-      className="rounded-2xl border border-input bg-background shadow-sm transition-shadow focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50"
+      className="rounded-2xl border border-input bg-background shadow-popover transition-[box-shadow,border-color] motion-fast focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50"
       onSubmit={(e) => {
         e.preventDefault()
         send(input)

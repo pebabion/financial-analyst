@@ -99,7 +99,7 @@ export function SettingsPage() {
             <div className="flex-1">
               <div className="flex items-center gap-2">
                 <span className="type-label">Live</span>
-                <Badge className="border-0 bg-warning/15 text-[10px] text-warning">Pro</Badge>
+                <Badge variant="warning">Pro</Badge>
               </div>
               <p className="mt-0.5 type-body text-muted-foreground">
                 Connect your real bank accounts and view actual financial data.

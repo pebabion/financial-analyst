@@ -4,10 +4,10 @@ type Status = "success" | "failed" | "queued" | "pending" | "posted"
 
 const statusConfig: Record<
   Status,
-  { label: string; variant: "default" | "secondary" | "destructive" | "outline" }
+  { label: string; variant: "positive" | "secondary" | "destructive" | "outline" }
 > = {
-  success: { label: "Success", variant: "default" },
-  posted: { label: "Posted", variant: "default" },
+  success: { label: "Success", variant: "positive" },
+  posted: { label: "Posted", variant: "positive" },
   failed: { label: "Failed", variant: "destructive" },
   queued: { label: "Queued", variant: "secondary" },
   pending: { label: "Pending", variant: "outline" },

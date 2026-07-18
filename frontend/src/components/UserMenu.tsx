@@ -62,9 +62,9 @@ export function UserMenu({ variant = "floating" }: UserMenuProps) {
         className={cn("min-w-56", variant === "rail" && "w-(--anchor-width)")}
       >
         <div className="flex flex-col gap-1 px-1.5 py-1">
-          <span className="truncate font-medium text-sm">{name}</span>
-          <span className="truncate text-muted-foreground text-xs">{email}</span>
-          <EnvironmentBadge className="mt-1 text-[10px]" />
+          <span className="truncate type-label">{name}</span>
+          <span className="truncate type-caption">{email}</span>
+          <EnvironmentBadge className="mt-1" />
         </div>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>

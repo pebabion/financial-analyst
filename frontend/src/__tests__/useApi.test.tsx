@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from "@testing-library/react"
+import { act, renderHook, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const mockGetToken = vi.fn().mockResolvedValue("test-token")
@@ -72,6 +72,22 @@ describe("useApi", () => {
     await waitFor(() => {
       expect(result.current.error).toBe("Not authenticated")
     })
+  })
+
+  it("re-runs the request when refetch is called", async () => {
+    mockFetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ ok: true }),
+    })
+
+    const { result } = renderHook(() => useApi("/test"))
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(1))
+
+    await act(async () => {
+      await result.current.refetch()
+    })
+    expect(mockFetch).toHaveBeenCalledTimes(2)
   })
 
   it("includes the active environment and refetches when it changes", async () => {

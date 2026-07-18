@@ -65,7 +65,7 @@ export function SubscriptionPage() {
             <SubLabel>Current plan</SubLabel>
             <div className="rounded-xl border border-border p-5">
               <div className="flex items-center gap-3">
-                <Badge className="border-0 bg-warning/15 px-2.5 py-0.5 text-sm text-warning">
+                <Badge variant="warning" className="px-2.5 py-0.5 text-sm">
                   Pro
                 </Badge>
                 <span

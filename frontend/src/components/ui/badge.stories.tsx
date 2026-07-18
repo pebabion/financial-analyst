@@ -1,7 +1,16 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { Badge } from "./badge"
 
-const variants = ["default", "secondary", "destructive", "outline", "ghost", "link"] as const
+const variants = [
+  "default",
+  "secondary",
+  "destructive",
+  "positive",
+  "warning",
+  "outline",
+  "ghost",
+  "link",
+] as const
 
 const meta = {
   title: "UI/Badge",
@@ -16,6 +25,8 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {}
 export const Secondary: Story = { args: { variant: "secondary" } }
 export const Destructive: Story = { args: { variant: "destructive" } }
+export const Positive: Story = { args: { variant: "positive" } }
+export const Warning: Story = { args: { variant: "warning" } }
 export const Outline: Story = { args: { variant: "outline" } }
 
 export const AllVariants: Story = {
