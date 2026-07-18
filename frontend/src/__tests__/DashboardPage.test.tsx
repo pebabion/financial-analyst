@@ -1,5 +1,5 @@
 import { render, screen, waitFor } from "@testing-library/react"
-import userEvent from "@testing-library/user-event"
+import { MemoryRouter } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const mockGetToken = vi.fn().mockResolvedValue("test-token")
@@ -25,7 +25,49 @@ const mockAccounts = [
     last_four: "1234",
     status: "open",
   },
+  {
+    id: "acc_2",
+    enrollment_id: "enr_2",
+    institution: { id: "inst_2", name: "American Express" },
+    name: "Platinum Card",
+    type: "credit",
+    subtype: "credit_card",
+    currency: "USD",
+    last_four: "2416",
+    status: "open",
+  },
 ]
+
+const mockBalances = [
+  { account_id: "acc_1", available: "1200.50", ledger: "1250.00" },
+  { account_id: "acc_2", available: "9000.00", ledger: "2416.00" },
+]
+
+const mockTransactions = [
+  {
+    id: "txn_1",
+    account_id: "acc_1",
+    date: "2026-03-01",
+    description: "Coffee Shop",
+    amount: "-4.50",
+    status: "posted",
+    type: "card_payment",
+    category: "food",
+    details: { processing_status: "complete", category: "food" },
+  },
+]
+
+function jsonRes(data: unknown) {
+  return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(data) })
+}
+
+function renderPage() {
+  return render(
+    <MemoryRouter>
+      <DashboardPage />
+    </MemoryRouter>,
+  )
+}
 
 describe("DashboardPage", () => {
   beforeEach(() => {
@@ -34,69 +76,69 @@ describe("DashboardPage", () => {
 
   it("shows skeletons while loading accounts", () => {
     mockFetch.mockReturnValue(new Promise(() => {}))
-    const { container } = render(<DashboardPage />)
+    const { container } = renderPage()
     expect(container.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0)
     expect(screen.queryByText(/loading/i)).not.toBeInTheDocument()
   })
 
-  it("shows select prompt when no account selected", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: () => Promise.resolve(mockAccounts),
+  it("renders grouped accounts, cash/card summary, and auto-selects the first account", async () => {
+    mockFetch.mockImplementation((url: string) => {
+      if (url.includes("/transactions")) return jsonRes(mockTransactions)
+      if (url.includes("/teller/balances")) return jsonRes(mockBalances)
+      if (url.includes("/teller/accounts")) return jsonRes(mockAccounts)
+      return jsonRes([])
     })
 
-    render(<DashboardPage />)
+    renderPage()
 
     await waitFor(() => {
-      expect(screen.getByText(/Everyday Checking/)).toBeInTheDocument()
+      expect(screen.getByText("Everyday Checking")).toBeInTheDocument()
     })
-    expect(screen.getByText("Select an account to view details")).toBeInTheDocument()
+
+    // Institution group headers.
+    expect(screen.getByText("Chase")).toBeInTheDocument()
+    expect(screen.getByText("American Express")).toBeInTheDocument()
+
+    // Honest cash/card split in the summary tiles.
+    expect(screen.getByText("Cash")).toBeInTheDocument()
+    expect(screen.getByText("Card balances")).toBeInTheDocument()
+
+    // First account is auto-selected, so its transactions load without a click.
+    await waitFor(() => {
+      expect(screen.getByText("Coffee Shop")).toBeInTheDocument()
+    })
+    expect(screen.getByText(/Available/)).toBeInTheDocument()
   })
 
-  it("fetches balance and transactions when account selected", async () => {
-    const user = userEvent.setup()
-
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: () => Promise.resolve(mockAccounts),
+  it("shows an empty state with a connect link when there are no accounts", async () => {
+    mockFetch.mockImplementation((url: string) => {
+      if (url.includes("/teller/balances")) return jsonRes([])
+      if (url.includes("/teller/accounts")) return jsonRes([])
+      return jsonRes([])
     })
 
-    render(<DashboardPage />)
+    renderPage()
 
     await waitFor(() => {
-      expect(screen.getByText(/Everyday Checking/)).toBeInTheDocument()
+      expect(screen.getByText(/No accounts yet/)).toBeInTheDocument()
     })
-
-    // Mock balance + transactions fetches
-    mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: () => Promise.resolve({ account_id: "acc_1", available: "500.00", ledger: "600.00" }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: () => Promise.resolve([]),
-      })
-
-    await user.click(screen.getByText(/Everyday Checking/))
-
-    await waitFor(() => {
-      expect(screen.getByText("Balances")).toBeInTheDocument()
-    })
+    const connect = screen.getByRole("button", { name: /Connect a bank/ })
+    expect(connect).toHaveAttribute("href", "/settings/connections")
   })
 
   it("shows error state", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: false,
-      status: 500,
-      text: () => Promise.resolve("Internal Server Error"),
+    mockFetch.mockImplementation((url: string) => {
+      if (url.includes("/teller/accounts") && !url.includes("/transactions")) {
+        return Promise.resolve({
+          ok: false,
+          status: 500,
+          text: () => Promise.resolve("Internal Server Error"),
+        })
+      }
+      return jsonRes([])
     })
 
-    render(<DashboardPage />)
+    renderPage()
 
     await waitFor(() => {
       expect(screen.getByText(/Error:/)).toBeInTheDocument()

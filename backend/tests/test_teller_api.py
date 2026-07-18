@@ -85,6 +85,29 @@ def test_get_balances(client: TestClient, db: Session):
     assert float(data["available"]) == 1000.00
 
 
+def test_list_balances(client: TestClient, db: Session):
+    _seed_data(db)
+    resp = client.get("/api/teller/balances")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert len(data) == 1
+    assert data[0]["account_id"] == "acc_1"
+    assert float(data[0]["available"]) == 1000.00
+
+
+def test_list_balances_empty(client: TestClient):
+    resp = client.get("/api/teller/balances")
+    assert resp.status_code == 200
+    assert resp.json() == []
+
+
+def test_list_balances_excludes_other_users(client: TestClient, db: Session):
+    _seed_data(db, user_id="other_user")
+    resp = client.get("/api/teller/balances")
+    assert resp.status_code == 200
+    assert resp.json() == []
+
+
 def test_get_balances_unauthorized(client: TestClient, db: Session):
     _seed_data(db, user_id="other_user")
     resp = client.get("/api/teller/accounts/acc_1/balances")

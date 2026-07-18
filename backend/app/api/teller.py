@@ -42,6 +42,19 @@ def list_accounts(
     ]
 
 
+@router.get("/balances", response_model=list[BalanceResponse])
+def list_balances(
+    account_ids: list[str] = UserAccountIds,
+    db: Session = CurrentDB,
+):
+    """All balances for the current user's accounts, for at-a-glance totals."""
+    balances = db.query(Balance).filter(Balance.account_id.in_(account_ids)).all()
+    return [
+        BalanceResponse(account_id=b.account_id, available=b.available, ledger=b.ledger)
+        for b in balances
+    ]
+
+
 @router.get("/accounts/{account_id}/balances", response_model=BalanceResponse)
 def get_balances(
     account_id: str = AuthorizedAccount,
