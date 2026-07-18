@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useSettings } from "@/contexts/SettingsContext"
+import { usePageTitle } from "@/hooks/usePageTitle"
 import { cn } from "@/lib/utils"
 
 const PRO_PLAN_ID = import.meta.env.VITE_CLERK_PRO_PLAN_ID ?? ""
@@ -18,6 +19,7 @@ function SubLabel({ children }: { children: string }) {
 }
 
 export function SubscriptionPage() {
+  usePageTitle("Subscription")
   const { has, isLoaded } = useAuth()
   const { data: subscription, isLoading, error, revalidate } = useSubscription()
   const { setEnvironment } = useSettings()
@@ -141,7 +143,7 @@ export function SubscriptionPage() {
           <div className="flex flex-col gap-3">
             <SubLabel>Upgrade</SubLabel>
             <div className="rounded-xl border border-border p-5">
-              <Badge className="border-0 bg-warning/15 px-2.5 py-0.5 text-sm text-warning">
+              <Badge variant="warning" className="px-2.5 py-0.5 text-sm">
                 Pro
               </Badge>
               <p className="mt-3 type-body text-muted-foreground">

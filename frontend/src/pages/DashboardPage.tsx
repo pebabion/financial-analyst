@@ -7,6 +7,7 @@ import { TransactionList } from "@/components/TransactionList"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useApi } from "@/hooks/useApi"
+import { usePageTitle } from "@/hooks/usePageTitle"
 import { formatCurrency } from "@/lib/formatters"
 import type { Account, Balance, Transaction } from "@/types/teller"
 
@@ -15,6 +16,7 @@ function plural(n: number, word: string): string {
 }
 
 export function DashboardPage() {
+  usePageTitle("Accounts")
   const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null)
 
   const {

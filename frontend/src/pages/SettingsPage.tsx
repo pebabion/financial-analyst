@@ -6,9 +6,11 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useSettings } from "@/contexts/SettingsContext"
+import { usePageTitle } from "@/hooks/usePageTitle"
 import { cn } from "@/lib/utils"
 
 export function SettingsPage() {
+  usePageTitle("Environment")
   const { environment, setEnvironment, loading } = useSettings()
   const { has, isLoaded } = useAuth()
   const navigate = useNavigate()

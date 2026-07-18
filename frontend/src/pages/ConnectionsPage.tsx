@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useApi } from "@/hooks/useApi"
+import { usePageTitle } from "@/hooks/usePageTitle"
 import { useTellerConnect } from "@/hooks/useTellerConnect"
 import { apiFetch } from "@/lib/api"
 import { formatDate } from "@/lib/formatters"
@@ -20,6 +21,7 @@ interface Enrollment {
 }
 
 export function ConnectionsPage() {
+  usePageTitle("Connections")
   const { getToken } = useAuth()
   const [refreshKey, setRefreshKey] = useState(0)
   const {
