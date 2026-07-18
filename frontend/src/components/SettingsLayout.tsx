@@ -1,5 +1,14 @@
 import { useClerk } from "@clerk/clerk-react"
-import { Activity, ArrowLeft, CreditCard, FlaskConical, Gem, Link2, LogOut } from "lucide-react"
+import {
+  Activity,
+  ArrowLeft,
+  CreditCard,
+  FlaskConical,
+  Gem,
+  Link2,
+  LogOut,
+  SunMoon,
+} from "lucide-react"
 import type { ComponentType } from "react"
 import { Link, NavLink, Outlet } from "react-router-dom"
 import { cn } from "@/lib/utils"
@@ -20,7 +29,10 @@ const navGroups: { label: string; items: NavItem[] }[] = [
   },
   {
     label: "Preferences",
-    items: [{ to: "/settings/environment", label: "Environment", icon: FlaskConical }],
+    items: [
+      { to: "/settings/environment", label: "Environment", icon: FlaskConical },
+      { to: "/settings/appearance", label: "Appearance", icon: SunMoon },
+    ],
   },
   {
     label: "Billing",
