@@ -27,7 +27,14 @@ import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import { useSettings } from "@/contexts/SettingsContext"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { createAgentClient, FINANCE_ASSISTANT_ID, messageText, thinkingTexts } from "@/lib/agent"
+import { usePageTitle } from "@/hooks/usePageTitle"
+import {
+  createAgentClient,
+  FINANCE_ASSISTANT_ID,
+  messageText,
+  thinkingTexts,
+  titleFromText,
+} from "@/lib/agent"
 
 const SUGGESTIONS = [
   "How much did I spend last month?",
@@ -218,6 +225,14 @@ export function ChatPage() {
   const hasThread = threadId !== null || turns.length > 0 || stream.isLoading
   const firstName = user?.firstName ?? "there"
   const greeting = greetingForHour(new Date().getHours())
+
+  // Tab title tracks the open conversation (its first message), so multiple
+  // chat tabs are tellable apart; the empty screen just shows the app name.
+  // titleFromText("") yields "New conversation" for a thread with no message yet.
+  const firstHumanMessage = turns.find((t) => t.message.type === "human")?.message
+  usePageTitle(
+    hasThread ? titleFromText(firstHumanMessage ? messageText(firstHumanMessage) : "") : null,
+  )
 
   const composer = (
     <form

@@ -70,11 +70,16 @@ export function thinkingTexts(message: Message): string[] {
     .filter((text) => text.trim().length > 0)
 }
 
+/** Normalize a message into a short, single-line title. */
+export function titleFromText(text: string): string {
+  const title = text.replace(/\s+/g, " ").trim()
+  if (!title) return "New conversation"
+  return title.length > 60 ? `${title.slice(0, 59)}…` : title
+}
+
 /** Human-readable title for a thread: its first user message, truncated. */
 export function threadTitle(thread: Thread): string {
   const messages = (thread.values as { messages?: Message[] } | null)?.messages ?? []
   const first = messages.find((m) => m.type === "human")
-  const title = first ? messageText(first).replace(/\s+/g, " ").trim() : ""
-  if (!title) return "New conversation"
-  return title.length > 60 ? `${title.slice(0, 59)}…` : title
+  return titleFromText(first ? messageText(first) : "")
 }

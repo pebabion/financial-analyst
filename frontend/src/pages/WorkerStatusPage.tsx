@@ -16,6 +16,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { useApi } from "@/hooks/useApi"
+import { usePageTitle } from "@/hooks/usePageTitle"
 import { apiFetch } from "@/lib/api"
 import { formatDateTime } from "@/lib/formatters"
 
@@ -44,6 +45,7 @@ function jobStatus(success: boolean | "queued"): string {
 }
 
 export function WorkerStatusPage() {
+  usePageTitle("Sync & worker")
   const { getToken } = useAuth()
   const {
     data: health,
