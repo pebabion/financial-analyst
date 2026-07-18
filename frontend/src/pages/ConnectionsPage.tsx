@@ -2,6 +2,7 @@ import { useAuth } from "@clerk/clerk-react"
 import { useCallback, useState } from "react"
 import { InstitutionLogo } from "@/components/InstitutionLogo"
 import { SectionHeading } from "@/components/SectionHeading"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useApi } from "@/hooks/useApi"
@@ -88,10 +89,10 @@ export function ConnectionsPage() {
                       Connected {formatDate(enrollment.created_at)}
                     </div>
                   </div>
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-positive/10 px-2 py-0.5 type-caption font-medium text-positive">
+                  <Badge variant="positive">
                     <span className="size-1.5 rounded-full bg-positive" />
                     Active
-                  </span>
+                  </Badge>
                   <Button variant="ghost" size="sm" onClick={() => disconnect(enrollment.id)}>
                     Disconnect
                   </Button>

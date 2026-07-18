@@ -34,5 +34,5 @@ export function useApi<T>(path: string | null) {
     fetchData()
   }, [fetchData])
 
-  return { data, loading, error }
+  return { data, loading, error, refetch: fetchData }
 }
