@@ -2,6 +2,7 @@ import ClerkKit
 import ClerkKitUI
 import FinancierKit
 import SwiftUI
+import os
 
 /// Auth gate + M1 tab shell. Signed out → Clerk's prebuilt AuthView; signed
 /// in → the app tabs. Feature placeholders name their milestone (M2 dashboard,
@@ -50,6 +51,23 @@ struct SignedOutView: View {
 
 struct SignedInView: View {
   var body: some View {
+    tabs
+      #if DEBUG
+        .task {
+          // Auto-dump session-token claims to the unified log on launch —
+          // readable via `log show --predicate 'process == "Financier"'`.
+          // The empirical azp evidence for the native-token auth change.
+          guard let jwt = try? await ClerkTokenProvider().token(),
+            let claims = TokenClaims.decodePayload(jwt)
+          else { return }
+          let rendered = claims.sorted { $0.key < $1.key }
+            .map { "\($0.key)=\($0.value)" }.joined(separator: " | ")
+          os_log("FINANCIER_TOKEN_CLAIMS %{public}@", rendered)
+        }
+      #endif
+  }
+
+  private var tabs: some View {
     TabView {
       PlaceholderView(
         title: "Dashboard",
