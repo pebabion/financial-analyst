@@ -83,6 +83,9 @@ struct SettingsView: View {
   }
 
   #if DEBUG
+    /// Diagnostic, not a data dump: claim NAMES only (values redacted —
+    /// unified logs and screenshots persist), plus the one boolean that
+    /// matters for native-token auth: whether `azp` is present.
     private func dumpClaims() {
       Task {
         guard let jwt = try? await ClerkTokenProvider().token(),
@@ -91,12 +94,8 @@ struct SettingsView: View {
           claimsDump = "no session token"
           return
         }
-        let rendered = claims
-          .sorted { $0.key < $1.key }
-          .map { "\($0.key): \($0.value)" }
-          .joined(separator: "\n")
-        claimsDump = rendered
-        print("FINANCIER_TOKEN_CLAIMS >>>\n\(rendered)\n<<<")  // readable via `log stream`
+        let keys = claims.keys.sorted().joined(separator: ", ")
+        claimsDump = "claims: \(keys)\nazp: \(claims["azp"] == nil ? "absent" : "present")"
       }
     }
   #endif
