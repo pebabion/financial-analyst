@@ -6,8 +6,7 @@ import Testing
 /// Decodes responses captured from a REAL LangGraph server (`langgraph dev
 /// --config langgraph.e2e.json`, stub auth) — see Fixtures/. Regenerate by
 /// re-running the capture against a local server if the platform version
-/// changes. A run-stream fixture with model output is still TODO (capture
-/// needs ANTHROPIC_API_KEY in .env).
+/// changes.
 @Suite struct FixtureTests {
   private func fixture(_ name: String) throws -> Data {
     let url = Bundle.module.url(
@@ -38,6 +37,44 @@ import Testing
     let state = try JSONCoding.decoder().decode(
       AgentThreadState.self, from: fixture("thread-state-empty.json"))
     #expect(state.values?.messages == nil)
+  }
+
+  @Test func decodesRealThreadStateWithMessages() throws {
+    // Captured after a real model run: human content is a plain string,
+    // ai content is a block array ({text, type, index} — extra keys ignored).
+    let state = try JSONCoding.decoder().decode(
+      AgentThreadState.self, from: fixture("thread-state-messages.json"))
+    let messages = try #require(state.values?.messages)
+    #expect(messages.count == 2)
+    #expect(messages[0].type == "human")
+    #expect(messages[0].text.hasPrefix("Reply with exactly"))
+    #expect(messages[1].type == "ai")
+    #expect(messages[1].text == "Hello from Financier!")
+  }
+
+  @Test func parsesRealChatRunStream() throws {
+    // messages-tuple mode: each `messages` event's data is a two-element
+    // array [AIMessageChunk, run metadata]. Chunk `type` is "AIMessageChunk";
+    // its content is either [] or a block array.
+    let raw = try fixture("run-stream-chat.sse")
+    var parser = SSEParser()
+    let events = parser.feed(raw)
+    #expect(events.first?.event == "metadata")
+    let messageEvents = events.filter { $0.event == "messages" }
+    #expect(messageEvents.count >= 1)
+
+    struct Tuple: Decodable {
+      let chunk: AgentMessage
+      init(from decoder: Decoder) throws {
+        var container = try decoder.unkeyedContainer()
+        chunk = try container.decode(AgentMessage.self)
+      }
+    }
+    let streamedText = try messageEvents
+      .map { try JSONCoding.decoder().decode(Tuple.self, from: Data($0.data.utf8)) }
+      .map(\.chunk.text)
+      .joined()
+    #expect(streamedText.contains("Hello from Financier!"))
   }
 
   @Test func parsesRealRunStream() throws {
