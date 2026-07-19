@@ -88,6 +88,12 @@ import Testing
     #expect(JSONCoding.parseDate("not a date") == nil)
   }
 
+  @Test func decodesTellerConnectConfig() throws {
+    let config = try JSONCoding.decoder().decode(
+      TellerConnectConfig.self, from: Data(#"{"application_id": "app_test123"}"#.utf8))
+    #expect(config.applicationId == "app_test123")
+  }
+
   @Test func settingsRoundTrip() throws {
     let decoded = try JSONCoding.decoder().decode(
       UserSettings.self, from: Data(#"{"teller_environment": "production"}"#.utf8))

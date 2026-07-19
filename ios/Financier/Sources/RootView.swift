@@ -54,8 +54,16 @@ struct SignedInView: View {
 
   @State private var selection: Tab = {
     #if DEBUG
-      // Headless verification: land on Chat when auto-send is requested.
-      if ProcessInfo.processInfo.arguments.contains("-chatAutosend") { return .chat }
+      // Headless verification: land where the harness asks.
+      let args = ProcessInfo.processInfo.arguments
+      if args.contains("-chatAutosend") { return .chat }
+      if let index = args.firstIndex(of: "-initialTab"), args.indices.contains(index + 1) {
+        switch args[index + 1] {
+        case "chat": return .chat
+        case "settings": return .settings
+        default: return .dashboard
+        }
+      }
     #endif
     return .dashboard
   }()
@@ -91,9 +99,12 @@ struct SignedInView: View {
         .tabItem { Label("Chat", systemImage: "bubble.left.and.text.bubble.right") }
         .tag(Tab.chat)
 
-      SettingsView()
-        .tabItem { Label("Settings", systemImage: "gearshape") }
-        .tag(Tab.settings)
+      SettingsView(
+        backend: BackendClient(
+          baseURL: AppConfig.backendBaseURL, tokenProvider: ClerkTokenProvider())
+      )
+      .tabItem { Label("Settings", systemImage: "gearshape") }
+      .tag(Tab.settings)
     }
   }
 

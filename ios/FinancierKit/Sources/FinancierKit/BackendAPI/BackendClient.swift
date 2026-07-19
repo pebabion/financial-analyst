@@ -56,6 +56,10 @@ public struct BackendClient: Sendable {
 
   // MARK: - Connections
 
+  public func tellerConnectConfig() async throws -> TellerConnectConfig {
+    try await get("connections/config")
+  }
+
   public func connections() async throws -> [Enrollment] {
     try await get("connections")
   }

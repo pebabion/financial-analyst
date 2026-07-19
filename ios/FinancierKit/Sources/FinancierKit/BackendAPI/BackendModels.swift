@@ -63,6 +63,12 @@ public struct CreateEnrollmentRequest: Encodable, Sendable, Equatable {
   }
 }
 
+/// `GET /connections/config` — the Teller application id (a public client
+/// identifier) served by the backend so clients don't hardcode it.
+public struct TellerConnectConfig: Codable, Sendable, Equatable {
+  public let applicationId: String
+}
+
 public struct UserProfile: Codable, Sendable, Equatable {
   public let id: String
   public let email: String

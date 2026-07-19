@@ -36,6 +36,9 @@ targets:
         product: ClerkKit
       - package: Clerk
         product: ClerkKitUI
+      # Teller Connect native bindings — vendored xcframework (see ios/Vendor/README.md)
+      - framework: ../Vendor/TellerKit.xcframework
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.pebabion.financier
