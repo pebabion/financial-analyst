@@ -18,6 +18,18 @@ targets:
     platform: iOS
     sources:
       - Sources
+    # Simulator-only signing story (no Apple Developer team on dev machines):
+    # ad-hoc "Sign to Run Locally" + explicit entitlements so keychain works —
+    # the Clerk SDK persists its device/client token there; without an
+    # application-identifier entitlement every SecItem call fails (-34018)
+    # and sign-in dies with "You are signed out". Real device/TestFlight
+    # builds replace this with a real team + Xcode-managed entitlements.
+    entitlements:
+      path: Financier.entitlements
+      properties:
+        application-identifier: FINANCIER0.com.pebabion.financier
+        keychain-access-groups:
+          - FINANCIER0.com.pebabion.financier
     dependencies:
       - package: FinancierKit
       - package: Clerk
