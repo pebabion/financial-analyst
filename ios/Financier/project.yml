@@ -9,6 +9,9 @@ options:
 packages:
   FinancierKit:
     path: ../FinancierKit
+  Clerk:
+    url: https://github.com/clerk/clerk-ios
+    from: 1.2.0
 targets:
   Financier:
     type: application
@@ -17,6 +20,10 @@ targets:
       - Sources
     dependencies:
       - package: FinancierKit
+      - package: Clerk
+        product: ClerkKit
+      - package: Clerk
+        product: ClerkKitUI
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.pebabion.financier
