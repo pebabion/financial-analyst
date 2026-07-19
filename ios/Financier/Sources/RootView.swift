@@ -49,25 +49,51 @@ struct SignedOutView: View {
 }
 
 struct SignedInView: View {
+  enum Tab { case dashboard, chat, settings }
+
+  @State private var selection: Tab = {
+    #if DEBUG
+      // Headless verification: land on Chat when auto-send is requested.
+      if ProcessInfo.processInfo.arguments.contains("-chatAutosend") { return .chat }
+    #endif
+    return .dashboard
+  }()
+
   var body: some View {
-    TabView {
+    TabView(selection: $selection) {
       PlaceholderView(
         title: "Dashboard",
         systemImage: "chart.pie",
         note: "Accounts, balances, and recent transactions arrive in M2."
       )
       .tabItem { Label("Dashboard", systemImage: "chart.pie") }
+      .tag(Tab.dashboard)
 
-      PlaceholderView(
-        title: "Chat",
-        systemImage: "bubble.left.and.text.bubble.right",
-        note: "The finance agent arrives in M4."
+      ChatView(
+        client: AgentClient(baseURL: AppConfig.agentBaseURL, tokenProvider: agentTokens()),
+        backend: BackendClient(
+          baseURL: AppConfig.backendBaseURL, tokenProvider: ClerkTokenProvider())
       )
       .tabItem { Label("Chat", systemImage: "bubble.left.and.text.bubble.right") }
+      .tag(Tab.chat)
 
       SettingsView()
         .tabItem { Label("Settings", systemImage: "gearshape") }
+        .tag(Tab.settings)
     }
+  }
+
+  /// Clerk everywhere — except DEBUG runs may point the AGENT at the local
+  /// e2e stub server (`langgraph.e2e.json`) via `-agentE2EToken e2e-<u>:<env>`,
+  /// so chat is exercisable before the azp auth change ships in the agent.
+  private func agentTokens() -> any TokenProvider {
+    #if DEBUG
+      let args = ProcessInfo.processInfo.arguments
+      if let index = args.firstIndex(of: "-agentE2EToken"), args.indices.contains(index + 1) {
+        return StaticTokenProvider(args[index + 1])
+      }
+    #endif
+    return ClerkTokenProvider()
   }
 }
 
