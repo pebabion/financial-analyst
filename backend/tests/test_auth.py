@@ -60,7 +60,9 @@ def test_rejects_when_sub_claim_missing(monkeypatch):
     assert exc.value.status_code == 401
 
 
-def test_forwards_authorized_parties_and_bearer_token(monkeypatch):
+def test_forwards_bearer_token_without_sdk_azp_check(monkeypatch):
+    """The SDK must not get authorized_parties — its built-in check rejects
+    azp-less native tokens; the azp policy is enforced by azp_permitted."""
     captured: dict = {}
 
     def fake(req, opts):
@@ -71,8 +73,41 @@ def test_forwards_authorized_parties_and_bearer_token(monkeypatch):
     monkeypatch.setattr(auth._clerk, "authenticate_request", fake)
     auth.get_current_user_id(_request({"Authorization": "Bearer tok123"}))
 
-    assert captured["opts"].authorized_parties == settings.CLERK_AUTHORIZED_PARTIES
+    assert captured["opts"].authorized_parties is None
     assert captured["authorization"] == "Bearer tok123"
+
+
+def test_accepts_token_with_authorized_azp(monkeypatch):
+    azp = settings.CLERK_AUTHORIZED_PARTIES[0]
+    monkeypatch.setattr(
+        auth._clerk,
+        "authenticate_request",
+        lambda req, opts: _state(signed_in=True, payload={"sub": "u1", "azp": azp}),
+    )
+    assert auth.get_current_user_id(_request({"Authorization": "Bearer x"})) == "u1"
+
+
+def test_accepts_native_token_without_azp(monkeypatch):
+    """Tokens minted by Clerk's native mobile SDKs carry no azp claim."""
+    monkeypatch.setattr(
+        auth._clerk,
+        "authenticate_request",
+        lambda req, opts: _state(signed_in=True, payload={"sub": "u1"}),
+    )
+    assert auth.get_current_user_id(_request({"Authorization": "Bearer x"})) == "u1"
+
+
+def test_rejects_token_with_unauthorized_azp(monkeypatch):
+    monkeypatch.setattr(
+        auth._clerk,
+        "authenticate_request",
+        lambda req, opts: _state(
+            signed_in=True, payload={"sub": "u1", "azp": "https://evil.example"}
+        ),
+    )
+    with pytest.raises(HTTPException) as exc:
+        auth.get_current_user_id(_request({"Authorization": "Bearer x"}))
+    assert exc.value.status_code == 401
 
 
 def test_payload_is_cached_on_request_state(monkeypatch):

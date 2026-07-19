@@ -15,11 +15,24 @@ logger = logging.getLogger(__name__)
 _clerk = Clerk(bearer_auth=settings.CLERK_SECRET_KEY)
 
 
+def azp_permitted(payload: dict) -> bool:
+    """Browser-equivalent ``azp`` check (mirrored in agent/agent_graph/auth.py
+    — keep in sync): a token that names an authorized party must name one of
+    ours; a token without ``azp`` passes. Clerk only stamps ``azp`` (a CSRF
+    defense for cookie flows) from a browser Origin — tokens minted by the
+    native iOS/Android SDKs carry no ``azp``, and the Python SDK's built-in
+    check would reject them outright, so the policy lives here instead of in
+    ``AuthenticateRequestOptions``.
+    """
+    azp = payload.get("azp")
+    return azp is None or azp in settings.CLERK_AUTHORIZED_PARTIES
+
+
 def verify_request(request: Request) -> dict:
     """Verify the Clerk session token and return its (trusted) claims.
 
-    Uses Clerk's ``authenticate_request`` which checks the JWT signature against
-    Clerk's JWKS and validates the ``azp`` claim against ``CLERK_AUTHORIZED_PARTIES``.
+    Uses Clerk's ``authenticate_request`` to check the JWT signature against
+    Clerk's JWKS, then validates the ``azp`` claim via :func:`azp_permitted`.
     The verified payload is cached on ``request.state`` so multiple dependencies
     within one request don't re-verify.
     """
@@ -35,7 +48,7 @@ def verify_request(request: Request) -> dict:
     )
     request_state = _clerk.authenticate_request(
         httpx_request,
-        AuthenticateRequestOptions(authorized_parties=settings.CLERK_AUTHORIZED_PARTIES),
+        AuthenticateRequestOptions(),
     )
 
     if not request_state.is_signed_in:
@@ -46,6 +59,12 @@ def verify_request(request: Request) -> dict:
         )
 
     payload = request_state.payload or {}
+    if not azp_permitted(payload):
+        logger.info("Clerk token rejected: azp %r is not an authorized party", payload.get("azp"))
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or missing authentication token",
+        )
     request.state.clerk_payload = payload
     return payload
 
