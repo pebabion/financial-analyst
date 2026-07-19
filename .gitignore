@@ -53,3 +53,12 @@ certs/
 
 # LangGraph dev server local state
 .langgraph_api/
+
+# Swift / Xcode
+.build/
+.swiftpm/
+xcuserdata/
+DerivedData/
+
+# XcodeGen output (source of truth is project.yml)
+ios/Financier/Financier.xcodeproj/

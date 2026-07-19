@@ -1,0 +1,16 @@
+{
+  "id": "txn_test123",
+  "account_id": "acc_test123",
+  "date": "2026-07-18",
+  "description": "BLUE BOTTLE COFFEE",
+  "amount": "-4.50",
+  "status": "posted",
+  "type": "card_payment",
+  "category": "dining",
+  "details": {
+    "counterparty": {
+      "name": "BLUE BOTTLE",
+      "type": "organization"
+    }
+  }
+}

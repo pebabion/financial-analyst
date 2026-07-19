@@ -145,6 +145,22 @@ install: frontend-install backend-install agent-install
 dev:
     just db-start && just redis-start && just backend-migrate && (just frontend-dev & just backend-dev & just backend-worker & just agent-dev & wait)
 
+# Build the iOS core package (Command Line Tools are sufficient)
+ios-build:
+    cd ios/FinancierKit && swift build
+
+# Regenerate iOS drift-lock fixtures from backend pydantic schemas
+ios-fixtures:
+    cd backend && .venv/bin/python scripts/export_ios_fixtures.py
+
+# Regenerate the Xcode project from project.yml (xcodegen)
+ios-project:
+    cd ios/Financier && xcodegen
+
+# Run FinancierKit tests (needs full Xcode — CLT lacks swift-testing/XCTest)
+ios-test:
+    cd ios/FinancierKit && swift test
+
 # Run all tests
 test: frontend-test backend-test agent-test
 

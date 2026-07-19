@@ -39,6 +39,12 @@ just agent-lint      # Ruff check + format check
 just agent-lint-fix  # Ruff auto-fix
 ```
 
+**iOS (Swift):**
+```bash
+just ios-build   # Build ios/FinancierKit (Command Line Tools are sufficient)
+just ios-test    # swift test (needs full Xcode — CLT lacks swift-testing/XCTest)
+```
+
 **Database & Redis:**
 ```bash
 just db-start / db-stop / db-status / db-reset
@@ -95,6 +101,8 @@ Full-stack financial dashboard that syncs bank data via the Teller API.
 - `lib/agent.ts` — LangGraph SDK `Client` factory (fresh Clerk token per request via `onRequest`) for the agent server (`VITE_AGENT_API_URL`, default `localhost:2024` dev / `/agent` prod behind Caddy). `pages/ChatPage.tsx` uses the SDK's `useStream` hook (assistant `finance`, `threadId`/`onThreadId`) and `client.threads.search/delete` for history — no bespoke SSE code.
 - `components/ui/` — design-system component library. App code imports directly from modules (`@/components/ui/button`); the barrel `index.ts` is the registry/external surface only. Feature-scoped components live in `components/<feature>/` (e.g. `components/chat/`) — same code conventions, no barrel/registry/stories obligation. Layered tokens in `src/styles/` (primitives → semantic → typography). Conventions, token rules, and Storybook usage: **`docs/design-system.md`**. Follow it when adding/editing UI. `pnpm dead-exports:check` (CI-enforced) fails on unused exports.
 - Path alias: `@/` maps to `src/`.
+
+**iOS** (`ios/`): native app (in progress). `FinancierKit/` is the pure-Swift SPM core: `BackendAPI/` is a typed client + Codable models mirroring `backend/app/schemas/` field-for-field (change them together — the `ios` CI job regenerates fixtures via `backend/scripts/export_ios_fixtures.py` and fails on drift; regenerate locally with `just ios-fixtures`); `AgentAPI/` implements the LangGraph Server REST/SSE surface directly (no Swift SDK exists) with an incremental `SSEParser`; `Core/TokenProvider` is the Clerk seam (the package never imports the Clerk SDK; `StaticTokenProvider` matches the e2e stub authenticator). Money decodes via `Money` (Decimal, string-or-number) — never `Double`. All HTTP goes through `URLSession.financier` (ephemeral, no disk cache/cookies) — financial data must not hit the shared on-disk URL cache. `Financier/` is the app target: `project.yml` (XcodeGen) is the source of truth, the `.xcodeproj` is generated output (`just ios-project`). Tests use swift-testing and need full Xcode; the library itself builds with Command Line Tools.
 
 **Data flow:** Users link banks via Teller Connect → enrollment saved to DB → ARQ worker syncs accounts/balances/transactions on schedule → frontend reads from backend API.
 
