@@ -144,12 +144,14 @@ struct ConnectionsView: View {
       if !model.active.isEmpty {
         Section {
           ForEach(model.active) { enrollment in
-            EnrollmentRow(enrollment: enrollment)
-              .swipeActions {
-                Button("Disconnect", role: .destructive) {
-                  pendingDisconnect = enrollment
-                }
+            EnrollmentRow(enrollment: enrollment) {
+              pendingDisconnect = enrollment
+            }
+            .swipeActions {
+              Button("Disconnect", role: .destructive) {
+                pendingDisconnect = enrollment
               }
+            }
           }
         } footer: {
           Text("Balances and transactions sync on a schedule.")
@@ -170,8 +172,12 @@ struct ConnectionsView: View {
 
 /// One enrollment: initial avatar, name, status line, Active badge — the
 /// native translation of the web's connection row + InstitutionLogo fallback.
+/// `onDisconnect` (active rows only) adds a visible affordance — an ellipsis
+/// menu — because swipe actions alone are undiscoverable (the web shows an
+/// explicit Disconnect button).
 struct EnrollmentRow: View {
   let enrollment: Enrollment
+  var onDisconnect: (() -> Void)?
 
   private var isActive: Bool { enrollment.disconnectedAt == nil }
 
@@ -219,6 +225,19 @@ struct EnrollmentRow: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
         .background(Theme.gain.opacity(0.12), in: Capsule())
+      }
+      if let onDisconnect {
+        Menu {
+          Button("Disconnect", systemImage: "bolt.slash", role: .destructive) {
+            onDisconnect()
+          }
+        } label: {
+          Image(systemName: "ellipsis")
+            .foregroundStyle(.secondary)
+            .frame(width: 28, height: 28)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Options for \(enrollment.institutionName)")
       }
     }
   }
