@@ -6,8 +6,8 @@ struct ChatView: View {
   @State private var draft = ""
   @State private var historyPresented = false
 
-  init(client: AgentClient) {
-    _model = State(initialValue: ChatViewModel(client: client))
+  init(client: AgentClient, backend: BackendClient) {
+    _model = State(initialValue: ChatViewModel(client: client, backend: backend))
   }
 
   var body: some View {

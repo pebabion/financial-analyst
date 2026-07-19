@@ -62,3 +62,6 @@ DerivedData/
 
 # XcodeGen output (source of truth is project.yml)
 ios/Financier/Financier.xcodeproj/
+
+# XcodeGen-generated Info.plist (source of truth is project.yml)
+ios/Financier/Info.plist

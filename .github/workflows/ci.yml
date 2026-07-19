@@ -211,6 +211,26 @@ jobs:
           timeout 90 bash -c 'until curl -sf localhost:2024/ok >/dev/null; do sleep 1; done' || (cat /tmp/lg.log; exit 1)
       - run: RUN_PLATFORM_E2E=1 pytest tests/test_platform_e2e.py -q --no-cov
 
+  ios:
+    name: iOS (FinancierKit)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      # The drift lock only locks if CI regenerates: a backend schema change
+      # must produce a fixture diff here, failing the build until the Swift
+      # models (and committed fixtures) are updated together.
+      - name: Regenerate schema fixtures and fail on drift
+        run: |
+          pip install pydantic
+          python backend/scripts/export_ios_fixtures.py
+          git diff --exit-code ios/FinancierKit/Tests/FinancierKitTests/Fixtures/backend
+      - name: FinancierKit tests
+        working-directory: ios/FinancierKit
+        run: swift test
+
   backend-lint:
     name: Backend Lint
     runs-on: ubuntu-latest

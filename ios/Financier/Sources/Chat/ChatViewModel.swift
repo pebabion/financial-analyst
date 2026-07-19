@@ -32,10 +32,12 @@ final class ChatViewModel {
 
   private(set) var threadID: String?
   private let client: AgentClient
+  private let backend: BackendClient
   private var streamTask: Task<Void, Never>?
 
-  init(client: AgentClient) {
+  init(client: AgentClient, backend: BackendClient) {
     self.client = client
+    self.backend = backend
   }
 
   // ── Sending & streaming ─────────────────────────────────────────
@@ -90,7 +92,11 @@ final class ChatViewModel {
 
   func loadHistory() async {
     do {
-      threads = try await client.searchThreads(limit: 50)
+      // Scope history to the active environment (server auth filters by
+      // owner only; unscoped search interleaves sandbox and live threads).
+      // If settings can't be fetched, show everything rather than nothing.
+      let environment = try? await backend.settings().tellerEnvironment.rawValue
+      threads = try await client.searchThreads(limit: 50, environment: environment)
     } catch {
       errorMessage = friendly(error)
     }

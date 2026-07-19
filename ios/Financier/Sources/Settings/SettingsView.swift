@@ -141,6 +141,9 @@ struct SettingsView: View {
   }
 
   #if DEBUG
+    /// Diagnostic, not a data dump: claim NAMES only (values redacted —
+    /// unified logs and screenshots persist), plus the one boolean that
+    /// matters for native-token auth: whether `azp` is present.
     private var debugSection: some View {
       Section("Debug") {
         Button("Dump token claims") {
@@ -151,9 +154,9 @@ struct SettingsView: View {
               claimsDump = "no session token"
               return
             }
-            claimsDump = claims.sorted { $0.key < $1.key }
-              .map { "\($0.key): \($0.value)" }
-              .joined(separator: "\n")
+            let keys = claims.keys.sorted().joined(separator: ", ")
+            claimsDump =
+              "claims: \(keys)\nazp: \(claims["azp"] == nil ? "absent" : "present")"
           }
         }
         if let claimsDump {

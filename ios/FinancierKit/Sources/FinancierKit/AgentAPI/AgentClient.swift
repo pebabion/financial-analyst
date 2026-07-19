@@ -13,7 +13,7 @@ public struct AgentClient: Sendable {
   private let tokens: any TokenProvider
   private let session: URLSession
 
-  public init(baseURL: URL, tokenProvider: any TokenProvider, session: URLSession = .shared) {
+  public init(baseURL: URL, tokenProvider: any TokenProvider, session: URLSession = .financier) {
     self.baseURL = baseURL
     self.tokens = tokenProvider
     self.session = session
@@ -25,9 +25,19 @@ public struct AgentClient: Sendable {
     try await send("POST", "threads", body: EmptyBody())
   }
 
-  /// Thread history, newest first. Owner filtering happens server-side.
-  public func searchThreads(limit: Int = 30, offset: Int = 0) async throws -> [AgentThread] {
-    try await send("POST", "threads/search", body: SearchBody(limit: limit, offset: offset))
+  /// Thread history, newest first. Owner filtering happens server-side;
+  /// pass `environment` to scope results to one Teller environment (the
+  /// server's auth filter is owner-only, so without it sandbox and live
+  /// histories interleave — the web client always sends it).
+  public func searchThreads(
+    limit: Int = 30, offset: Int = 0, environment: String? = nil
+  ) async throws -> [AgentThread] {
+    try await send(
+      "POST", "threads/search",
+      body: SearchBody(
+        limit: limit,
+        offset: offset,
+        metadata: environment.map { ["environment": $0] }))
   }
 
   public func deleteThread(id: String) async throws {
@@ -95,6 +105,7 @@ public struct AgentClient: Sendable {
   private struct SearchBody: Encodable {
     let limit: Int
     let offset: Int
+    let metadata: [String: String]?
   }
 
   private struct RunMessage: Encodable {
