@@ -16,22 +16,33 @@ struct ClerkTokenProvider: TokenProvider {
   }
 }
 
-#if DEBUG
-  /// Decodes a JWT's payload without verifying it — DEBUG-only, for inspecting
-  /// what claims (especially `azp`) tokens minted by the native SDK carry.
-  /// The empirical check behind the azp_permitted() change in PR #86.
-  enum TokenClaims {
-    static func decodePayload(_ jwt: String) -> [String: Any]? {
-      let segments = jwt.split(separator: ".")
-      guard segments.count == 3 else { return nil }
-      var base64 = String(segments[1])
-        .replacingOccurrences(of: "-", with: "+")
-        .replacingOccurrences(of: "_", with: "/")
-      while base64.count % 4 != 0 { base64 += "=" }
-      guard let data = Data(base64Encoded: base64),
-        let object = try? JSONSerialization.jsonObject(with: data)
-      else { return nil }
-      return object as? [String: Any]
-    }
+/// Reads the app's own session-token claims WITHOUT verifying them — for
+/// display decisions only (the plan badge, greying the locked Live
+/// environment; the iOS counterpart of the web's `useAuth().has()`).
+/// Authorization is always the server's job: a tampered claim here changes
+/// pixels, not access.
+enum SessionClaims {
+  static func decodePayload(_ jwt: String) -> [String: Any]? {
+    let segments = jwt.split(separator: ".")
+    guard segments.count == 3 else { return nil }
+    var base64 = String(segments[1])
+      .replacingOccurrences(of: "-", with: "+")
+      .replacingOccurrences(of: "_", with: "/")
+    while base64.count % 4 != 0 { base64 += "=" }
+    guard let data = Data(base64Encoded: base64),
+      let object = try? JSONSerialization.jsonObject(with: data)
+    else { return nil }
+    return object as? [String: Any]
   }
-#endif
+
+  /// Clerk Billing plans from the `pla` claim (`"u:free,u:pro"` form) —
+  /// mirrors backend/app/core/entitlements.py's parsing.
+  static func plans(in jwt: String) -> Set<String> {
+    guard let pla = decodePayload(jwt)?["pla"] as? String else { return [] }
+    return Set(pla.split(separator: ",").map(String.init).filter { !$0.isEmpty })
+  }
+
+  static func hasProPlan(_ jwt: String) -> Bool {
+    plans(in: jwt).contains("u:pro")
+  }
+}

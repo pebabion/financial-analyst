@@ -3,7 +3,8 @@ import SwiftUI
 import TellerKit
 
 /// Hosts Teller Connect for one linking session; exists only while a config
-/// is active (see ConnectionsView.background).
+/// is active (see ConnectionsView.background) — TellerKit force-decodes its
+/// remote config the moment its modifier is in the hierarchy.
 private struct TellerConnectHost: View {
   let config: Teller.Config
   @State private var presented = false
@@ -15,22 +16,39 @@ private struct TellerConnectHost: View {
   }
 }
 
+/// Bank connections, at parity with the web's Connections page: active
+/// enrollments with status badges, a separate grayed section for
+/// disconnected ones, institution initial avatars, and Teller Connect
+/// linking scoped to the active environment (read live from SessionStore,
+/// not captured at navigation time).
 struct ConnectionsView: View {
+  @Environment(SessionStore.self) private var session
   @State private var model: ConnectionsViewModel
-  @State private var pendingDeletion: Enrollment?
+  @State private var pendingDisconnect: Enrollment?
 
-  init(backend: BackendClient, environment: TellerEnvironment) {
-    _model = State(initialValue: ConnectionsViewModel(backend: backend, environment: environment))
+  init(backend: BackendClient) {
+    _model = State(initialValue: ConnectionsViewModel(backend: backend))
   }
 
   var body: some View {
     Group {
-      if model.loading && model.enrollments.isEmpty {
-        ProgressView()
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
-      } else if model.enrollments.isEmpty {
+      switch model.loadState {
+      case .loading:
+        loadingList
+      case .failed:
+        ContentUnavailableView {
+          Label("Couldn't load connections", systemImage: "wifi.exclamationmark")
+        } description: {
+          Text("Check your connection and try again.")
+        } actions: {
+          Button("Retry") {
+            Task { await model.load() }
+          }
+          .buttonStyle(.borderedProminent)
+        }
+      case .loaded where model.enrollments.isEmpty:
         emptyState
-      } else {
+      case .loaded:
         list
       }
     }
@@ -38,17 +56,14 @@ struct ConnectionsView: View {
     .toolbar {
       ToolbarItem(placement: .topBarTrailing) {
         Button {
-          Task { await model.beginLinking() }
+          Task { await model.beginLinking(environment: session.environment) }
         } label: {
           Image(systemName: "plus")
         }
-        .accessibilityLabel("Link a bank")
+        .accessibilityLabel("Connect a bank")
       }
     }
     .background {
-      // TellerKit's modifier force-decodes its remote config the moment it's
-      // in the hierarchy (`try!` in ConnectViewController) — a placeholder
-      // appId crashes the app. Mount it only when a real config exists.
       if let config = model.connectConfig {
         TellerConnectHost(config: config)
           .id(model.connectSessionID)
@@ -57,12 +72,13 @@ struct ConnectionsView: View {
     .task { await model.load() }
     .refreshable { await model.load() }
     .alert(
-      "Remove \(pendingDeletion?.institutionName ?? "connection")?",
-      isPresented: Binding(get: { pendingDeletion != nil }, set: { if !$0 { pendingDeletion = nil } })
+      "Disconnect \(pendingDisconnect?.institutionName ?? "bank")?",
+      isPresented: Binding(
+        get: { pendingDisconnect != nil }, set: { if !$0 { pendingDisconnect = nil } })
     ) {
-      Button("Remove", role: .destructive) {
-        if let enrollment = pendingDeletion {
-          Task { await model.delete(enrollment) }
+      Button("Disconnect", role: .destructive) {
+        if let enrollment = pendingDisconnect {
+          Task { await model.disconnect(enrollment) }
         }
       }
       Button("Cancel", role: .cancel) {}
@@ -70,7 +86,7 @@ struct ConnectionsView: View {
       Text("Synced accounts and transactions from this bank will no longer update.")
     }
     .overlay(alignment: .bottom) {
-      if let error = model.errorMessage {
+      if let error = model.actionError {
         Label(error, systemImage: "exclamationmark.triangle.fill")
           .font(.footnote)
           .foregroundStyle(Theme.loss)
@@ -79,11 +95,42 @@ struct ConnectionsView: View {
           .padding()
           .task {
             try? await Task.sleep(for: .seconds(5))
-            model.errorMessage = nil
+            model.actionError = nil
           }
       }
     }
     .sensoryFeedback(.success, trigger: model.syncTriggered)
+  }
+
+  // ── States ──────────────────────────────────────────────────────
+
+  private var loadingList: some View {
+    List {
+      ForEach(0..<3, id: \.self) { _ in
+        EnrollmentRow(
+          enrollment: Enrollment(
+            id: "placeholder", institutionName: "Placeholder Bank",
+            createdAt: Date(), disconnectedAt: nil))
+      }
+    }
+    .redacted(reason: .placeholder)
+    .disabled(true)
+  }
+
+  private var emptyState: some View {
+    ContentUnavailableView {
+      Label("No banks linked", systemImage: "building.columns")
+    } description: {
+      Text(
+        session.environment == .sandbox
+          ? "Connect one of Teller's simulated banks to explore with demo data."
+          : "Connect a bank to start syncing your accounts.")
+    } actions: {
+      Button("Connect a bank") {
+        Task { await model.beginLinking(environment: session.environment) }
+      }
+      .buttonStyle(.borderedProminent)
+    }
   }
 
   private var list: some View {
@@ -93,49 +140,86 @@ struct ConnectionsView: View {
           .font(.footnote)
           .foregroundStyle(Theme.gain)
       }
-      ForEach(model.enrollments) { enrollment in
-        HStack(spacing: 12) {
-          Image(systemName: "building.columns.fill")
-            .font(.title3)
-            .foregroundStyle(Theme.tint)
-            .frame(width: 36, height: 36)
-            .background(Theme.tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
-          VStack(alignment: .leading, spacing: 2) {
-            Text(enrollment.institutionName)
-              .font(.body.weight(.medium))
-            Text("Connected \(enrollment.createdAt, format: .relative(presentation: .named))")
-              .font(.footnote)
-              .foregroundStyle(.secondary)
+
+      if !model.active.isEmpty {
+        Section {
+          ForEach(model.active) { enrollment in
+            EnrollmentRow(enrollment: enrollment)
+              .swipeActions {
+                Button("Disconnect", role: .destructive) {
+                  pendingDisconnect = enrollment
+                }
+              }
           }
-          Spacer()
-          if enrollment.disconnectedAt != nil {
-            Text("Disconnected")
-              .font(.caption.weight(.medium))
-              .foregroundStyle(Theme.loss)
-              .padding(.horizontal, 8)
-              .padding(.vertical, 4)
-              .background(Theme.loss.opacity(0.12), in: Capsule())
-          }
+        } footer: {
+          Text("Balances and transactions sync on a schedule.")
         }
-        .swipeActions {
-          Button("Remove", role: .destructive) {
-            pendingDeletion = enrollment
+      }
+
+      if !model.disconnected.isEmpty {
+        Section("Disconnected") {
+          ForEach(model.disconnected) { enrollment in
+            EnrollmentRow(enrollment: enrollment)
+              .opacity(0.6)
           }
         }
       }
     }
   }
+}
 
-  private var emptyState: some View {
-    ContentUnavailableView {
-      Label("No banks linked", systemImage: "building.columns")
-    } description: {
-      Text("Link a bank to sync accounts, balances, and transactions.")
-    } actions: {
-      Button("Link a bank") {
-        Task { await model.beginLinking() }
+/// One enrollment: initial avatar, name, status line, Active badge — the
+/// native translation of the web's connection row + InstitutionLogo fallback.
+struct EnrollmentRow: View {
+  let enrollment: Enrollment
+
+  private var isActive: Bool { enrollment.disconnectedAt == nil }
+
+  private static let stopWords: Set<String> = ["of", "the", "and", "for", "&"]
+
+  /// Up to two initials, skipping connector words: "Bank of America" → "BA".
+  private var initials: String {
+    let words = enrollment.institutionName.split(separator: " ").map(String.init)
+    let meaningful = words.filter { !Self.stopWords.contains($0.lowercased()) }
+    let source = meaningful.isEmpty ? words : meaningful
+    return source.prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
+  }
+
+  var body: some View {
+    HStack(spacing: 12) {
+      RoundedRectangle(cornerRadius: 8)
+        .fill(isActive ? Theme.tint.opacity(0.12) : Color.gray.opacity(0.15))
+        .frame(width: 36, height: 36)
+        .overlay {
+          Text(initials.isEmpty ? "•" : initials)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(isActive ? Theme.tint : Color.secondary)
+        }
+      VStack(alignment: .leading, spacing: 2) {
+        Text(enrollment.institutionName)
+          .font(.body.weight(.medium))
+        if let disconnectedAt = enrollment.disconnectedAt {
+          Text("Disconnected \(disconnectedAt, format: .relative(presentation: .named))")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        } else {
+          Text("Connected \(enrollment.createdAt, format: .relative(presentation: .named))")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        }
       }
-      .buttonStyle(.borderedProminent)
+      Spacer()
+      if isActive {
+        HStack(spacing: 5) {
+          Circle().fill(Theme.gain).frame(width: 6, height: 6)
+          Text("Active")
+            .font(.caption.weight(.medium))
+            .foregroundStyle(Theme.gain)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(Theme.gain.opacity(0.12), in: Capsule())
+      }
     }
   }
 }

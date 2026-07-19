@@ -51,6 +51,11 @@ struct SignedOutView: View {
 struct SignedInView: View {
   enum Tab { case dashboard, chat, settings }
 
+  /// App-wide session state (environment + plan), the SettingsContext
+  /// equivalent — created once per signed-in session.
+  @State private var session = SessionStore(
+    backend: BackendClient(baseURL: AppConfig.backendBaseURL, tokenProvider: ClerkTokenProvider()))
+
   @State private var selection: Tab = {
     #if DEBUG
       // Headless verification: land where the harness asks.
@@ -85,13 +90,12 @@ struct SignedInView: View {
       .tabItem { Label("Chat", systemImage: "bubble.left.and.text.bubble.right") }
       .tag(Tab.chat)
 
-      SettingsView(
-        backend: BackendClient(
-          baseURL: AppConfig.backendBaseURL, tokenProvider: ClerkTokenProvider())
-      )
-      .tabItem { Label("Settings", systemImage: "gearshape") }
-      .tag(Tab.settings)
+      SettingsView()
+        .tabItem { Label("Settings", systemImage: "gearshape") }
+        .tag(Tab.settings)
     }
+    .environment(session)
+    .task { await session.load() }
   }
 
   /// Clerk everywhere — except DEBUG runs may point the AGENT at the local

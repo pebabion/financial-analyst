@@ -45,6 +45,13 @@ public struct Enrollment: Codable, Sendable, Equatable, Identifiable {
   public let institutionName: String
   public let createdAt: Date
   public let disconnectedAt: Date?
+
+  public init(id: String, institutionName: String, createdAt: Date, disconnectedAt: Date?) {
+    self.id = id
+    self.institutionName = institutionName
+    self.createdAt = createdAt
+    self.disconnectedAt = disconnectedAt
+  }
 }
 
 public struct CreateEnrollmentRequest: Encodable, Sendable, Equatable {

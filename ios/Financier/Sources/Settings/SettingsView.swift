@@ -2,13 +2,28 @@ import ClerkKit
 import FinancierKit
 import SwiftUI
 
+/// Settings, at parity with the web app's settings surface (Environment,
+/// Connections, Subscription/plan visibility, Appearance): account card,
+/// Demo/Live selection cards (Live locked without Pro — no purchase flow or
+/// link-out, per App Store rules), bank connections, sync, appearance, and
+/// sign out. Environment + plan live in the shared SessionStore.
 struct SettingsView: View {
   @Environment(Clerk.self) private var clerk
-  @State private var model: SettingsViewModel
+  @Environment(SessionStore.self) private var session
+  @AppStorage(AppearanceTheme.storageKey) private var appearanceRaw = AppearanceTheme.system
+    .rawValue
+
+  @State private var syncState: SyncState = .idle
+  @State private var proAlert = false
+  @State private var errorMessage: String?
   @State private var signOutConfirmation = false
   #if DEBUG
     @State private var claimsDump: String?
   #endif
+
+  private enum SyncState: Equatable {
+    case idle, running, done
+  }
 
   private enum Route: Hashable {
     case connections
@@ -24,16 +39,13 @@ struct SettingsView: View {
     return []
   }()
 
-  init(backend: BackendClient) {
-    _model = State(initialValue: SettingsViewModel(backend: backend))
-  }
-
   var body: some View {
     NavigationStack(path: $path) {
       List {
         accountSection
-        dataSection
         environmentSection
+        dataSection
+        appearanceSection
         #if DEBUG
           debugSection
         #endif
@@ -43,36 +55,39 @@ struct SettingsView: View {
       .navigationDestination(for: Route.self) { route in
         switch route {
         case .connections:
-          ConnectionsView(backend: model.backend, environment: model.environment)
+          ConnectionsView(backend: session.backend)
         }
       }
-      .task { await model.load() }
-      .alert("Live requires a Pro subscription", isPresented: $model.proRequiredAlert) {
+      .redacted(reason: session.loaded ? [] : .placeholder)
+      .task {
+        if !session.loaded { await session.load() }
+      }
+      .alert("Live requires a Pro subscription", isPresented: $proAlert) {
         Button("OK", role: .cancel) {}
       } message: {
-        Text("Your current plan includes the sandbox environment.")
+        Text("Your current plan includes the Demo environment.")
       }
       .alert(
         "Something went wrong",
         isPresented: Binding(
-          get: { model.errorMessage != nil },
-          set: { if !$0 { model.errorMessage = nil } })
+          get: { errorMessage != nil },
+          set: { if !$0 { errorMessage = nil } })
       ) {
         Button("OK", role: .cancel) {}
       } message: {
-        Text(model.errorMessage ?? "")
+        Text(errorMessage ?? "")
       }
     }
   }
 
-  // ── Sections ────────────────────────────────────────────────────
+  // ── Account ─────────────────────────────────────────────────────
 
   private var accountSection: some View {
-    Section("Account") {
+    Section {
       HStack(spacing: 12) {
         Circle()
           .fill(Theme.tint.opacity(0.15))
-          .frame(width: 40, height: 40)
+          .frame(width: 44, height: 44)
           .overlay {
             Text(initials)
               .font(.subheadline.weight(.semibold))
@@ -85,9 +100,62 @@ struct SettingsView: View {
             .font(.footnote)
             .foregroundStyle(.secondary)
         }
+        Spacer()
+        PlanBadge(hasPro: session.hasPro)
+      }
+    } footer: {
+      if !session.hasPro {
+        Text("The free plan includes the Demo environment.")
       }
     }
   }
+
+  // ── Environment ─────────────────────────────────────────────────
+
+  private var environmentSection: some View {
+    Section {
+      EnvironmentCard(
+        title: "Demo",
+        description: "Explore the platform with simulated bank data. No real accounts needed.",
+        systemImage: "testtube.2",
+        isSelected: session.environment == .sandbox,
+        isLocked: false
+      ) {
+        Task { await select(.sandbox) }
+      }
+
+      EnvironmentCard(
+        title: "Live",
+        description: "Connect your real bank accounts and view actual financial data.",
+        systemImage: "checkmark.shield",
+        isSelected: session.environment == .production,
+        isLocked: !session.hasPro
+      ) {
+        if session.hasPro {
+          Task { await select(.production) }
+        } else {
+          proAlert = true
+        }
+      }
+    } header: {
+      Text("Environment")
+    } footer: {
+      Text("Choose which data this workspace uses.")
+    }
+  }
+
+  private func select(_ environment: TellerEnvironment) async {
+    switch await session.setEnvironment(environment) {
+    case .changed:
+      break
+    case .requiresPro:
+      proAlert = true
+    case .failed:
+      errorMessage = "Couldn't switch environments."
+    }
+  }
+
+  // ── Data ────────────────────────────────────────────────────────
 
   private var dataSection: some View {
     Section("Data") {
@@ -96,12 +164,12 @@ struct SettingsView: View {
       }
 
       Button {
-        Task { await model.syncNow() }
+        Task { await syncNow() }
       } label: {
         HStack {
           Label("Sync now", systemImage: "arrow.triangle.2.circlepath")
           Spacer()
-          switch model.syncState {
+          switch syncState {
           case .idle:
             EmptyView()
           case .running:
@@ -112,44 +180,70 @@ struct SettingsView: View {
           }
         }
       }
-      .disabled(model.syncState == .running)
+      .disabled(syncState == .running)
       .foregroundStyle(.primary)
     }
   }
 
-  private var environmentSection: some View {
-    Section {
-      Picker(
-        "Environment",
-        selection: Binding(
-          get: { model.environment },
-          set: { new in Task { await model.setEnvironment(new) } })
-      ) {
-        Text("Sandbox").tag(TellerEnvironment.sandbox)
-        Text("Live").tag(TellerEnvironment.production)
-      }
-      .pickerStyle(.segmented)
-      .disabled(!model.loaded || model.switchingEnvironment)
-    } header: {
-      Text("Environment")
-    } footer: {
-      Text(
-        model.environment == .sandbox
-          ? "Sandbox uses Teller's test banks — safe to explore, no real data."
-          : "Live syncs data from your real bank connections.")
+  private func syncNow() async {
+    syncState = .running
+    do {
+      try await session.backend.triggerSync()
+      syncState = .done
+      try? await Task.sleep(for: .seconds(3))
+      if syncState == .done { syncState = .idle }
+    } catch {
+      syncState = .idle
+      errorMessage = "Couldn't start a sync."
     }
   }
 
+  // ── Appearance ──────────────────────────────────────────────────
+
+  private var appearanceSection: some View {
+    Section {
+      ForEach(AppearanceTheme.allCases) { theme in
+        Button {
+          appearanceRaw = theme.rawValue
+        } label: {
+          HStack(spacing: 12) {
+            Image(systemName: theme.systemImage)
+              .frame(width: 24)
+              .foregroundStyle(appearanceRaw == theme.rawValue ? Theme.tint : Color.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+              Text(theme.label)
+                .foregroundStyle(.primary)
+              Text(theme.description)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            }
+            Spacer()
+            if appearanceRaw == theme.rawValue {
+              Image(systemName: "checkmark")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Theme.tint)
+            }
+          }
+        }
+      }
+    } header: {
+      Text("Appearance")
+    } footer: {
+      Text("Choose how Financier looks to you.")
+    }
+  }
+
+  // ── Debug / sign out ────────────────────────────────────────────
+
   #if DEBUG
     /// Diagnostic, not a data dump: claim NAMES only (values redacted —
-    /// unified logs and screenshots persist), plus the one boolean that
-    /// matters for native-token auth: whether `azp` is present.
+    /// unified logs and screenshots persist), plus whether `azp` is present.
     private var debugSection: some View {
       Section("Debug") {
         Button("Dump token claims") {
           Task {
             guard let jwt = try? await ClerkTokenProvider().token(),
-              let claims = TokenClaims.decodePayload(jwt)
+              let claims = SessionClaims.decodePayload(jwt)
             else {
               claimsDump = "no session token"
               return
@@ -193,5 +287,72 @@ struct SettingsView: View {
     let parts = displayName.split(separator: " ")
     let letters = parts.prefix(2).compactMap(\.first)
     return letters.isEmpty ? "•" : String(letters).uppercased()
+  }
+}
+
+// ── Components ────────────────────────────────────────────────────
+
+struct PlanBadge: View {
+  let hasPro: Bool
+
+  var body: some View {
+    Text(hasPro ? "PRO" : "FREE")
+      .font(.caption2.weight(.bold))
+      .foregroundStyle(hasPro ? Theme.userBubbleText : Color.secondary)
+      .padding(.horizontal, 8)
+      .padding(.vertical, 4)
+      .background(hasPro ? AnyShapeStyle(Theme.mint) : AnyShapeStyle(.quaternary), in: Capsule())
+      .accessibilityLabel(hasPro ? "Pro plan" : "Free plan")
+  }
+}
+
+/// The web app's environment selection card, translated to native: icon,
+/// title + description, trailing checkmark when active, PRO badge when locked.
+struct EnvironmentCard: View {
+  let title: String
+  let description: String
+  let systemImage: String
+  let isSelected: Bool
+  let isLocked: Bool
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      HStack(alignment: .top, spacing: 12) {
+        Image(systemName: systemImage)
+          .font(.body)
+          .frame(width: 24)
+          .foregroundStyle(isSelected ? Theme.tint : Color.secondary)
+          .padding(.top, 2)
+        VStack(alignment: .leading, spacing: 2) {
+          HStack(spacing: 8) {
+            Text(title)
+              .font(.body.weight(.medium))
+              .foregroundStyle(isLocked ? .secondary : .primary)
+            if isLocked {
+              Text("PRO")
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(.quaternary, in: Capsule())
+            }
+          }
+          Text(description)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        Spacer()
+        if isSelected {
+          Image(systemName: "checkmark.circle.fill")
+            .foregroundStyle(Theme.tint)
+            .padding(.top, 2)
+        }
+      }
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityAddTraits(isSelected ? .isSelected : [])
   }
 }

@@ -7,10 +7,18 @@ import TellerKit
 @Observable
 final class ConnectionsViewModel {
   private(set) var enrollments: [Enrollment] = []
-  private(set) var loading = false
+  private(set) var loadState: LoadState = .loading
   private(set) var linking = false
   private(set) var syncTriggered = false
-  var errorMessage: String?
+  /// Transient action errors (disconnect/link failures) — load failures use
+  /// loadState so the screen can offer a real retry instead of a toast.
+  var actionError: String?
+
+  enum LoadState: Equatable {
+    case loading
+    case loaded
+    case failed
+  }
 
   /// Non-nil while the Teller Connect sheet should be presented.
   var connectConfig: Teller.Config?
@@ -18,45 +26,43 @@ final class ConnectionsViewModel {
   private(set) var connectSessionID = UUID()
 
   private let backend: BackendClient
-  private let environment: TellerEnvironment
 
-  init(backend: BackendClient, environment: TellerEnvironment) {
+  var active: [Enrollment] { enrollments.filter { $0.disconnectedAt == nil } }
+  var disconnected: [Enrollment] { enrollments.filter { $0.disconnectedAt != nil } }
+
+  init(backend: BackendClient) {
     self.backend = backend
-    self.environment = environment
   }
 
   func load() async {
-    loading = true
-    defer { loading = false }
+    if enrollments.isEmpty { loadState = .loading }
     do {
       enrollments = try await backend.connections()
-      errorMessage = nil
+      loadState = .loaded
     } catch {
-      errorMessage = "Couldn't load connections."
+      if enrollments.isEmpty { loadState = .failed }
     }
   }
 
-  func delete(_ enrollment: Enrollment) async {
+  func disconnect(_ enrollment: Enrollment) async {
     do {
       try await backend.deleteConnection(id: enrollment.id)
-      enrollments.removeAll { $0.id == enrollment.id }
+      await load()
     } catch {
-      errorMessage = "Couldn't remove \(enrollment.institutionName)."
+      actionError = "Couldn't disconnect \(enrollment.institutionName)."
     }
   }
 
   // ── Teller Connect ──────────────────────────────────────────────
 
-  /// The user's app environment maps to Teller's: sandbox → sandbox; live →
+  /// The user's app environment maps to Teller's: Demo → sandbox; Live →
   /// the tier in AppConfig (development by default — free, real banks),
   /// mirroring the web's useTellerConnect.
-  private var tellerEnvironment: Teller.Config.Environment {
-    environment == .sandbox ? .sandbox : AppConfig.tellerLiveEnvironment
-  }
-
-  func beginLinking() async {
+  func beginLinking(environment: TellerEnvironment) async {
     do {
       let applicationId = try await backend.tellerConnectConfig().applicationId
+      let tellerEnvironment: Teller.Config.Environment =
+        environment == .sandbox ? .sandbox : AppConfig.tellerLiveEnvironment
       connectSessionID = UUID()
       connectConfig = Teller.Config(
         appId: applicationId,
@@ -71,7 +77,7 @@ final class ConnectionsViewModel {
             await self.save(authorization)
           case .failure(let error):
             self.connectConfig = nil
-            self.errorMessage = error.message
+            self.actionError = error.message
           case .exit:
             self.connectConfig = nil
           default:
@@ -80,7 +86,7 @@ final class ConnectionsViewModel {
         }
       }
     } catch {
-      errorMessage = "Couldn't start bank linking. Is the backend reachable?"
+      actionError = "Couldn't start bank linking. Is the backend reachable?"
     }
   }
 
@@ -104,7 +110,7 @@ final class ConnectionsViewModel {
       syncTriggered = true
       await load()
     } catch {
-      errorMessage = "Linked with your bank, but saving the connection failed. Try again."
+      actionError = "Linked with your bank, but saving the connection failed. Try again."
     }
   }
 }
