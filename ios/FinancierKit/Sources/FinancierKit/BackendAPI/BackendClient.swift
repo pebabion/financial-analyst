@@ -8,7 +8,7 @@ public struct BackendClient: Sendable {
   private let tokens: any TokenProvider
   private let session: URLSession
 
-  public init(baseURL: URL, tokenProvider: any TokenProvider, session: URLSession = .shared) {
+  public init(baseURL: URL, tokenProvider: any TokenProvider, session: URLSession = .financier) {
     self.baseURL = baseURL
     self.tokens = tokenProvider
     self.session = session
