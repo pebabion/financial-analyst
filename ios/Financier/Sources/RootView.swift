@@ -1,9 +1,54 @@
+import ClerkKit
+import ClerkKitUI
 import FinancierKit
 import SwiftUI
 
-/// M1 shell: tab scaffold with placeholders. Real features land per milestone
-/// (M2 dashboard, M3 connections, M4 chat) — each placeholder names its slice.
+/// Auth gate + M1 tab shell. Signed out → Clerk's prebuilt AuthView; signed
+/// in → the app tabs. Feature placeholders name their milestone (M2 dashboard,
+/// M4 chat).
 struct RootView: View {
+  @Environment(Clerk.self) private var clerk
+
+  var body: some View {
+    if clerk.user != nil {
+      SignedInView()
+    } else {
+      SignedOutView()
+    }
+  }
+}
+
+struct SignedOutView: View {
+  @State private var authIsPresented = false
+
+  var body: some View {
+    VStack(spacing: 16) {
+      Spacer()
+      Image(systemName: "chart.pie.fill")
+        .font(.system(size: 56))
+        .foregroundStyle(.tint)
+      Text("Financier")
+        .font(.largeTitle.bold())
+      Text("Your accounts, balances, and a finance agent that knows your data.")
+        .font(.callout)
+        .foregroundStyle(.secondary)
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, 32)
+      Spacer()
+      Button("Sign in") {
+        authIsPresented = true
+      }
+      .buttonStyle(.borderedProminent)
+      .controlSize(.large)
+      .padding(.bottom, 32)
+    }
+    .sheet(isPresented: $authIsPresented) {
+      AuthView()
+    }
+  }
+}
+
+struct SignedInView: View {
   var body: some View {
     TabView {
       PlaceholderView(
@@ -20,12 +65,8 @@ struct RootView: View {
       )
       .tabItem { Label("Chat", systemImage: "bubble.left.and.text.bubble.right") }
 
-      PlaceholderView(
-        title: "Settings",
-        systemImage: "gearshape",
-        note: "Environment toggle and appearance arrive in M5."
-      )
-      .tabItem { Label("Settings", systemImage: "gearshape") }
+      SettingsView()
+        .tabItem { Label("Settings", systemImage: "gearshape") }
     }
   }
 }
@@ -42,11 +83,12 @@ struct PlaceholderView: View {
       } description: {
         Text(note)
       }
-      .navigationTitle(ChatTitle.from(title))  // exercises the FinancierKit import
+      .navigationTitle(title)
     }
   }
 }
 
 #Preview {
   RootView()
+    .environment(Clerk.shared)
 }

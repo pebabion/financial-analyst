@@ -9,6 +9,11 @@ options:
 packages:
   FinancierKit:
     path: ../FinancierKit
+  Clerk:
+    url: https://github.com/clerk/clerk-ios
+    # Exact pin: the generated project (and its Package.resolved) is
+    # untracked, so a range would let every machine resolve a different SDK.
+    exactVersion: 1.3.2
 targets:
   Financier:
     type: application
@@ -17,15 +22,51 @@ targets:
       - Sources
     dependencies:
       - package: FinancierKit
+      - package: Clerk
+        product: ClerkKit
+      - package: Clerk
+        product: ClerkKitUI
+    # Release must ship the production Clerk instance key — pk_test_ tokens
+    # will not verify against a backend configured for the pk_live_ instance.
+    # Inject via env when archiving: FINANCIER_CLERK_LIVE_KEY=pk_live_… ;
+    # the preBuildScript fails Release builds when it's absent.
+    preBuildScripts:
+      - name: Guard release Clerk key
+        basedOnDependencyAnalysis: false
+        script: |
+          if [ "${CONFIGURATION}" = "Release" ]; then
+            case "${CLERK_PUBLISHABLE_KEY}" in
+              pk_live_*) ;;
+              *) echo "error: Release requires a pk_live_ Clerk key (set FINANCIER_CLERK_LIVE_KEY)"; exit 1 ;;
+            esac
+          fi
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.pebabion.financier
-        GENERATE_INFOPLIST_FILE: YES
         CURRENT_PROJECT_VERSION: 1
         MARKETING_VERSION: 0.1.0
         SWIFT_VERSION: "6.0"
         SWIFT_STRICT_CONCURRENCY: complete
         TARGETED_DEVICE_FAMILY: 1 # iPhone-only for v1
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
-        INFOPLIST_KEY_CFBundleDisplayName: Financier
+        # Simulator-only ad-hoc signing story (no Apple Developer team on dev
+        # machines): explicit entitlements so keychain works — the Clerk SDK
+        # persists its device/client token there; without an
+        # application-identifier entitlement every SecItem call fails (-34018)
+        # and sign-in dies with "You are signed out". Device/TestFlight builds
+        # sign with a real team and Xcode-derived entitlements instead
+        # (plus Associated Domains `webcredentials:` when passkeys arrive).
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]": Financier.entitlements
+        # Exposed to code via Info.plist (ClerkPublishableKey below).
+        CLERK_PUBLISHABLE_KEY: $(FINANCIER_CLERK_LIVE_KEY)
+      configs:
+        debug:
+          # Dev instance — a public client identifier (same key the web
+          # bundle ships via VITE_CLERK_PUBLISHABLE_KEY).
+          CLERK_PUBLISHABLE_KEY: pk_test_bm90YWJsZS1nb3BoZXItMjYuY2xlcmsuYWNjb3VudHMuZGV2JA
+    info:
+      path: Info.plist
+      properties:
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        CFBundleDisplayName: Financier
+        ClerkPublishableKey: $(CLERK_PUBLISHABLE_KEY)
