@@ -57,6 +57,7 @@ targets:
         SWIFT_VERSION: "6.0"
         SWIFT_STRICT_CONCURRENCY: complete
         TARGETED_DEVICE_FAMILY: 1 # iPhone-only for v1
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # Simulator-only ad-hoc signing story (no Apple Developer team on dev
         # machines): explicit entitlements so keychain works — the Clerk SDK
         # persists its device/client token there; without an
@@ -80,6 +81,14 @@ targets:
           # a local build — public, the same key the web dev build uses via
           # VITE_STRIPE_PUBLISHABLE_KEY. Left blank = bank-linking disabled.
           STRIPE_PUBLISHABLE_KEY: ""
+        release:
+          # Production instance (clerk.financier.pebabion.com) — the same public
+          # pk_live_ key the deployed web bundle ships and the prod backend
+          # verifies against. Baked so `just ios-release` archives without an
+          # env var; the guard build phase still fails if it isn't pk_live_.
+          # An env FINANCIER_CLERK_LIVE_KEY can still override via xcodebuild.
+          # (Stripe's pk_live is inherited from the base setting above.)
+          CLERK_PUBLISHABLE_KEY: pk_live_Y2xlcmsuZmluYW5jaWVyLnBlYmFiaW9uLmNvbSQ
     info:
       path: Info.plist
       properties:
@@ -93,3 +102,6 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: com.pebabion.financier.stripe
             CFBundleURLSchemes: [financier]
+        # Uses only standard HTTPS/OS crypto (exempt) — declare it so every
+        # TestFlight/App Store upload skips the export-compliance prompt.
+        ITSAppUsesNonExemptEncryption: false

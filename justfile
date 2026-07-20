@@ -160,6 +160,39 @@ ios-project:
 ios-test:
     cd ios/FinancierKit && swift test
 
+# Archive + export a signed Release .ipa for TestFlight/App Store.
+# Requires a paid Apple Developer team id (App Store Connect › Membership).
+# Automatic signing creates the distribution cert + profile on first run.
+# Usage: just ios-release ABCDE12345   → ios/Financier/build/export/Financier.ipa
+# Then `just ios-upload`, or drag the .ipa into Transporter. See docs/ios-release.md.
+ios-release team_id:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd ios/Financier
+    xcodegen
+    rm -rf build/Financier.xcarchive build/export
+    mkdir -p build
+    sed "s/__TEAM_ID__/{{team_id}}/" ExportOptions.plist > build/ExportOptions.plist
+    xcodebuild -project Financier.xcodeproj -scheme Financier \
+      -configuration Release -destination 'generic/platform=iOS' \
+      -archivePath build/Financier.xcarchive \
+      -allowProvisioningUpdates \
+      DEVELOPMENT_TEAM={{team_id}} CODE_SIGN_STYLE=Automatic \
+      clean archive
+    xcodebuild -exportArchive \
+      -archivePath build/Financier.xcarchive \
+      -exportOptionsPlist build/ExportOptions.plist \
+      -exportPath build/export \
+      -allowProvisioningUpdates
+    echo "✅ IPA ready:"; ls -1 build/export/*.ipa
+
+# Upload the exported .ipa to App Store Connect (TestFlight) via an
+# App Store Connect API key. Set FINANCIER_ASC_KEY_ID and FINANCIER_ASC_ISSUER_ID;
+# place AuthKey_<KEYID>.p8 in ~/.appstoreconnect/private_keys/. See docs/ios-release.md.
+ios-upload:
+    xcrun altool --upload-app -f ios/Financier/build/export/Financier.ipa -t ios \
+      --apiKey "$FINANCIER_ASC_KEY_ID" --apiIssuer "$FINANCIER_ASC_ISSUER_ID"
+
 # Run all tests
 test: frontend-test backend-test agent-test
 
