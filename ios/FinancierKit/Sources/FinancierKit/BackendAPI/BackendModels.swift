@@ -45,6 +45,13 @@ public struct Enrollment: Codable, Sendable, Equatable, Identifiable {
   public let institutionName: String
   public let createdAt: Date
   public let disconnectedAt: Date?
+
+  public init(id: String, institutionName: String, createdAt: Date, disconnectedAt: Date?) {
+    self.id = id
+    self.institutionName = institutionName
+    self.createdAt = createdAt
+    self.disconnectedAt = disconnectedAt
+  }
 }
 
 public struct CreateEnrollmentRequest: Encodable, Sendable, Equatable {
@@ -61,6 +68,12 @@ public struct CreateEnrollmentRequest: Encodable, Sendable, Equatable {
     self.institutionId = institutionId
     self.institutionName = institutionName
   }
+}
+
+/// `GET /connections/config` — the Teller application id (a public client
+/// identifier) served by the backend so clients don't hardcode it.
+public struct TellerConnectConfig: Codable, Sendable, Equatable {
+  public let applicationId: String
 }
 
 public struct UserProfile: Codable, Sendable, Equatable {

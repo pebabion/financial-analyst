@@ -26,6 +26,9 @@ targets:
         product: ClerkKit
       - package: Clerk
         product: ClerkKitUI
+      # Teller Connect native bindings — vendored xcframework (see ios/Vendor/README.md)
+      - framework: ../Vendor/TellerKit.xcframework
+        embed: true
     # Release must ship the production Clerk instance key — pk_test_ tokens
     # will not verify against a backend configured for the pk_live_ instance.
     # Inject via env when archiving: FINANCIER_CLERK_LIVE_KEY=pk_live_… ;
