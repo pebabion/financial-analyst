@@ -79,6 +79,13 @@ VITE_CLERK_PUBLISHABLE_KEY=pk_live_...
 CLERK_SECRET_KEY=sk_live_...
 VITE_CLERK_PRO_PLAN_ID=cplan_...
 
+# Finance agent
+ANTHROPIC_API_KEY=sk-ant-...
+LINKUP_API_KEY=...
+LANGSMITH_API_KEY=lsv2_...
+# Password for the restricted chat_readonly database role.
+CHAT_DB_PASSWORD=<generate-a-strong-password>
+
 # Teller API
 TELLER_APPLICATION_ID=app_...
 VITE_TELLER_APPLICATION_ID=app_...
@@ -163,6 +170,13 @@ Set these in repo Settings → Secrets and variables → Actions:
 | `VITE_TELLER_APPLICATION_ID` | Teller application ID |
 | `VITE_CLERK_PRO_PLAN_ID` | Clerk Pro plan ID (production) |
 
+Server-only secrets such as `ANTHROPIC_API_KEY`, `LINKUP_API_KEY`,
+`LANGSMITH_API_KEY`, and `CHAT_DB_PASSWORD` live in
+`/opt/financial-analyst/.env` on the VPS. They are loaded directly into the
+agent container by Docker Compose and do not need to be duplicated in GitHub
+Actions secrets. CI uses mocked external API responses rather than live Linkup
+requests.
+
 ### How it works
 
 ```
@@ -219,6 +233,13 @@ docker compose restart backend
 docker compose restart worker
 ```
 
+After adding or rotating an agent environment variable, recreate the agent so
+Docker Compose loads the new value:
+
+```bash
+docker compose up -d --force-recreate agent
+```
+
 ### Run a migration manually
 
 ```bash
@@ -246,6 +267,10 @@ docker compose up -d --build
 | `VITE_TELLER_APPLICATION_ID` | Frontend | Teller app ID for Connect widget |
 | `VITE_CLERK_PRO_PLAN_ID` | Frontend | Clerk Pro plan ID for billing gate |
 | `CLERK_SECRET_KEY` | Backend | Clerk secret key for server-side API |
+| `ANTHROPIC_API_KEY` | Agent | Anthropic API key for the finance chat model |
+| `LINKUP_API_KEY` | Agent | Linkup API key for public-web search |
+| `LANGSMITH_API_KEY` | Agent | LangGraph Server license and LangSmith tracing key |
+| `CHAT_DB_PASSWORD` | Backend, Agent | Password for the restricted `chat_readonly` database role |
 | `TELLER_APPLICATION_ID` | Backend | Teller app ID |
 | `TELLER_ACCESS_TOKEN` | Backend | Legacy single-token (unused with enrollments) |
 | `TELLER_CERT_PATH` | Backend | Path to Teller mTLS certificate (inside container) |
