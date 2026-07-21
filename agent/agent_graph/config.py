@@ -30,6 +30,8 @@ class Settings(BaseSettings):
 
     ANTHROPIC_API_KEY: str = ""
     CHAT_MODEL: str = "claude-opus-4-8"
+    # Linkup Search API key used by the agent's public-web search tool.
+    LINKUP_API_KEY: str = ""
     # Password for the restricted `chat_readonly` DB login the SQL tool uses.
     # Role + RLS policies are owned and migrated by backend/ (app.core.rls).
     CHAT_DB_PASSWORD: str = ""
