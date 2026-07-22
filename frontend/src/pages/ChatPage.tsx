@@ -23,6 +23,7 @@ import {
 } from "@/components/chat/StepsTimeline"
 import { TableCard } from "@/components/chat/TableCard"
 import { ThreadRail } from "@/components/chat/ThreadRail"
+import { EnvironmentBadgeLink } from "@/components/EnvironmentBadge"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import { useSettings } from "@/contexts/SettingsContext"
@@ -316,7 +317,10 @@ export function ChatPage() {
       <ThreadRail {...railProps} />
 
       {/* Mobile: the rail is hidden <md, so history lives in a left drawer. */}
-      <div className="absolute top-4 left-2 z-10 md:hidden">
+      <div
+        data-slot="mobile-chat-toolbar"
+        className="absolute top-4 left-2 z-10 flex items-center gap-2 md:hidden"
+      >
         <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
           <SheetTrigger
             render={
@@ -346,6 +350,7 @@ export function ChatPage() {
             />
           </SheetContent>
         </Sheet>
+        <EnvironmentBadgeLink />
       </div>
 
       {!hasThread ? (
