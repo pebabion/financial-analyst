@@ -188,6 +188,26 @@ describe("ChatPage", () => {
     await waitFor(() => expect(mockSearch).toHaveBeenCalled())
   })
 
+  it("shows the active environment in desktop and mobile chat navigation", async () => {
+    const { container } = renderPage()
+
+    expect(
+      within(screen.getByTestId("thread-rail")).getByRole("link", {
+        name: "Demo environment — manage environment",
+      }),
+    ).toHaveAttribute("href", "/settings/environment")
+
+    const mobileToolbar = container.querySelector('[data-slot="mobile-chat-toolbar"]')
+    expect(mobileToolbar).not.toBeNull()
+    expect(
+      within(mobileToolbar as HTMLElement).getByRole("link", {
+        name: "Demo environment — manage environment",
+      }),
+    ).toHaveAttribute("href", "/settings/environment")
+
+    await waitFor(() => expect(mockSearch).toHaveBeenCalled())
+  })
+
   it("falls back to a generic greeting when the name is missing", async () => {
     mockUser = null
     renderPage()
@@ -360,7 +380,7 @@ describe("ChatPage", () => {
       streamStub({
         messages: [
           { id: "m1", type: "human", content: "chart it" },
-          { id: "m2", type: "ai", content: "Here you go:\n\n```chart\n" + spec + "\n```\n" },
+          { id: "m2", type: "ai", content: `Here you go:\n\n\`\`\`chart\n${spec}\n\`\`\`\n` },
         ],
       }),
     )

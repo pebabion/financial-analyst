@@ -7,6 +7,10 @@ vi.mock("@clerk/clerk-react", () => ({
   useClerk: () => ({ signOut: mockSignOut }),
 }))
 
+vi.mock("@/contexts/SettingsContext", () => ({
+  useSettings: () => ({ environment: "sandbox", loading: false }),
+}))
+
 vi.mock("react-router-dom", () => ({
   NavLink: ({
     children,
@@ -29,8 +33,14 @@ vi.mock("react-router-dom", () => ({
       {children}
     </a>
   ),
-  Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
-    <a href={to}>{children}</a>
+  Link: ({
+    children,
+    to,
+    ...props
+  }: { children: React.ReactNode; to: string } & React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
+    <a href={to} {...props}>
+      {children}
+    </a>
   ),
   Outlet: () => <div data-testid="outlet" />,
 }))
@@ -41,6 +51,9 @@ describe("SettingsLayout", () => {
   it("renders the heading and routed outlet", () => {
     render(<SettingsLayout />)
     expect(screen.getByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument()
+    expect(
+      screen.getByRole("link", { name: "Demo environment — manage environment" }),
+    ).toHaveAttribute("href", "/settings/environment")
     expect(screen.getByTestId("outlet")).toBeInTheDocument()
   })
 
