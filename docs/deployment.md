@@ -89,6 +89,7 @@ CHAT_DB_PASSWORD=<generate-a-strong-password>
 # Teller API
 TELLER_APPLICATION_ID=app_...
 VITE_TELLER_APPLICATION_ID=app_...
+VITE_TELLER_LIVE_ENVIRONMENT=production
 TELLER_ACCESS_TOKEN=CHANGE_ME
 TELLER_CERT_PATH=/certs/certificate.pem
 TELLER_KEY_PATH=/certs/private_key.pem
@@ -168,6 +169,7 @@ Set these in repo Settings → Secrets and variables → Actions:
 | `SSH_PRIVATE_KEY` | Private key for SSH access to the VPS (deploy user) |
 | `VITE_CLERK_PUBLISHABLE_KEY` | Clerk production publishable key |
 | `VITE_TELLER_APPLICATION_ID` | Teller application ID |
+| `VITE_TELLER_LIVE_ENVIRONMENT` | Teller environment used by the app's Live tier (`production`) |
 | `VITE_CLERK_PRO_PLAN_ID` | Clerk Pro plan ID (production) |
 
 Server-only secrets such as `ANTHROPIC_API_KEY`, `LINKUP_API_KEY`,
@@ -202,6 +204,7 @@ If you need to deploy without CI:
 cd frontend
 VITE_CLERK_PUBLISHABLE_KEY=pk_live_... \
 VITE_TELLER_APPLICATION_ID=app_... \
+VITE_TELLER_LIVE_ENVIRONMENT=production \
 VITE_CLERK_PRO_PLAN_ID=cplan_... \
 pnpm build
 
@@ -265,6 +268,7 @@ docker compose up -d --build
 |----------|---------|-------------|
 | `VITE_CLERK_PUBLISHABLE_KEY` | Frontend | Clerk publishable key (baked into JS at build time) |
 | `VITE_TELLER_APPLICATION_ID` | Frontend | Teller app ID for Connect widget |
+| `VITE_TELLER_LIVE_ENVIRONMENT` | Frontend | Teller environment used by Live (`development` by default; `production` for the paid tier) |
 | `VITE_CLERK_PRO_PLAN_ID` | Frontend | Clerk Pro plan ID for billing gate |
 | `CLERK_SECRET_KEY` | Backend | Clerk secret key for server-side API |
 | `ANTHROPIC_API_KEY` | Agent | Anthropic API key for the finance chat model |
