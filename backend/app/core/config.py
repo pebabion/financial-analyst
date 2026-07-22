@@ -39,6 +39,15 @@ class Settings(BaseSettings):
     TELLER_KEY_PATH: str = ""
     TELLER_BASE_URL: str = "https://api.teller.io"
 
+    # Plaid uses one client ID with a distinct secret per environment. Keeping
+    # both secrets explicit lets request-scoped Demo/Live selection choose the
+    # matching host and credential without a mutable global environment flag.
+    PLAID_CLIENT_ID: str = ""
+    PLAID_SANDBOX_SECRET: str = ""
+    PLAID_PRODUCTION_SECRET: str = ""
+    PLAID_REDIRECT_URI: str = ""
+    PLAID_WEBHOOK_URL: str = ""
+
     REDIS_URL: str = _default_redis_url()
 
     # Password for the restricted `chat_readonly` DB login the agent's SQL

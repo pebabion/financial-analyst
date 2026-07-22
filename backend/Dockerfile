@@ -6,7 +6,7 @@ COPY pyproject.toml .
 RUN pip install --no-cache-dir \
     fastapi uvicorn[standard] sqlalchemy alembic \
     psycopg2-binary pydantic pydantic-settings \
-    clerk-backend-api httpx arq redis
+    clerk-backend-api httpx arq redis 'plaid-python>=40.1.0,<41'
 
 COPY . .
 
