@@ -20,10 +20,24 @@ CENTS = 100
 _PAGE = 100
 
 
+def _syncable_account(db: Session, account_id: str, event: str) -> Account | None:
+    """The account, unless unknown or its enrollment was disconnected —
+    Stripe may keep pushing refreshes after a user disconnects app-side;
+    those must not write zombie rows."""
+    account = db.get(Account, account_id)
+    if account is None:
+        logger.warning("%s for unknown account %s", event, account_id)
+        return None
+    enrollment = db.get(Enrollment, account.enrollment_id)
+    if enrollment is not None and enrollment.disconnected_at is not None:
+        logger.info("%s ignored: enrollment disconnected for %s", event, account_id)
+        return None
+    return account
+
+
 def sync_transactions(db: Session, account_id: str) -> int:
     """Upsert all of Stripe's transactions for one account. Returns count."""
-    if db.get(Account, account_id) is None:
-        logger.warning("refreshed_transactions for unknown account %s", account_id)
+    if _syncable_account(db, account_id, "refreshed_transactions") is None:
         return 0
 
     client = stripe_client()
@@ -69,8 +83,7 @@ def _upsert_transaction(db: Session, account_id: str, txn, now: datetime) -> Non
 
 def sync_balance(db: Session, account_id: str) -> None:
     """Refresh our balance row from the account's latest balance object."""
-    if db.get(Account, account_id) is None:
-        logger.warning("refreshed_balance for unknown account %s", account_id)
+    if _syncable_account(db, account_id, "refreshed_balance") is None:
         return
     fc = stripe_client().v1.financial_connections.accounts.retrieve(account_id)
     balance = getattr(fc, "balance", None)

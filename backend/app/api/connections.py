@@ -1,3 +1,4 @@
+import logging
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException
@@ -6,9 +7,12 @@ from sqlalchemy.orm import Session
 from app.core.auth import CurrentClaims, CurrentUserId
 from app.core.database import CurrentDB
 from app.core.entitlements import effective_environment
-from app.models.banking import Enrollment
+from app.core.stripe_fc import is_configured, stripe_client
+from app.models.banking import Account, Enrollment
 from app.models.user import User
 from app.schemas.banking import EnrollmentResponse
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/connections", tags=["connections"])
 
@@ -51,5 +55,18 @@ def delete_connection(
     )
     if not enrollment:
         raise HTTPException(status_code=404, detail="Enrollment not found")
+
+    # Tell Stripe too, or it keeps the accounts subscribed and auto-refreshing
+    # (billed) forever. Best-effort: a Stripe hiccup must not block the local
+    # disconnect — an already-disconnected account raises and that's fine.
+    if is_configured():
+        accounts = db.query(Account).filter(Account.enrollment_id == enrollment.id).all()
+        client = stripe_client()
+        for account in accounts:
+            try:
+                client.v1.financial_connections.accounts.disconnect(account.id)
+            except Exception:
+                logger.warning("stripe disconnect failed for %s", account.id, exc_info=True)
+
     enrollment.disconnected_at = datetime.now(UTC)
     db.commit()

@@ -196,3 +196,30 @@ class TestBalanceAndConnectionEvents:
 
     def test_unrelated_events_are_acknowledged(self, client, stripe_mock):
         assert _post(client, _event("payment_intent.succeeded", "pi_1")).status_code == 200
+
+
+class TestDisconnectedEnrollmentIsIgnored:
+    def test_refresh_webhooks_write_nothing_after_disconnect(
+        self, client, db, stripe_account, stripe_mock
+    ):
+        """Stripe can keep pushing refreshes after an app-side disconnect;
+        they must not write zombie rows."""
+        enrollment = db.get(Enrollment, stripe_account.enrollment_id)
+        enrollment.disconnected_at = datetime.now(UTC)
+        db.commit()
+
+        assert (
+            _post(
+                client, _event("financial_connections.account.refreshed_transactions")
+            ).status_code
+            == 200
+        )
+        assert (
+            _post(client, _event("financial_connections.account.refreshed_balance")).status_code
+            == 200
+        )
+
+        assert db.get(Transaction, "fctxn_1") is None
+        assert db.get(Balance, ACCOUNT_ID) is None
+        stripe_mock.v1.financial_connections.transactions.list.assert_not_called()
+        stripe_mock.v1.financial_connections.accounts.retrieve.assert_not_called()
