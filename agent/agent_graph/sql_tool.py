@@ -38,6 +38,13 @@ def _json_value(value: Any) -> Any:
     return value
 
 
+def _sql_literal(value: str) -> str:
+    """A single-quoted SQL string literal with quotes escaped. Used only for
+    the SET LOCAL identity values (which cannot take bind params); inputs are
+    the verified user id and environment, never model output."""
+    return "'" + value.replace("'", "''") + "'"
+
+
 def _validate_select(query: str) -> str | None:
     """Allow exactly one SELECT (or WITH ... SELECT) statement, nothing else."""
     statements = [s for s in sqlparse.parse(query) if s.token_first(skip_cm=True) is not None]
@@ -97,13 +104,16 @@ def build_sql_tool(user_id: str, environment: str, database_url: str | None = No
             try:
                 conn.execute(text("SET TRANSACTION READ ONLY"))
                 conn.execute(text(f"SET LOCAL statement_timeout = {_STATEMENT_TIMEOUT_MS}"))
-                conn.execute(
-                    text(
-                        "SELECT set_config('app.current_user_id', :uid, true), "
-                        "set_config('app.current_env', :env, true)"
-                    ),
-                    {"uid": user_id, "env": environment},
-                )
+                # Set tenant identity with SET LOCAL *commands*, out of band from
+                # the model's query — never via set_config(), which the chat
+                # role has had revoked (see backend app.core.rls). SET cannot
+                # appear inside the single SELECT/WITH the model is allowed, so
+                # model-authored SQL has no way to reassign app.current_user_id /
+                # app.current_env and read another tenant's rows. SET takes no
+                # bind params, so the values are inlined as escaped literals;
+                # both come from the verified auth context, not model input.
+                conn.execute(text(f"SET LOCAL app.current_user_id = {_sql_literal(user_id)}"))
+                conn.execute(text(f"SET LOCAL app.current_env = {_sql_literal(environment)}"))
                 result = conn.execute(text(query))
                 columns = list(result.keys())
                 fetched = result.fetchmany(_MAX_ROWS + 1)
