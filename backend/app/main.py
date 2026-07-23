@@ -15,6 +15,9 @@ from app.api.stripe_webhook import router as stripe_webhook_router
 from app.api.users import router as users_router
 from app.core.config import settings
 
+# Uvicorn only configures its own loggers; without this, app-level INFO
+# lines (webhook sync results, refresh counts) never reach `docker logs`.
+logging.basicConfig(level=logging.INFO, format="%(levelname)s:%(name)s:%(message)s")
 logger = logging.getLogger(__name__)
 
 # Daily Stripe balance-refresh time (UTC). Transactions need no schedule at
