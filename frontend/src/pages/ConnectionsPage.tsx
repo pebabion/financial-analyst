@@ -75,11 +75,10 @@ export function ConnectionsPage() {
       ) : error ? (
         <ErrorState title="Couldn't load connections" message={error} onRetry={refresh} />
       ) : isEmpty ? (
-        <div className="flex flex-col items-center gap-4 rounded-xl border border-dashed py-12 text-center">
+        <div className="flex flex-col items-center rounded-xl border border-dashed py-12 text-center">
           <p className="max-w-sm type-body text-muted-foreground">
             No bank connections yet. Connect a bank to start syncing your accounts.
           </p>
-          <Button onClick={open}>Connect a bank</Button>
         </div>
       ) : (
         <div className="enter-fade flex flex-col gap-6">

@@ -105,7 +105,7 @@ describe("ConnectionsPage", () => {
     expect(screen.getByText("Bank of America")).toBeInTheDocument()
   })
 
-  it("has connect buttons in the header and the empty state", async () => {
+  it("shows a single connect button in the header", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       status: 200,
@@ -114,9 +114,7 @@ describe("ConnectionsPage", () => {
 
     render(<ConnectionsPage />)
 
-    await waitFor(() => {
-      expect(screen.getAllByRole("button", { name: /connect a bank/i }).length).toBeGreaterThan(1)
-    })
+    expect(await screen.findAllByRole("button", { name: /connect a bank/i })).toHaveLength(1)
   })
 
   it("shows a recoverable error state when the load fails", async () => {
