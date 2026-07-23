@@ -30,6 +30,19 @@ class ScriptedChatModel(BaseChatModel):
         return self
 
 
+def build_sql_placeholder():
+    """A stand-in SQL tool with the real tool's name — lets the tool-surface
+    test assemble the graph without a database."""
+    from langchain_core.tools import tool
+
+    @tool
+    def execute_postgres_sql_query(query: str) -> str:
+        """Run one read-only SELECT."""
+        return "{}"
+
+    return execute_postgres_sql_query
+
+
 def _config(identity: str = TEST_USER_ID, environment: str = "sandbox") -> dict:
     return {
         "configurable": {"langgraph_auth_user": {"identity": identity, "environment": environment}}
@@ -123,3 +136,50 @@ class TestBuildModel:
         assert model.thinking == {"type": "adaptive", "display": "summarized"}
         assert model.model == settings.CHAT_MODEL
         assert model.max_tokens == 8192
+
+
+class TestToolSurface:
+    """Lock the model's tool set to exactly the three we intend.
+
+    ``create_deep_agent`` injects a full built-in harness (filesystem tools, a
+    shell ``execute`` tool, a ``task`` subagent dispatcher). ``graph.py``'s
+    harness profile trims those away. If a deepagents bump or a refactor
+    silently re-exposes any of them to the model, this fails — the built-ins
+    are dead weight and needless prompt-injection surface for a read-only SQL
+    agent.
+    """
+
+    def test_model_sees_only_intended_tools(self, monkeypatch):
+        from langchain_anthropic import ChatAnthropic
+        from langchain_core.outputs import ChatGeneration, ChatResult
+
+        from agent_graph.config import settings
+
+        captured: dict[str, list[str]] = {}
+
+        class CaptureAnthropic(ChatAnthropic):
+            # Real ChatAnthropic subclass so the harness profile (keyed to
+            # anthropic:<model>) resolves and its tool exclusions apply.
+            def bind_tools(self, tools, **kwargs):
+                captured["tools"] = sorted(getattr(t, "name", str(t)) for t in tools)
+                return self
+
+            def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+                return ChatResult(generations=[ChatGeneration(message=AIMessage(content="done"))])
+
+        model = CaptureAnthropic(model=settings.CHAT_MODEL, api_key="sk-fake", max_tokens=8192)
+        monkeypatch.setattr(graph_module, "build_model", lambda: model)
+        monkeypatch.setattr(
+            graph_module,
+            "build_sql_tool",
+            lambda uid, env, database_url=None: build_sql_placeholder(),
+        )
+
+        agent = make_graph(_config())
+        agent.invoke({"messages": [HumanMessage(content="hi")]})
+
+        assert captured["tools"] == [
+            "execute_postgres_sql_query",
+            "search_web",
+            "write_todos",
+        ]
