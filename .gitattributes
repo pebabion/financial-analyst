@@ -1,3 +1,0 @@
-# Vendored binary frameworks: machine-generated compiler metadata + binaries,
-# never hand-edited — collapse in diffs and exclude from language stats.
-ios/Vendor/** linguist-generated=true -diff
