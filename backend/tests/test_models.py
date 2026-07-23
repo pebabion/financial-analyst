@@ -4,7 +4,13 @@ from app.models.user import User
 
 def test_user_model():
     assert User.__tablename__ == "users"
-    assert {c.name for c in User.__table__.columns} == {"id", "email", "name", "teller_environment"}
+    assert {c.name for c in User.__table__.columns} == {
+        "id",
+        "email",
+        "name",
+        "teller_environment",
+        "stripe_customer_id",
+    }
 
 
 def test_enrollment_model():
@@ -17,6 +23,7 @@ def test_enrollment_model():
         "institution_id",
         "institution_name",
         "environment",
+        "provider",
         "created_at",
         "disconnected_at",
     }

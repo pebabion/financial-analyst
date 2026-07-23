@@ -16,6 +16,14 @@ def _active_environment(user_id: str, claims: dict, db: Session) -> str:
     return effective_environment(user.teller_environment if user else None, claims)
 
 
+def get_active_user(user_id: str, claims: dict, db: Session) -> tuple[User, str]:
+    """The user row plus their active (entitlement-clamped) environment."""
+    user = db.query(User).filter(User.id == user_id).first()
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    return user, effective_environment(user.teller_environment, claims)
+
+
 def get_user_account_ids(
     claims: dict = CurrentClaims,
     user_id: str = CurrentUserId,
