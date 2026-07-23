@@ -18,10 +18,12 @@ def _create_enrollment(db: Session, enrollment_id: str = "enr_test1", **kwargs):
     db.commit()
     return enrollment
 
+
 def test_list_connections_empty(client: TestClient):
     resp = client.get("/api/connections")
     assert resp.status_code == 200
     assert resp.json() == []
+
 
 def test_list_connections_after_create(client: TestClient, db: Session):
     _create_enrollment(db)

@@ -97,8 +97,8 @@ import Testing
   @Test func settingsRoundTrip() throws {
     let decoded = try JSONCoding.decoder().decode(
       UserSettings.self, from: Data(#"{"teller_environment": "production"}"#.utf8))
-    #expect(decoded.tellerEnvironment == .production)
-    let encoded = try JSONCoding.encoder().encode(UserSettings(tellerEnvironment: .sandbox))
+    #expect(decoded.environment == .production)
+    let encoded = try JSONCoding.encoder().encode(UserSettings(environment: .sandbox))
     #expect(String(decoding: encoded, as: UTF8.self) == #"{"teller_environment":"sandbox"}"#)
   }
 }

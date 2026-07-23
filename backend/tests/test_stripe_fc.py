@@ -4,10 +4,10 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
-from app.models.banking import Account, Balance, Enrollment
 
 import app.services.stripe_fc as stripe_service
 from app.core.config import settings
+from app.models.banking import Account, Balance, Enrollment
 from app.models.user import User
 from tests.conftest import TEST_USER_ID
 
