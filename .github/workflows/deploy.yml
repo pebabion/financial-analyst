@@ -35,8 +35,7 @@ jobs:
         working-directory: frontend
         env:
           VITE_CLERK_PUBLISHABLE_KEY: ${{ secrets.VITE_CLERK_PUBLISHABLE_KEY }}
-          VITE_TELLER_APPLICATION_ID: ${{ secrets.VITE_TELLER_APPLICATION_ID }}
-          VITE_TELLER_LIVE_ENVIRONMENT: ${{ secrets.VITE_TELLER_LIVE_ENVIRONMENT }}
+          VITE_STRIPE_PUBLISHABLE_KEY: ${{ secrets.VITE_STRIPE_PUBLISHABLE_KEY }}
           VITE_CLERK_PRO_PLAN_ID: ${{ secrets.VITE_CLERK_PRO_PLAN_ID }}
 
       - name: Deploy
