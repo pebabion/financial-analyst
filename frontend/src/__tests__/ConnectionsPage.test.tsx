@@ -8,6 +8,12 @@ vi.mock("@clerk/clerk-react", () => ({
   useAuth: () => ({ getToken: mockGetToken }),
 }))
 
+let mockLinking = false
+const mockOpen = vi.fn()
+vi.mock("@/hooks/useStripeLink", () => ({
+  useStripeLink: () => ({ open: mockOpen, linking: mockLinking }),
+}))
+
 vi.mock("react-router-dom", () => ({
   Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
     <a href={to}>{children}</a>
@@ -168,5 +174,23 @@ describe("ConnectionsPage", () => {
         expect.objectContaining({ method: "DELETE" }),
       )
     })
+  })
+})
+
+describe("connect button linking state", () => {
+  it("disables and relabels the button while linking", async () => {
+    mockLinking = true
+    mockFetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => [] })
+    render(<ConnectionsPage />)
+    const button = await screen.findByRole("button", { name: "Connecting…" })
+    expect(button).toBeDisabled()
+    mockLinking = false
+  })
+
+  it("opens the Stripe link flow on click", async () => {
+    mockFetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => [] })
+    render(<ConnectionsPage />)
+    await userEvent.click(await screen.findByRole("button", { name: "Connect a bank" }))
+    expect(mockOpen).toHaveBeenCalled()
   })
 })

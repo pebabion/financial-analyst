@@ -52,6 +52,16 @@ describe("useStripeLink", () => {
     expect(result.current.linking).toBe(false)
   })
 
+  it("no-ops without calling the API when the publishable key is missing", async () => {
+    vi.stubEnv("VITE_STRIPE_PUBLISHABLE_KEY", "")
+    const { result } = renderHook(() => useStripeLink())
+    await act(async () => {
+      await result.current.open()
+    })
+    expect(mockApiFetch).not.toHaveBeenCalled()
+    vi.stubEnv("VITE_STRIPE_PUBLISHABLE_KEY", "pk_test_x")
+  })
+
   it("does not complete when the user closes the modal without linking", async () => {
     const onSuccess = vi.fn()
     mockCollect.mockResolvedValue({ financialConnectionsSession: { accounts: [] } })
