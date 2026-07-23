@@ -9,11 +9,25 @@ Threads, checkpointing, and ownership are platform concerns — the server
 persists conversation state per thread and the auth handlers scope every
 thread operation to its owner. No sandbox/shell backend is attached, so the
 agent has no code-execution or host filesystem access.
+
+Tool surface: ``create_deep_agent`` ships a full built-in harness (filesystem
+tools over a virtual ``StateBackend``, an ``execute`` shell tool, and a ``task``
+subagent dispatcher). None of that belongs in a read-only finance SQL agent —
+it is dead weight on every prompt and needless surface for prompt injection.
+The harness profile registered below trims the model's tool set to exactly the
+three we intend: ``execute_postgres_sql_query``, ``search_web``, and
+``write_todos`` (planning). ``test_graph.py`` locks that set so a dependency
+bump or refactor can't silently re-expose the built-ins.
 """
 
 import datetime
 
-from deepagents import create_deep_agent
+from deepagents import (
+    GeneralPurposeSubagentProfile,
+    HarnessProfile,
+    create_deep_agent,
+    register_harness_profile,
+)
 from langchain_anthropic import ChatAnthropic
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.runnables import RunnableConfig
@@ -22,6 +36,40 @@ from agent_graph.config import settings
 from agent_graph.llm_usage import LLMUsageLogger
 from agent_graph.sql_tool import _MAX_ROWS, build_sql_tool
 from agent_graph.web_search_tool import build_web_search_tool
+
+# Built-in filesystem tools deepagents injects by default; a read-only SQL agent
+# has no use for them (they operate on an in-state virtual FS, but still cost
+# tokens and widen the injection surface). `execute` is already stripped by the
+# framework absent a sandbox backend; `task` is dropped by disabling the
+# auto general-purpose subagent below.
+_UNUSED_BUILTIN_TOOLS = frozenset({"ls", "read_file", "write_file", "edit_file", "glob", "grep"})
+
+# Cap on agent loop steps. deepagents defaults this to 9999 — far too high for
+# a chat turn, where a pathological (or injection-driven) tool loop would burn
+# cost and latency before stopping. A SQL+search turn with planning needs well
+# under this even for the multi-query analysis playbooks.
+_RECURSION_LIMIT = 60
+
+
+def _register_harness_profile() -> None:
+    """Trim deepagents' default tool harness to our three intended tools.
+
+    Registered once at import, keyed to the configured model. ``excluded_tools``
+    removes the filesystem tools from what the model sees; disabling the
+    general-purpose subagent removes the ``task`` tool. There is no built-in
+    profile for our model, so this is also where any model-specific prompt
+    tuning would live.
+    """
+    register_harness_profile(
+        f"anthropic:{settings.CHAT_MODEL}",
+        HarnessProfile(
+            excluded_tools=_UNUSED_BUILTIN_TOOLS,
+            general_purpose_subagent=GeneralPurposeSubagentProfile(enabled=False),
+        ),
+    )
+
+
+_register_harness_profile()
 
 SYSTEM_PROMPT = """\
 You are a personal finance assistant inside a dashboard that syncs the user's real \
@@ -188,7 +236,11 @@ def make_graph(config: RunnableConfig):
         system_prompt=SYSTEM_PROMPT.format(
             today=datetime.date.today().isoformat(), max_rows=_MAX_ROWS
         ),
+        # No subagents: this belt-and-suspenders with the harness profile's
+        # disabled general-purpose subagent keeps the `task` tool off the model.
+        subagents=[],
     )
     # Graph-level callback: propagates to every child runnable, so each model
     # call (subagents included) is metered exactly once into llm_calls.
-    return graph.with_config({"callbacks": [LLMUsageLogger()]})
+    # Bound recursion so a runaway tool loop can't burn unbounded cost/latency.
+    return graph.with_config({"callbacks": [LLMUsageLogger()], "recursion_limit": _RECURSION_LIMIT})
