@@ -38,7 +38,7 @@ TRANSACTIONS = [
 
 def resolve_user_id(email: str) -> str:
     clerk = Clerk(bearer_auth=os.environ["CLERK_SECRET_KEY"])
-    users = clerk.users.list(email_address=[email])
+    users = clerk.users.list(request={"email_address": [email]})
     if not users:
         raise SystemExit(f"no Clerk user for {email}")
     return users[0].id
