@@ -28,6 +28,14 @@ CHAT_ROLE = "chat_readonly"
 
 _MAX_ROWS = 200
 _STATEMENT_TIMEOUT_MS = 5_000
+# The row cap and statement timeout bound row count and CPU, but not the size
+# of a single cell: `SELECT repeat('x', 20000000)` returns a 20 MB string well
+# within the timeout, which would flood the model's context and blow up token
+# cost. Cap each stringified cell, and the whole serialized payload, so one
+# query can't do that. Legitimate finance answers are aggregates, not blobs.
+_MAX_CELL_CHARS = 8_000
+_MAX_PAYLOAD_BYTES = 512_000
+_TRUNCATION_MARKER = "…[truncated]"
 
 
 def _json_value(value: Any) -> Any:
@@ -35,6 +43,8 @@ def _json_value(value: Any) -> Any:
         return float(value)
     if isinstance(value, datetime.date | datetime.datetime):
         return value.isoformat()
+    if isinstance(value, str) and len(value) > _MAX_CELL_CHARS:
+        return value[:_MAX_CELL_CHARS] + _TRUNCATION_MARKER
     return value
 
 
@@ -126,8 +136,23 @@ def build_sql_tool(user_id: str, environment: str, database_url: str | None = No
 
         truncated = len(fetched) > _MAX_ROWS
         rows = [[_json_value(v) for v in row] for row in fetched[:_MAX_ROWS]]
-        return json.dumps(
-            {"columns": columns, "rows": rows, "row_count": len(rows), "truncated": truncated}
-        )
+        payload = {
+            "columns": columns,
+            "rows": rows,
+            "row_count": len(rows),
+            "truncated": truncated,
+        }
+        serialized = json.dumps(payload)
+        if len(serialized.encode()) > _MAX_PAYLOAD_BYTES:
+            # Many small-but-numerous cells can still exceed the budget even
+            # with per-cell caps; drop rows until it fits rather than hand the
+            # model a megabyte of context.
+            while rows and len(json.dumps(payload).encode()) > _MAX_PAYLOAD_BYTES:
+                rows.pop()
+            payload["rows"] = rows
+            payload["row_count"] = len(rows)
+            payload["truncated"] = True
+            serialized = json.dumps(payload)
+        return serialized
 
     return execute_postgres_sql_query

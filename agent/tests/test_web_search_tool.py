@@ -98,3 +98,28 @@ def test_search_web_rejects_unexpected_response(monkeypatch):
     )
     result = json.loads(build_web_search_tool("linkup-test-key").invoke({"query": "inflation"}))
     assert "unexpected response shape" in result["error"]
+
+
+def test_search_web_frames_and_caps_untrusted_content(monkeypatch):
+    """Page content is untrusted (prompt-injection vector): it must be relabeled
+    `untrusted_content`, capped, and accompanied by an explicit note."""
+    long_content = "x" * 20_000
+
+    def fake_post(url, **kwargs):
+        return _response(
+            200,
+            {
+                "results": [
+                    {"name": "Src", "url": "https://e.com", "content": long_content, "type": "text"}
+                ]
+            },
+        )
+
+    monkeypatch.setattr("agent_graph.web_search_tool.httpx.post", fake_post)
+    result = json.loads(build_web_search_tool("linkup-test-key").invoke({"query": "inflation"}))
+    entry = result["results"][0]
+    assert entry["name"] == "Src"
+    assert "content" not in entry  # relabeled, not left under the trusted-looking key
+    assert entry["untrusted_content"].endswith("…[truncated]")
+    assert len(entry["untrusted_content"]) < 20_000
+    assert "untrusted" in result["_note"].lower()

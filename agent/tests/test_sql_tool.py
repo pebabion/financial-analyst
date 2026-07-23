@@ -187,3 +187,15 @@ class TestSqlTool:
         seed_finances()
         result = _run(_tool(test_db_url), "SELECT nope FROM transactions")
         assert "nope" in result["error"]
+
+
+class TestPayloadCaps:
+    """A single query must not flood the model's context. The row cap and
+    statement timeout don't bound cell size; these do."""
+
+    def test_oversized_cell_is_truncated(self, seed_finances, test_db_url):
+        seed_finances()
+        result = _run(_tool(test_db_url), "SELECT repeat('x', 20000000) AS big")
+        cell = result["rows"][0][0]
+        assert cell.endswith("…[truncated]")
+        assert len(cell) < 20_000  # capped far below the 20 MB the DB returned
