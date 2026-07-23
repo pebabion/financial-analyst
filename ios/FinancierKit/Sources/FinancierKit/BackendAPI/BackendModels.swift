@@ -53,26 +53,17 @@ public struct Enrollment: Codable, Sendable, Equatable, Identifiable {
   }
 }
 
-public struct CreateEnrollmentRequest: Encodable, Sendable, Equatable {
-  public let enrollmentId: String
-  public let accessToken: String
-  public let institutionId: String
-  public let institutionName: String
+/// `POST /stripe/link-session` — a Stripe Financial Connections session. The
+/// `clientSecret` feeds `FinancialConnectionsSheet`; the `id` is posted back
+/// to `/stripe/link-session/complete` once the user has linked accounts.
+public struct LinkSession: Decodable, Sendable, Equatable {
+  public let id: String
+  public let clientSecret: String
 
-  public init(
-    enrollmentId: String, accessToken: String, institutionId: String, institutionName: String
-  ) {
-    self.enrollmentId = enrollmentId
-    self.accessToken = accessToken
-    self.institutionId = institutionId
-    self.institutionName = institutionName
+  public init(id: String, clientSecret: String) {
+    self.id = id
+    self.clientSecret = clientSecret
   }
-}
-
-/// `GET /connections/config` — the Teller application id (a public client
-/// identifier) served by the backend so clients don't hardcode it.
-public struct TellerConnectConfig: Codable, Sendable, Equatable {
-  public let applicationId: String
 }
 
 public struct UserProfile: Codable, Sendable, Equatable {
@@ -81,15 +72,18 @@ public struct UserProfile: Codable, Sendable, Equatable {
   public let name: String?
 }
 
-public enum TellerEnvironment: String, Codable, Sendable, CaseIterable {
+/// Demo/Live is a product concept (seeded synthetic data vs real banks), not
+/// bank-provider plumbing — the wire values (`sandbox`/`production`) are the
+/// server's, unchanged across the Teller → Stripe cutover.
+public enum BankingEnvironment: String, Codable, Sendable, CaseIterable {
   case sandbox
   case production
 }
 
 public struct UserSettings: Codable, Sendable, Equatable {
-  public let environment: TellerEnvironment
+  public let environment: BankingEnvironment
 
-  public init(environment: TellerEnvironment) {
+  public init(environment: BankingEnvironment) {
     self.environment = environment
   }
 }

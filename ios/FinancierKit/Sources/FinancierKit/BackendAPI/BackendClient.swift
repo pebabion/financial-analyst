@@ -1,7 +1,7 @@
 import Foundation
 
 /// Typed client for the FastAPI backend (`/api`). Thin by design: tenant
-/// isolation, entitlement clamps, and Teller sync all live server-side.
+/// isolation, entitlement clamps, and bank sync all live server-side.
 public struct BackendClient: Sendable {
   /// Base URL including the `/api` prefix, e.g. `http://localhost:8000/api`.
   public let baseURL: URL
@@ -24,30 +24,30 @@ public struct BackendClient: Sendable {
     try await get("settings")
   }
 
-  public func updateSettings(environment: TellerEnvironment) async throws -> UserSettings {
+  public func updateSettings(environment: BankingEnvironment) async throws -> UserSettings {
     try await send("PUT", "settings", body: UserSettings(environment: environment))
   }
 
   // MARK: - Accounts & transactions
 
   public func accounts() async throws -> [Account] {
-    try await get("teller/accounts")
+    try await get("banking/accounts")
   }
 
   /// All balances for the user's accounts, for at-a-glance totals.
   public func balances() async throws -> [Balance] {
-    try await get("teller/balances")
+    try await get("banking/balances")
   }
 
   public func balance(accountID: String) async throws -> Balance {
-    try await get("teller/accounts/\(accountID)/balances")
+    try await get("banking/accounts/\(accountID)/balances")
   }
 
   public func transactions(
     accountID: String, count: Int = 100, offset: Int = 0
   ) async throws -> [Transaction] {
     try await get(
-      "teller/accounts/\(accountID)/transactions",
+      "banking/accounts/\(accountID)/transactions",
       query: [
         URLQueryItem(name: "count", value: String(count)),
         URLQueryItem(name: "offset", value: String(offset)),
@@ -56,32 +56,33 @@ public struct BackendClient: Sendable {
 
   // MARK: - Connections
 
-  public func tellerConnectConfig() async throws -> TellerConnectConfig {
-    try await get("connections/config")
-  }
-
   public func connections() async throws -> [Enrollment] {
     try await get("connections")
-  }
-
-  /// Persist a fresh Teller Connect enrollment. The access token inside the
-  /// request must never be stored on device — the server is its only home.
-  public func createConnection(_ request: CreateEnrollmentRequest) async throws -> Enrollment {
-    try await send("POST", "connections", body: request)
   }
 
   public func deleteConnection(id: String) async throws {
     _ = try await data(for: makeRequest("DELETE", "connections/\(id)"))
   }
 
-  // MARK: - Sync
+  // MARK: - Bank linking (Stripe Financial Connections)
 
-  /// Kick a background Teller sync (wired to pull-to-refresh).
-  public func triggerSync() async throws {
-    _ = try await data(for: makeRequest("POST", "worker/sync"))
+  /// Mint a Financial Connections session. Its `clientSecret` drives the
+  /// native `FinancialConnectionsSheet`; 403 if Live is requested without Pro.
+  public func createLinkSession() async throws -> LinkSession {
+    let payload = try await data(for: makeRequest("POST", "stripe/link-session"))
+    return try JSONCoding.decoder().decode(LinkSession.self, from: payload)
+  }
+
+  /// After the sheet reports linked accounts, persist them and subscribe to
+  /// refreshes. Mirrors the web flow: only called when accounts were linked.
+  public func completeLinkSession(sessionID: String) async throws -> Enrollment {
+    try await send(
+      "POST", "stripe/link-session/complete", body: CompleteLinkBody(sessionId: sessionID))
   }
 
   // MARK: - Plumbing
+
+  private struct CompleteLinkBody: Encodable { let sessionId: String }
 
   private func get<T: Decodable>(_ path: String, query: [URLQueryItem] = []) async throws -> T {
     let payload = try await data(for: makeRequest("GET", path, query: query))

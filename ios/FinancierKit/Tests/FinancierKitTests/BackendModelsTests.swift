@@ -88,10 +88,12 @@ import Testing
     #expect(JSONCoding.parseDate("not a date") == nil)
   }
 
-  @Test func decodesTellerConnectConfig() throws {
-    let config = try JSONCoding.decoder().decode(
-      TellerConnectConfig.self, from: Data(#"{"application_id": "app_test123"}"#.utf8))
-    #expect(config.applicationId == "app_test123")
+  @Test func decodesLinkSession() throws {
+    let session = try JSONCoding.decoder().decode(
+      LinkSession.self,
+      from: Data(#"{"id": "fcsess_1", "client_secret": "fcsess_1_secret"}"#.utf8))
+    #expect(session.id == "fcsess_1")
+    #expect(session.clientSecret == "fcsess_1_secret")
   }
 
   @Test func settingsRoundTrip() throws {

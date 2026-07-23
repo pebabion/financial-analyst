@@ -92,7 +92,7 @@ import Testing
 
     let request = try #require(transport.requests().first)
     #expect(request.method == "GET")
-    #expect(request.url?.path == "/api/teller/accounts")
+    #expect(request.url?.path == "/api/banking/accounts")
     #expect(request.header("Authorization") == "Bearer test-token")
   }
 
@@ -108,7 +108,7 @@ import Testing
 
     let request = try #require(transport.requests().first)
     #expect(request.method == "GET")
-    #expect(request.url?.path == "/api/teller/balances")
+    #expect(request.url?.path == "/api/banking/balances")
   }
 
   @Test func transactionsSendPaginationQuery() async throws {
@@ -124,7 +124,7 @@ import Testing
     let request = try #require(transport.requests().first)
     #expect(request.method == "GET")
     let url = try #require(request.url)
-    #expect(url.path == "/api/teller/accounts/acc_test123/transactions")
+    #expect(url.path == "/api/banking/accounts/acc_test123/transactions")
     let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
     #expect(
       components.queryItems == [
@@ -145,6 +145,38 @@ import Testing
     #expect(request.url?.path == "/api/connections/enr_test123")
     #expect(request.header("Authorization") == "Bearer test-token")
     #expect(request.body == nil)
+  }
+
+  // MARK: - Bank linking (Stripe Financial Connections)
+
+  @Test func createLinkSessionPostsAndDecodesSecret() async throws {
+    transport.stub(body: Data(#"{"id": "fcsess_1", "client_secret": "fcsess_1_secret"}"#.utf8))
+
+    let session = try await client.createLinkSession()
+
+    #expect(session.id == "fcsess_1")
+    #expect(session.clientSecret == "fcsess_1_secret")
+
+    let request = try #require(transport.requests().first)
+    #expect(request.method == "POST")
+    #expect(request.url?.path == "/api/stripe/link-session")
+    #expect(request.header("Authorization") == "Bearer test-token")
+    #expect(request.body == nil)
+  }
+
+  @Test func completeLinkSessionPostsSessionIdAndDecodesEnrollment() async throws {
+    transport.stub(status: 201, body: try fixture("enrollment.json"))
+
+    let enrollment = try await client.completeLinkSession(sessionID: "fcsess_1")
+
+    #expect(enrollment.disconnectedAt == nil)
+
+    let request = try #require(transport.requests().first)
+    #expect(request.method == "POST")
+    #expect(request.url?.path == "/api/stripe/link-session/complete")
+    #expect(request.header("Content-Type") == "application/json")
+    let body = try #require(request.body)
+    #expect(String(decoding: body, as: UTF8.self) == #"{"session_id":"fcsess_1"}"#)
   }
 
   // MARK: - Error mapping
