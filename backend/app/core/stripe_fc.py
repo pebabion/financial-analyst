@@ -17,3 +17,16 @@ def stripe_client() -> StripeClient:
 
 def is_configured() -> bool:
     return bool(settings.STRIPE_SECRET_KEY)
+
+
+def usd_minor_units(value) -> int | None:
+    """Amount in minor units from a Stripe currency map ({"usd": 12345}).
+
+    Handles both real StripeObject values (attribute access, no .get()) and
+    plain dicts (tests, JSON payloads).
+    """
+    if value is None:
+        return None
+    if isinstance(value, dict):
+        return value.get("usd")
+    return getattr(value, "usd", None)

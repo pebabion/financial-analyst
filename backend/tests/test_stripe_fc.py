@@ -134,6 +134,40 @@ class TestCompleteLink:
         resp = client.post("/api/stripe/link-session/complete", json={"session_id": "fcsess_empty"})
         assert resp.status_code == 400
 
+    def test_balance_parses_real_stripe_objects(self, client, db, me, stripe_mock):
+        """Regression (prod 500): StripeObject currency maps have no .get() —
+        the balance must parse attribute-style objects, and a parse failure
+        must never fail the link itself."""
+        from stripe import StripeObject
+
+        fc = _fc_account()
+        fc.balance = StripeObject.construct_from(
+            {"cash": {"available": {"usd": 123456}}, "current": {"usd": 130000}}, "sk_test_x"
+        )
+        stripe_mock.v1.financial_connections.sessions.retrieve.return_value = SimpleNamespace(
+            id="fcsess_new", accounts=SimpleNamespace(data=[fc])
+        )
+        resp = client.post("/api/stripe/link-session/complete", json={"session_id": "fcsess_new"})
+        assert resp.status_code == 201
+        balance = db.get(Balance, "fca_1")
+        assert float(balance.available) == 1234.56
+        assert float(balance.ledger) == 1300.00
+
+    def test_unparseable_balance_does_not_fail_the_link(self, client, db, me, stripe_mock):
+        class ExplodingBalance:
+            @property
+            def cash(self):
+                raise RuntimeError("shape from the future")
+
+        fc = _fc_account()
+        fc.balance = ExplodingBalance()  # parse raises; the link must survive
+        stripe_mock.v1.financial_connections.sessions.retrieve.return_value = SimpleNamespace(
+            id="fcsess_new", accounts=SimpleNamespace(data=[fc])
+        )
+        resp = client.post("/api/stripe/link-session/complete", json={"session_id": "fcsess_new"})
+        assert resp.status_code == 201  # enrollment + subscribe still land
+        stripe_mock.v1.financial_connections.accounts.subscribe.assert_called_once()
+
     def test_legacy_teller_enrollments_default_provider(self, db, me, enrollment_factory):
         """Legacy-shape check: rows created without provider read as 'teller'."""
         enrollment = enrollment_factory(user_id=TEST_USER_ID)
