@@ -41,6 +41,5 @@ class TransactionResponse(BaseModel):
     description: str
     amount: Decimal
     status: str
-    type: str
     category: str | None
     details: dict | None

@@ -43,7 +43,7 @@ import Testing
       {
         "id": "txn_1", "account_id": "acc_1", "date": "2026-07-18",
         "description": "Coffee", "amount": "-4.50", "status": "posted",
-        "type": "card_payment", "category": "dining",
+        "category": "dining",
         "details": {"counterparty": {"name": "BLUE BOTTLE"}}
       }
       """
@@ -56,7 +56,7 @@ import Testing
     let json = """
       {
         "id": "t", "account_id": "a", "date": "2026-01-01", "description": "x",
-        "amount": "1", "status": "posted", "type": "misc",
+        "amount": "1", "status": "posted",
         "category": null, "details": null
       }
       """

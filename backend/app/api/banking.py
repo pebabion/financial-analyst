@@ -93,7 +93,6 @@ def list_transactions(
             description=t.description,
             amount=t.amount,
             status=t.status,
-            type=t.type,
             category=t.category,
             details=t.details,
         )

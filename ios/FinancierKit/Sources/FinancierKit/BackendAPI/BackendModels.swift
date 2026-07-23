@@ -35,7 +35,6 @@ public struct Transaction: Codable, Sendable, Equatable, Identifiable {
   public let description: String
   public let amount: Money
   public let status: String
-  public let type: String
   public let category: String?
   public let details: JSONValue?
 }

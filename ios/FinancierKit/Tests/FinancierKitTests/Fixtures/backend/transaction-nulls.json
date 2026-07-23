@@ -5,7 +5,6 @@
   "description": "CHECK 1042",
   "amount": "100",
   "status": "pending",
-  "type": "check",
   "category": null,
   "details": null
 }

@@ -165,3 +165,34 @@ class TestCompleteLink:
         resp = client.post("/api/stripe/link-session/complete", json={"session_id": "fcsess_new"})
         assert resp.status_code == 201  # enrollment + subscribe still land
         stripe_mock.v1.financial_connections.accounts.subscribe.assert_called_once()
+
+
+class TestBankingApiServesStripeRows:
+    def test_transactions_endpoint_serializes_stripe_shape(self, client, db, me, stripe_mock):
+        """Regression (prod 500): the transactions endpoint must serialize
+        Stripe-synced rows — which carry no Teller type — without blowing up."""
+        from datetime import UTC, datetime
+
+        from app.models.banking import Transaction
+
+        client.post("/api/stripe/link-session/complete", json={"session_id": "fcsess_new"})
+        db.add(
+            Transaction(
+                id="fctxn_api1",
+                account_id="fca_1",
+                date=datetime(2026, 7, 20, tzinfo=UTC).date(),
+                description="ROCKET RIDES",
+                amount=-12.50,
+                status="posted",
+                category=None,
+                details=None,
+                synced_at=datetime.now(UTC),
+            )
+        )
+        db.commit()
+
+        resp = client.get("/api/banking/accounts/fca_1/transactions")
+        assert resp.status_code == 200
+        (txn,) = resp.json()
+        assert txn["description"] == "ROCKET RIDES"
+        assert "type" not in txn
