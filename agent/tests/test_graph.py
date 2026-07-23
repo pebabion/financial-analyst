@@ -107,3 +107,19 @@ class TestMakeGraph:
     def test_refuses_to_build_without_auth_context(self):
         with pytest.raises(ValueError, match="authenticated user"):
             make_graph({"configurable": {}})
+
+
+class TestBuildModel:
+    """`build_model` is the one seam every conversation flows through; lock
+    the thinking configuration (display="summarized" is required for clean
+    replay in the tool loop — an empty thinking block is rejected on the
+    follow-up request)."""
+
+    def test_constructs_chat_anthropic_with_adaptive_summarized_thinking(self, monkeypatch):
+        from agent_graph.config import settings
+
+        monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", "sk-ant-test")
+        model = graph_module.build_model()
+        assert model.thinking == {"type": "adaptive", "display": "summarized"}
+        assert model.model == settings.CHAT_MODEL
+        assert model.max_tokens == 8192

@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { useApi } from "@/hooks/useApi"
 import { usePageTitle } from "@/hooks/usePageTitle"
 import { formatCurrency } from "@/lib/formatters"
-import type { Account, Balance, Transaction } from "@/types/teller"
+import type { Account, Balance, Transaction } from "@/types/banking"
 
 function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? "" : "s"}`

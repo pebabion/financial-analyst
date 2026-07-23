@@ -1,7 +1,7 @@
 import { InstitutionLogo } from "@/components/InstitutionLogo"
 import { formatCurrency } from "@/lib/formatters"
 import { cn } from "@/lib/utils"
-import type { Account, Balance } from "@/types/teller"
+import type { Account, Balance } from "@/types/banking"
 
 /** Turn a raw Teller subtype like "credit_card" into "Credit card". */
 function formatAccountType(account: Account): string {

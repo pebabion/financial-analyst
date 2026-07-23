@@ -12,13 +12,7 @@ import { useStripeLink } from "@/hooks/useStripeLink"
 import { apiFetch } from "@/lib/api"
 import { formatDate } from "@/lib/formatters"
 import { cn } from "@/lib/utils"
-
-interface Enrollment {
-  id: string
-  institution_name: string
-  created_at: string
-  disconnected_at: string | null
-}
+import type { Enrollment } from "@/types/banking"
 
 export function ConnectionsPage() {
   usePageTitle("Connections")

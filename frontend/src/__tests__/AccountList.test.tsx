@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 import { AccountList } from "@/components/AccountList"
-import type { Account, Balance } from "@/types/teller"
+import type { Account, Balance } from "@/types/banking"
 
 const accounts: Account[] = [
   {

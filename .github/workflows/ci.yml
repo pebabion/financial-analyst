@@ -225,8 +225,9 @@ jobs:
       - name: Regenerate schema fixtures and fail on drift
         run: |
           pip install pydantic
-          python backend/scripts/export_ios_fixtures.py
-          git diff --exit-code ios/FinancierKit/Tests/FinancierKitTests/Fixtures/backend
+          python backend/scripts/export_client_fixtures.py
+          git diff --exit-code ios/FinancierKit/Tests/FinancierKitTests/Fixtures/backend \
+            frontend/src/types/__fixtures__/backend
       - name: FinancierKit tests
         working-directory: ios/FinancierKit
         run: swift test

@@ -62,7 +62,6 @@ def _upsert_transaction(db: Session, account_id: str, txn, now: datetime) -> Non
     row.description = txn.description or ""
     row.amount = txn.amount / CENTS  # integer cents → dollars; negative = money out
     row.status = txn.status  # 'pending' | 'posted'
-    row.type = None  # Stripe FC carries no type
     row.category = None  # enrichment is a follow-up
     row.details = None
     row.synced_at = now
