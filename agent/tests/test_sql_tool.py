@@ -122,9 +122,7 @@ class TestSqlTool:
         who = _run(tool, "SELECT current_user")
         assert who["rows"] == [["chat_readonly"]]
 
-    def test_in_query_set_config_cannot_reassign_tenant_identity(
-        self, seed_finances, test_db_url
-    ):
+    def test_in_query_set_config_cannot_reassign_tenant_identity(self, seed_finances, test_db_url):
         """RLS keys off app.current_user_id / app.current_env session GUCs. A
         query must not be able to rewrite them mid-statement to read another
         tenant's rows or escalate sandbox->production.
