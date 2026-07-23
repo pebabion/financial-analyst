@@ -11,9 +11,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Detect changes
+    runs-on: [self-hosted, financier]
+    outputs:
+      ios: ${{ steps.filter.outputs.ios }}
+    steps:
+      - uses: actions/checkout@v4
+      # The iOS job is the only macOS runner (10x cost), so only run it when
+      # something it actually validates changed: the iOS sources, or the
+      # backend schema/exporter/fixtures its drift-lock check regenerates.
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            ios:
+              - 'ios/**'
+              - 'backend/app/schemas/**'
+              - 'backend/scripts/export_client_fixtures.py'
+              - 'frontend/src/types/__fixtures__/backend/**'
+
   frontend-lint:
     name: Frontend Lint
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, financier]
     defaults:
       run:
         working-directory: frontend
@@ -33,7 +53,7 @@ jobs:
 
   frontend-test:
     name: Frontend Test
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, financier]
     defaults:
       run:
         working-directory: frontend
@@ -59,7 +79,7 @@ jobs:
 
   frontend-build:
     name: Frontend Build
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, financier]
     defaults:
       run:
         working-directory: frontend
@@ -85,7 +105,7 @@ jobs:
 
   frontend-storybook:
     name: Frontend Storybook
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, financier]
     defaults:
       run:
         working-directory: frontend
@@ -104,7 +124,7 @@ jobs:
 
   frontend-typecheck:
     name: Frontend Typecheck
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, financier]
     defaults:
       run:
         working-directory: frontend
@@ -123,7 +143,7 @@ jobs:
 
   agent-lint:
     name: Agent Lint
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, financier]
     defaults:
       run:
         working-directory: agent
@@ -138,7 +158,7 @@ jobs:
 
   agent-test:
     name: Agent Test
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, financier]
     defaults:
       run:
         working-directory: agent
@@ -172,7 +192,7 @@ jobs:
 
   agent-platform-e2e:
     name: Agent Platform E2E
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, financier]
     defaults:
       run:
         working-directory: agent
@@ -213,6 +233,11 @@ jobs:
 
   ios:
     name: iOS (FinancierKit)
+    needs: changes
+    # Stays on GitHub-hosted macOS (a Linux self-hosted runner can't run
+    # `swift test`), but only when iOS-relevant code changed — or on a manual
+    # run, so it can always be exercised on demand.
+    if: needs.changes.outputs.ios == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -234,7 +259,7 @@ jobs:
 
   backend-lint:
     name: Backend Lint
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, financier]
     defaults:
       run:
         working-directory: backend
@@ -249,7 +274,7 @@ jobs:
 
   backend-test:
     name: Backend Test
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, financier]
     defaults:
       run:
         working-directory: backend
@@ -289,7 +314,7 @@ jobs:
 
   patch-coverage:
     name: Patch Coverage
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, financier]
     needs: [backend-test, frontend-test]
     if: github.event_name == 'pull_request'
     steps:
