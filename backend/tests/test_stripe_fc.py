@@ -154,8 +154,13 @@ class TestCompleteLink:
         assert float(balance.ledger) == 1300.00
 
     def test_unparseable_balance_does_not_fail_the_link(self, client, db, me, stripe_mock):
+        class ExplodingBalance:
+            @property
+            def cash(self):
+                raise RuntimeError("shape from the future")
+
         fc = _fc_account()
-        fc.balance = object()  # nothing our parser understands
+        fc.balance = ExplodingBalance()  # parse raises; the link must survive
         stripe_mock.v1.financial_connections.sessions.retrieve.return_value = SimpleNamespace(
             id="fcsess_new", accounts=SimpleNamespace(data=[fc])
         )
