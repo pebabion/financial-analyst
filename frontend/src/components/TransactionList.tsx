@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/table"
 import { formatCurrency } from "@/lib/formatters"
 import { cn } from "@/lib/utils"
-import type { Transaction } from "@/types/teller"
+import type { Transaction } from "@/types/banking"
 
 interface TransactionListProps {
   transactions: Transaction[] | null

@@ -1,0 +1,10 @@
+{
+  "id": "txn_test456",
+  "account_id": "acc_test123",
+  "date": "2026-07-18",
+  "description": "CHECK 1042",
+  "amount": "100",
+  "status": "pending",
+  "category": null,
+  "details": null
+}

@@ -56,13 +56,13 @@ frontend-build:
 frontend-test:
     cd frontend && pnpm test
 
-# Run frontend tests with coverage
+# Run frontend tests with coverage (same invocation as CI — `pnpm test -- --coverage` is broken)
 frontend-test-cov:
-    cd frontend && pnpm test -- --coverage
+    cd frontend && pnpm test:coverage
 
-# Run frontend linter
+# Run frontend linter (biome + dead-exports, matching the CI job)
 frontend-lint:
-    cd frontend && pnpm biome check .
+    cd frontend && pnpm biome check . && pnpm dead-exports:check
 
 # Fix frontend lint issues
 frontend-lint-fix:
@@ -145,9 +145,12 @@ dev:
 ios-build:
     cd ios/FinancierKit && swift build
 
-# Regenerate iOS drift-lock fixtures from backend pydantic schemas
-ios-fixtures:
-    cd backend && .venv/bin/python scripts/export_ios_fixtures.py
+# Regenerate client drift-lock fixtures (iOS + frontend) from backend pydantic schemas
+client-fixtures:
+    cd backend && .venv/bin/python scripts/export_client_fixtures.py
+
+# Back-compat alias
+ios-fixtures: client-fixtures
 
 # Regenerate the Xcode project from project.yml (xcodegen)
 ios-project:

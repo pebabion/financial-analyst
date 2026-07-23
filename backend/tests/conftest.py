@@ -133,7 +133,6 @@ def enrollment_factory(db: Session):
         environment: str = "sandbox",
         institution_id: str = "inst_1",
         institution_name: str = "Test Bank",
-        access_token: str | None = None,
         disconnected_at: datetime.datetime | None = None,
         id: str | None = None,
     ) -> Enrollment:
@@ -193,16 +192,18 @@ def account_factory(db: Session):
         if with_balance:
             db.add(Balance(account_id=acc_id, available=1000.00, ledger=1050.00, updated_at=_now()))
         if with_transaction:
+            # Stripe-shaped: no type column; enrichment fields NULL, exactly
+            # as stripe_sync writes them. Keep this faithful to the sync
+            # output — divergent test fixtures are how the 2026-07 500 hid.
             db.add(
                 Transaction(
                     id=f"txn_{acc_id}",
                     account_id=acc_id,
                     date=datetime.date(2026, 3, 1),
-                    description="Coffee Shop",
+                    description="COFFEE SHOP",
                     amount=-4.50,
                     status="posted",
-                    type="card_payment",
-                    category="food_and_drink",
+                    category=None,
                     details=None,
                     synced_at=_now(),
                 )
@@ -212,18 +213,3 @@ def account_factory(db: Session):
         return account
 
     return _make
-
-
-@pytest.fixture
-def sync_uses_test_db(monkeypatch):
-    """Point teller_sync's own SessionLocal at the test database.
-
-    `sync_all()` opens its own session via `app.core.database.SessionLocal`
-    (bound to the real `app` DB), so without this it would never touch
-    `app_test`. Rebinding the name imported into the service module is the
-    standard seam for testing it against the test DB.
-    """
-    import app.services.teller_sync as teller_sync
-
-    monkeypatch.setattr(teller_sync, "SessionLocal", TestSession)
-    return TestSession

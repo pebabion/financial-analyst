@@ -44,7 +44,6 @@ jobs:
       CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
       CLERK_PUBLISHABLE_KEY: ${{ secrets.VITE_CLERK_PUBLISHABLE_KEY_TEST }}
       VITE_CLERK_PUBLISHABLE_KEY: ${{ secrets.VITE_CLERK_PUBLISHABLE_KEY_TEST }}
-      VITE_TELLER_APPLICATION_ID: ${{ secrets.VITE_TELLER_APPLICATION_ID }}
       VITE_CLERK_PRO_PLAN_ID: ${{ secrets.VITE_CLERK_PRO_PLAN_ID }}
       E2E_CLERK_USER_EMAIL: ${{ secrets.E2E_CLERK_USER_EMAIL }}
       E2E_CLERK_USER_PASSWORD: ${{ secrets.E2E_CLERK_USER_PASSWORD }}
@@ -62,6 +61,11 @@ jobs:
 
       - name: Run migrations
         run: cd backend && alembic upgrade head
+
+      # Stripe-shaped rows for the E2E test user, written through the real
+      # sync upsert, so the data specs exercise real serialization paths.
+      - name: Seed E2E data
+        run: cd backend && python scripts/seed_e2e.py
 
       - name: Start backend
         run: |
@@ -94,6 +98,8 @@ jobs:
 
       - name: Run E2E tests
         run: cd frontend && pnpm exec playwright test
+        env:
+          E2E_SEED: "1"
 
       - name: Upload test results
         uses: actions/upload-artifact@v4

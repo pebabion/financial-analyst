@@ -1,10 +1,12 @@
 """Export JSON fixtures from the backend's pydantic response schemas for the
-iOS drift-lock: FinancierKit's Swift models must decode every file this
-script writes (see ios/FinancierKit/Tests/FinancierKitTests/FixtureTests).
+client drift-locks: FinancierKit's Swift models must decode every file this
+script writes (ios/FinancierKit/Tests/FinancierKitTests/FixtureTests), and
+the web frontend's TypeScript types must accept them via `satisfies` checks
+(frontend/src/types/contract.test.ts) enforced by `tsc --noEmit`.
 
-Run via `just ios-fixtures` after changing anything in app/schemas/, then
-re-run `just ios-test` — a field rename that would break the iOS app fails
-there instead of on someone's phone.
+Run via `just client-fixtures` after changing anything in app/schemas/ —
+a field rename that would break a client fails in CI (the `ios` job diffs
+both output directories) instead of on someone's phone or browser.
 
 Values are serialized exactly the way FastAPI serializes responses
 (pydantic v2 ``model_dump_json``), so what lands in these files is what the
@@ -29,10 +31,11 @@ from app.schemas.banking import (
 )
 from app.schemas.user import SettingsResponse, UserResponse
 
-FIXTURES_DIR = (
-    Path(__file__).resolve().parent.parent.parent
-    / "ios/FinancierKit/Tests/FinancierKitTests/Fixtures/backend"
-)
+_REPO = Path(__file__).resolve().parent.parent.parent
+FIXTURE_DIRS = [
+    _REPO / "ios/FinancierKit/Tests/FinancierKitTests/Fixtures/backend",
+    _REPO / "frontend/src/types/__fixtures__/backend",
+]
 
 _INSTITUTION = InstitutionResponse(id="chase", name="Chase")
 
@@ -61,7 +64,6 @@ FIXTURES: dict[str, BaseModel] = {
         description="BLUE BOTTLE COFFEE",
         amount=Decimal("-4.50"),
         status="posted",
-        type="card_payment",
         category="dining",
         details={"counterparty": {"name": "BLUE BOTTLE", "type": "organization"}},
     ),
@@ -72,7 +74,6 @@ FIXTURES: dict[str, BaseModel] = {
         description="CHECK 1042",
         amount=Decimal("100"),
         status="pending",
-        type="check",
         category=None,
         details=None,
     ),
@@ -113,11 +114,11 @@ FIXTURES: dict[str, BaseModel] = {
 
 
 def main() -> None:
-    FIXTURES_DIR.mkdir(parents=True, exist_ok=True)
-    for name, model in FIXTURES.items():
-        (FIXTURES_DIR / name).write_text(model.model_dump_json(indent=2) + "\n")
-        print(f"wrote {name}")
-    print(f"\n{len(FIXTURES)} fixtures -> {FIXTURES_DIR}")
+    for fixtures_dir in FIXTURE_DIRS:
+        fixtures_dir.mkdir(parents=True, exist_ok=True)
+        for name, model in FIXTURES.items():
+            (fixtures_dir / name).write_text(model.model_dump_json(indent=2) + "\n")
+        print(f"{len(FIXTURES)} fixtures -> {fixtures_dir}")
 
 
 if __name__ == "__main__":

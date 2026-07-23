@@ -90,6 +90,19 @@ if [ "$agent_changed" = true ]; then
   fi
 fi
 
+# --- Client fixture drift (schemas changed → fixtures must be regenerated) ---
+if echo "$changed_files" | grep -q "^backend/app/schemas/"; then
+  step "Client fixtures: drift check"
+  if (cd backend && .venv/bin/python scripts/export_client_fixtures.py >/dev/null) \
+      && git diff --exit-code --quiet \
+        ios/FinancierKit/Tests/FinancierKitTests/Fixtures/backend \
+        frontend/src/types/__fixtures__/backend; then
+    pass "Client fixtures: in sync"
+  else
+    fail "Client fixtures drifted — stage the regenerated files (just client-fixtures) and update the Swift/TS models with them"
+  fi
+fi
+
 # --- Result ---
 if [ "$failed" -ne 0 ]; then
   printf "\n${RED}Pre-commit checks failed. Fix the issues above or use --no-verify to skip.${NC}\n"

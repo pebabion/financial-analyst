@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 import { TransactionList } from "@/components/TransactionList"
-import type { Transaction } from "@/types/teller"
+import type { Transaction } from "@/types/banking"
 
 const transactions: Transaction[] = [
   {
@@ -11,10 +11,8 @@ const transactions: Transaction[] = [
     description: "Coffee Shop",
     amount: "-4.50",
     status: "posted",
-    type: "card_payment",
     category: "food",
     details: {
-      processing_status: "complete",
       category: "food",
       counterparty: { name: "Starbucks", type: "merchant" },
     },
@@ -26,9 +24,8 @@ const transactions: Transaction[] = [
     description: "Direct Deposit",
     amount: "2000.00",
     status: "posted",
-    type: "ach",
     category: "income",
-    details: { processing_status: "complete", category: "income" },
+    details: { category: "income" },
   },
 ]
 

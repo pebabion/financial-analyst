@@ -2,7 +2,9 @@ import { useAuth } from "@clerk/clerk-react"
 import { createContext, useCallback, useContext, useEffect, useState } from "react"
 import { apiFetch } from "@/lib/api"
 
-type TellerEnvironment = "sandbox" | "production"
+// Mirrors backend SettingsResponse.environment (backend/app/schemas/user.py);
+// locked to the wire fixtures in src/types/contract.test.ts.
+export type TellerEnvironment = "sandbox" | "production"
 
 interface SettingsContextType {
   environment: TellerEnvironment
