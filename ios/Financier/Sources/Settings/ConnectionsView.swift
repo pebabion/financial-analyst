@@ -1,26 +1,59 @@
 import FinancierKit
+import StripeFinancialConnections
 import SwiftUI
-import TellerKit
 
-/// Hosts Teller Connect for one linking session; exists only while a config
-/// is active (see ConnectionsView.background) — TellerKit force-decodes its
-/// remote config the moment its modifier is in the hierarchy.
-private struct TellerConnectHost: View {
-  let config: Teller.Config
-  @State private var presented = false
+/// Presents the Stripe Financial Connections sheet for one linking session.
+/// Mounted (via ConnectionsView.background) only while a session is pending
+/// and keyed by `.id(pending.id)` so each session gets a fresh presentation.
+private struct StripeLinkHost: UIViewControllerRepresentable {
+  let pending: ConnectionsViewModel.PendingLink
+  let onResult: (ConnectionsViewModel.LinkOutcome) -> Void
 
-  var body: some View {
-    Color.clear
-      .tellerConnect(isPresented: $presented, config: config)
-      .onAppear { presented = true }
+  func makeCoordinator() -> Coordinator { Coordinator() }
+
+  func makeUIViewController(context: Context) -> UIViewController {
+    let host = UIViewController()
+    context.coordinator.present(clientSecret: pending.clientSecret, from: host, onResult: onResult)
+    return host
+  }
+
+  func updateUIViewController(_ controller: UIViewController, context: Context) {}
+
+  @MainActor final class Coordinator {
+    // Retained for the flow's lifetime; the sheet is otherwise deallocated.
+    private var sheet: FinancialConnectionsSheet?
+
+    func present(
+      clientSecret: String,
+      from host: UIViewController,
+      onResult: @escaping (ConnectionsViewModel.LinkOutcome) -> Void
+    ) {
+      guard sheet == nil else { return }
+      let sheet = FinancialConnectionsSheet(
+        financialConnectionsSessionClientSecret: clientSecret,
+        returnURL: AppConfig.stripeReturnURL)
+      self.sheet = sheet
+      // Defer a run loop so the host controller is in the window hierarchy.
+      DispatchQueue.main.async {
+        sheet.present(from: host) { result in
+          switch result {
+          case .completed(let session):
+            onResult(.completed(accountsLinked: !session.accounts.data.isEmpty))
+          case .canceled:
+            onResult(.canceled)
+          case .failed(let error):
+            onResult(.failed(error.localizedDescription))
+          }
+        }
+      }
+    }
   }
 }
 
 /// Bank connections, at parity with the web's Connections page: active
 /// enrollments with status badges, a separate grayed section for
-/// disconnected ones, institution initial avatars, and Teller Connect
-/// linking scoped to the active environment (read live from SessionStore,
-/// not captured at navigation time).
+/// disconnected ones, institution initial avatars, and Stripe Financial
+/// Connections linking (Demo/Live and the Pro gate enforced server-side).
 struct ConnectionsView: View {
   @Environment(SessionStore.self) private var session
   @State private var model: ConnectionsViewModel
@@ -56,7 +89,7 @@ struct ConnectionsView: View {
     .toolbar {
       ToolbarItem(placement: .topBarTrailing) {
         Button {
-          Task { await model.beginLinking(environment: session.environment) }
+          Task { await model.beginLinking() }
         } label: {
           Image(systemName: "plus")
         }
@@ -64,9 +97,11 @@ struct ConnectionsView: View {
       }
     }
     .background {
-      if let config = model.connectConfig {
-        TellerConnectHost(config: config)
-          .id(model.connectSessionID)
+      if let pending = model.pendingLink {
+        StripeLinkHost(pending: pending) { outcome in
+          Task { await model.handleLinkResult(outcome) }
+        }
+        .id(pending.id)
       }
     }
     .task { await model.load() }
@@ -123,11 +158,11 @@ struct ConnectionsView: View {
     } description: {
       Text(
         session.environment == .sandbox
-          ? "Connect one of Teller's simulated banks to explore with demo data."
+          ? "Link a test bank to explore Financier with demo data."
           : "Connect a bank to start syncing your accounts.")
     } actions: {
       Button("Connect a bank") {
-        Task { await model.beginLinking(environment: session.environment) }
+        Task { await model.beginLinking() }
       }
       .buttonStyle(.borderedProminent)
     }

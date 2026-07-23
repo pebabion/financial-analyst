@@ -13,17 +13,12 @@ struct SettingsView: View {
   @AppStorage(AppearanceTheme.storageKey) private var appearanceRaw = AppearanceTheme.system
     .rawValue
 
-  @State private var syncState: SyncState = .idle
   @State private var proAlert = false
   @State private var errorMessage: String?
   @State private var signOutConfirmation = false
   #if DEBUG
     @State private var claimsDump: String?
   #endif
-
-  private enum SyncState: Equatable {
-    case idle, running, done
-  }
 
   private enum Route: Hashable {
     case connections
@@ -144,7 +139,7 @@ struct SettingsView: View {
     }
   }
 
-  private func select(_ environment: TellerEnvironment) async {
+  private func select(_ environment: BankingEnvironment) async {
     switch await session.setEnvironment(environment) {
     case .changed:
       break
@@ -158,43 +153,14 @@ struct SettingsView: View {
   // ── Data ────────────────────────────────────────────────────────
 
   private var dataSection: some View {
-    Section("Data") {
+    Section {
       NavigationLink(value: Route.connections) {
         Label("Bank connections", systemImage: "building.columns")
       }
-
-      Button {
-        Task { await syncNow() }
-      } label: {
-        HStack {
-          Label("Sync now", systemImage: "arrow.triangle.2.circlepath")
-          Spacer()
-          switch syncState {
-          case .idle:
-            EmptyView()
-          case .running:
-            ProgressView()
-          case .done:
-            Image(systemName: "checkmark.circle.fill")
-              .foregroundStyle(Theme.gain)
-          }
-        }
-      }
-      .disabled(syncState == .running)
-      .foregroundStyle(.primary)
-    }
-  }
-
-  private func syncNow() async {
-    syncState = .running
-    do {
-      try await session.backend.triggerSync()
-      syncState = .done
-      try? await Task.sleep(for: .seconds(3))
-      if syncState == .done { syncState = .idle }
-    } catch {
-      syncState = .idle
-      errorMessage = "Couldn't start a sync."
+    } header: {
+      Text("Data")
+    } footer: {
+      Text("Balances and transactions refresh automatically on a schedule.")
     }
   }
 

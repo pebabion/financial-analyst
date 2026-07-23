@@ -26,9 +26,9 @@ public struct AgentClient: Sendable {
   }
 
   /// Thread history, newest first. Owner filtering happens server-side;
-  /// pass `environment` to scope results to one Teller environment (the
-  /// server's auth filter is owner-only, so without it sandbox and live
-  /// histories interleave — the web client always sends it).
+  /// pass `environment` to scope results to one environment (the server's
+  /// auth filter is owner-only, so without it Demo and Live histories
+  /// interleave — the web client always sends it).
   public func searchThreads(
     limit: Int = 30, offset: Int = 0, environment: String? = nil
   ) async throws -> [AgentThread] {

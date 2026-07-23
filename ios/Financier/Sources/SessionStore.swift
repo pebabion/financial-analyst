@@ -2,14 +2,14 @@ import FinancierKit
 import Foundation
 import Observation
 
-/// App-wide session state: the active Teller environment and the user's plan.
-/// The iOS counterpart of the web's `SettingsContext` — loaded once after
-/// sign-in, updated by Settings, read by every feature that scopes to an
+/// App-wide session state: the active environment (Demo/Live) and the user's
+/// plan. The iOS counterpart of the web's `SettingsContext` — loaded once
+/// after sign-in, updated by Settings, read by every feature that scopes to an
 /// environment. Server-side clamps remain authoritative; this mirrors them.
 @MainActor
 @Observable
 final class SessionStore {
-  private(set) var environment: TellerEnvironment = .sandbox
+  private(set) var environment: BankingEnvironment = .sandbox
   private(set) var hasPro = false
   private(set) var loaded = false
 
@@ -35,7 +35,7 @@ final class SessionStore {
     }
   }
 
-  func setEnvironment(_ new: TellerEnvironment) async -> EnvironmentChange {
+  func setEnvironment(_ new: BankingEnvironment) async -> EnvironmentChange {
     guard new != environment else { return .changed }
     do {
       environment = try await backend.updateSettings(environment: new).environment

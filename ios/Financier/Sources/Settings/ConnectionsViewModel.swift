@@ -1,7 +1,6 @@
 import FinancierKit
 import Foundation
 import Observation
-import TellerKit
 
 @MainActor
 @Observable
@@ -9,6 +8,7 @@ final class ConnectionsViewModel {
   private(set) var enrollments: [Enrollment] = []
   private(set) var loadState: LoadState = .loading
   private(set) var linking = false
+  /// Set once a link completes so the view can show a success banner + haptic.
   private(set) var syncTriggered = false
   /// Transient action errors (disconnect/link failures) — load failures use
   /// loadState so the screen can offer a real retry instead of a toast.
@@ -20,10 +20,22 @@ final class ConnectionsViewModel {
     case failed
   }
 
-  /// Non-nil while the Teller Connect sheet should be presented.
-  var connectConfig: Teller.Config?
-  /// New identity per linking session so the host view remounts cleanly.
-  private(set) var connectSessionID = UUID()
+  /// A minted Stripe Financial Connections session. Non-nil drives the native
+  /// `FinancialConnectionsSheet` (see ConnectionsView.background).
+  struct PendingLink: Identifiable, Equatable {
+    /// Backend session id, posted to `/stripe/link-session/complete`.
+    let id: String
+    let clientSecret: String
+  }
+
+  /// How the native sheet finished, reported back by the presenter.
+  enum LinkOutcome: Equatable {
+    case completed(accountsLinked: Bool)
+    case canceled
+    case failed(String)
+  }
+
+  private(set) var pendingLink: PendingLink?
 
   private let backend: BackendClient
 
@@ -53,64 +65,44 @@ final class ConnectionsViewModel {
     }
   }
 
-  // ── Teller Connect ──────────────────────────────────────────────
+  // ── Bank linking (Stripe Financial Connections) ─────────────────
 
-  /// The user's app environment maps to Teller's: Demo → sandbox; Live →
-  /// the tier in AppConfig (development by default — free, real banks),
-  /// mirroring the web's useTellerConnect.
-  func beginLinking(environment: TellerEnvironment) async {
+  /// Mint a session and hand its client secret to the sheet. Demo/Live and the
+  /// Pro gate are enforced server-side, so the client passes no environment — a
+  /// 403 means Live was requested without Pro. Mirrors web `useStripeLink.open`.
+  func beginLinking() async {
+    guard pendingLink == nil, !linking else { return }
     do {
-      let applicationId = try await backend.tellerConnectConfig().applicationId
-      let environment: Teller.Config.Environment =
-        environment == .sandbox ? .sandbox : AppConfig.tellerLiveEnvironment
-      connectSessionID = UUID()
-      connectConfig = Teller.Config(
-        appId: applicationId,
-        environment: environment,
-        products: [.transactions, .balance]
-      ) { [weak self] completion in
-        guard let self else { return }
-        Task { @MainActor in
-          switch completion {
-          case .enrollment(let authorization):
-            self.connectConfig = nil
-            await self.save(authorization)
-          case .failure(let error):
-            self.connectConfig = nil
-            self.actionError = error.message
-          case .exit:
-            self.connectConfig = nil
-          default:
-            break
-          }
-        }
-      }
+      let session = try await backend.createLinkSession()
+      pendingLink = PendingLink(id: session.id, clientSecret: session.clientSecret)
+    } catch APIError.http(403, _) {
+      actionError = "Live banks need Pro. Switch to Demo, or upgrade on the web."
     } catch {
       actionError = "Couldn't start bank linking. Is the backend reachable?"
     }
   }
 
-  /// Persist the enrollment server-side and kick a sync. The access token is
-  /// forwarded once and never stored on device.
-  private func save(_ authorization: Teller.Authorization) async {
-    linking = true
-    defer { linking = false }
-    do {
-      let name = authorization.enrollment.institution.name
-      _ = try await backend.createConnection(
-        CreateEnrollmentRequest(
-          enrollmentId: authorization.enrollment.id,
-          accessToken: authorization.accessToken,
-          // TellerKit surfaces only the institution name (the web widget
-          // also gives an id) — slug the name; sync fills canonical ids
-          // on accounts from the Teller API.
-          institutionId: name.lowercased().replacingOccurrences(of: " ", with: "_"),
-          institutionName: name))
-      try await backend.triggerSync()
-      syncTriggered = true
-      await load()
-    } catch {
-      actionError = "Linked with your bank, but saving the connection failed. Try again."
+  /// The sheet finished. Persist only when accounts were actually linked —
+  /// closing the sheet without linking is not an error — then refresh.
+  func handleLinkResult(_ outcome: LinkOutcome) async {
+    guard let pending = pendingLink else { return }
+    pendingLink = nil
+    switch outcome {
+    case .completed(let accountsLinked):
+      guard accountsLinked else { return }
+      linking = true
+      defer { linking = false }
+      do {
+        _ = try await backend.completeLinkSession(sessionID: pending.id)
+        syncTriggered = true
+        await load()
+      } catch {
+        actionError = "Linked with your bank, but saving the connection failed. Try again."
+      }
+    case .canceled:
+      break
+    case .failed(let message):
+      actionError = message
     }
   }
 }

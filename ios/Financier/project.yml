@@ -14,6 +14,11 @@ packages:
     # Exact pin: the generated project (and its Package.resolved) is
     # untracked, so a range would let every machine resolve a different SDK.
     exactVersion: 1.3.2
+  Stripe:
+    url: https://github.com/stripe/stripe-ios
+    # Financial Connections link flow (replaces the vendored TellerKit).
+    # Exact-pinned for the same reason as Clerk (untracked Package.resolved).
+    exactVersion: 26.4.0
 targets:
   Financier:
     type: application
@@ -26,9 +31,9 @@ targets:
         product: ClerkKit
       - package: Clerk
         product: ClerkKitUI
-      # Teller Connect native bindings — vendored xcframework (see ios/Vendor/README.md)
-      - framework: ../Vendor/TellerKit.xcframework
-        embed: true
+      # Stripe Financial Connections — native bank linking (FinancialConnectionsSheet).
+      - package: Stripe
+        product: StripeFinancialConnections
     # Release must ship the production Clerk instance key — pk_test_ tokens
     # will not verify against a backend configured for the pk_live_ instance.
     # Inject via env when archiving: FINANCIER_CLERK_LIVE_KEY=pk_live_… ;
@@ -73,3 +78,8 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         CFBundleDisplayName: Financier
         ClerkPublishableKey: $(CLERK_PUBLISHABLE_KEY)
+        # Return scheme for Stripe Financial Connections' bank-OAuth redirect
+        # (AppConfig.stripeReturnURL = financier://stripe-connect).
+        CFBundleURLTypes:
+          - CFBundleURLName: com.pebabion.financier.stripe
+            CFBundleURLSchemes: [financier]
