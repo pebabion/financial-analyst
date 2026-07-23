@@ -12,7 +12,7 @@ from app.core.config import settings
 from app.core.database import Base, get_db
 from app.core.rls import apply_chat_rls
 from app.main import app
-from app.models.teller import Account, Balance, Enrollment, Transaction
+from app.models.banking import Account, Balance, Enrollment, Transaction
 from app.models.user import User
 
 TEST_USER_ID = "user_test123"
@@ -106,13 +106,13 @@ def user_factory(db: Session):
         *,
         email: str | None = None,
         name: str | None = None,
-        teller_environment: str = "sandbox",
+        environment: str = "sandbox",
     ) -> User:
         user = User(
             id=user_id,
             email=email or f"{user_id}@test.dev",
             name=name,
-            teller_environment=teller_environment,
+            environment=environment,
         )
         db.add(user)
         db.commit()
@@ -142,7 +142,6 @@ def enrollment_factory(db: Session):
         enrollment = Enrollment(
             id=enr_id,
             user_id=user_id,
-            access_token=access_token or f"token_{enr_id}",
             institution_id=institution_id,
             institution_name=institution_name,
             environment=environment,

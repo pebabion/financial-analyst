@@ -4,15 +4,15 @@ from sqlalchemy.orm import Session
 
 from app.core.authorization import AuthorizedAccount, UserAccountIds
 from app.core.database import CurrentDB
-from app.models.teller import Account, Balance, Transaction
-from app.schemas.teller import (
+from app.models.banking import Account, Balance, Transaction
+from app.schemas.banking import (
     AccountResponse,
     BalanceResponse,
     InstitutionResponse,
     TransactionResponse,
 )
 
-router = APIRouter(prefix="/teller", tags=["teller"])
+router = APIRouter(prefix="/banking", tags=["banking"])
 
 
 @router.get("/accounts", response_model=list[AccountResponse])
@@ -93,7 +93,6 @@ def list_transactions(
             description=t.description,
             amount=t.amount,
             status=t.status,
-            type=t.type,
             category=t.category,
             details=t.details,
         )

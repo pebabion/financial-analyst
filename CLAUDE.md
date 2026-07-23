@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Full stack development:**
 ```bash
-just dev          # Start everything (db, redis, migrations, backend, worker, agent, frontend)
+just dev          # Start everything (db, migrations, backend, agent, frontend)
 just check        # Lint + typecheck + test (all)
 ```
 
@@ -18,7 +18,6 @@ just backend-lint             # Ruff check
 just backend-lint-fix         # Ruff auto-fix
 just backend-migrate          # alembic upgrade head
 just backend-migration "msg"  # Create new Alembic migration
-just backend-worker           # Start ARQ background worker
 ```
 
 **Frontend (React/Vite):**
@@ -72,23 +71,22 @@ The pre-commit hook runs biome (frontend) and ruff (backend + agent) on staged f
 
 ## Architecture
 
-Full-stack financial dashboard that syncs bank data via the Teller API.
+Full-stack financial dashboard that syncs read-only bank data via Stripe Financial Connections.
 
 **Backend** (`backend/app/`): FastAPI app on port 8000. All routes are under `/api`.
 - `core/config.py` — Pydantic Settings, reads `.env` from project root. DB and Redis URLs auto-detected from `.db_url`/`.redis_url` files written by pgserver/redis scripts.
 - `core/auth.py` — Extracts Clerk user ID (`sub` claim) from JWT Bearer token. No signature verification yet (TODO).
-- `core/teller.py` — Returns httpx client with mTLS certs for Teller API. Takes `access_token` parameter per-enrollment.
-- `api/` — Route modules (health, teller, users, connections, worker). Each defines its own `APIRouter`. (Chat is NOT here — it lives in the separate `agent/` service.)
-- `models/teller.py` — SQLAlchemy models: Enrollment, Account, Balance, Transaction. Enrollment stores per-user Teller access tokens; Account has FK to Enrollment.
-- `services/teller_sync.py` — Iterates all active enrollments, syncs accounts/balances/transactions via upsert.
+- `api/` — Route modules (health, banking, users, connections, settings, stripe_fc, stripe_webhook). Each defines its own `APIRouter`. (Chat is NOT here — it lives in the separate `agent/` service.)
+- `models/banking.py` — SQLAlchemy models: Enrollment, Account, Balance, Transaction. An Enrollment is one FC link session (no stored secrets — `fca_…` account ids are the handles); Account has FK to Enrollment. `users.environment` is the Demo/Live product concept (sandbox|production).
+- `services/stripe_fc.py` / `stripe_sync.py` / `stripe_refresh.py` — link-session create/complete (+ per-account transactions **subscription**), webhook-driven upserts (Stripe auto-refreshes subscribed accounts ~daily; amounts arrive in cents → stored as dollars), and the daily balance-refresh trigger. `api/stripe_webhook.py` is the only non-Clerk route — authenticity is Stripe's signature (security surface).
 - `core/rls.py` — tenant isolation DDL for the agent's SQL tool, enforced by Postgres, not the model. Creates the dedicated `chat_readonly` LOGIN role (non-superuser, not the table owner, `NOBYPASSRLS` — injected SQL cannot escalate; `SET ROLE postgres` is denied). SELECT only; `enrollments.access_token` and the `users` table are never granted; RLS policies scope all tables to the user's active enrollments (tables without `user_id` are scoped via EXISTS subqueries walking the FK chain to `enrollments`); identity comes from `app.current_user_id`/`app.current_env` session vars set per query by the agent. DDL is idempotent/re-runnable; applied by migration `b7c1d9e2f4a8` and re-applied per-test in both `backend/tests/conftest.py` and `agent/tests/conftest.py`. Backend owns this DDL (it owns the DB schema); the agent service is the consumer.
-- `worker.py` — ARQ worker config. Cron runs `sync_teller_job` at 0:00/6:00/12:00/18:00 UTC.
+- No background worker: transactions are webhook-push; the daily balance refresh runs in FastAPI's lifespan (`main.py`, 12:30 UTC).
 
 **Agent** (`agent/`): the finance chat assistant, a separate service deployed as a **LangGraph Server** (`langgraph.json`; `just agent-dev` runs it on port 2024, prod runs the `langchain/langgraph-api` image built by `agent/Dockerfile`). Threads, checkpointing, streaming, and run history are platform features — there is no chat table or chat route in the FastAPI backend, and the frontend talks to this server directly with the LangGraph SDK.
 - `agent_graph/graph.py` — `make_graph(config)` per-run factory registered as graph `finance`. Builds a `deepagents` `create_deep_agent` (Claude via `langchain-anthropic`, model from `CHAT_MODEL`, adaptive thinking with `display: "summarized"` — required for clean replay in the tool loop). The SQL tool is closed over the **verified** identity from `config["configurable"]["langgraph_auth_user"]`; the model never chooses whose data it queries. No sandbox backend → no shell/code execution.
 - `agent_graph/sql_tool.py` — the single data tool `execute_postgres_sql_query`: one read-only SELECT per call (sqlparse-validated), 5s statement timeout, 200-row cap, connects on its own pool as `chat_readonly` (URL derived from `DATABASE_URL` with username/password swapped; `CHAT_DB_PASSWORD`).
 - `agent_graph/llm_usage.py` — per-model-call token accounting: `LLMUsageLogger` (async callback) bound at graph level via `with_config({"callbacks": [...]})` writes one `llm_calls` row per call (usage_metadata tokens + detail dicts, model, thread/owner/environment from run metadata). Table DDL owned by backend (migration `e5f8a2c4b7d1`), never granted to `chat_readonly`; inserts are best-effort (never fail a turn).
-- `agent_graph/auth.py` — LangGraph custom auth: `@auth.authenticate` verifies the Clerk JWT (signature + `azp`) and resolves the user's active environment (users.teller_environment clamped by plan entitlements — mirrors `backend/app/core/entitlements.py`, keep in sync); `@auth.on` stamps `owner` + `environment` metadata on every resource and returns an owner filter, so thread search/read/update/delete are all scoped server-side. This replaces any app-level conversations table.
+- `agent_graph/auth.py` — LangGraph custom auth: `@auth.authenticate` verifies the Clerk JWT (signature + `azp`) and resolves the user's active environment (users.environment clamped by plan entitlements — mirrors `backend/app/core/entitlements.py`, keep in sync); `@auth.on` stamps `owner` + `environment` metadata on every resource and returns an owner filter, so thread search/read/update/delete are all scoped server-side. This replaces any app-level conversations table.
 - `tests/` — imports backend's schema + RLS modules by path (monorepo, test-only) so the agent is tested against the real DDL; includes prompt-schema drift locks against `EXPOSED_TABLES`.
 - `langgraph.e2e.json` + `tests/e2e_auth.py` — E2E-only config with a stub authenticator (`Bearer e2e-<user>:<env>`) for exercising platform thread mechanics locally without Clerk. Never used in prod.
 
@@ -96,7 +94,7 @@ Full-stack financial dashboard that syncs bank data via the Teller API.
 - `App.tsx` — Routes wrapped in ClerkProvider. All routes require auth via `ProtectedRoute`.
 - `components/AppLayout.tsx` — Sidebar layout using shadcn `SidebarProvider`.
 - `hooks/useApi.ts` — Generic data fetching hook that injects Clerk auth token.
-- `hooks/useTellerConnect.ts` — Wraps Teller Connect widget; posts enrollment to backend on success.
+- `hooks/useStripeLink.ts` — Stripe.js Financial Connections link flow: backend mints a session, modal collects accounts, backend completes (persist + subscribe).
 - `lib/api.ts` — `apiFetch()` helper: base URL `http://localhost:8000/api`, adds Bearer token.
 - `lib/agent.ts` — LangGraph SDK `Client` factory (fresh Clerk token per request via `onRequest`) for the agent server (`VITE_AGENT_API_URL`, default `localhost:2024` dev / `/agent` prod behind Caddy). `pages/ChatPage.tsx` uses the SDK's `useStream` hook (assistant `finance`, `threadId`/`onThreadId`) and `client.threads.search/delete` for history — no bespoke SSE code.
 - `components/ui/` — design-system component library. App code imports directly from modules (`@/components/ui/button`); the barrel `index.ts` is the registry/external surface only. Feature-scoped components live in `components/<feature>/` (e.g. `components/chat/`) — same code conventions, no barrel/registry/stories obligation. Layered tokens in `src/styles/` (primitives → semantic → typography). Conventions, token rules, and Storybook usage: **`docs/design-system.md`**. Follow it when adding/editing UI. `pnpm dead-exports:check` (CI-enforced) fails on unused exports.
@@ -104,7 +102,7 @@ Full-stack financial dashboard that syncs bank data via the Teller API.
 
 **iOS** (`ios/`): native app (in progress). `FinancierKit/` is the pure-Swift SPM core: `BackendAPI/` is a typed client + Codable models mirroring `backend/app/schemas/` field-for-field (change them together — the `ios` CI job regenerates fixtures via `backend/scripts/export_ios_fixtures.py` and fails on drift; regenerate locally with `just ios-fixtures`); `AgentAPI/` implements the LangGraph Server REST/SSE surface directly (no Swift SDK exists) with an incremental `SSEParser`; `Core/TokenProvider` is the Clerk seam (the package never imports the Clerk SDK; `StaticTokenProvider` matches the e2e stub authenticator). Money decodes via `Money` (Decimal, string-or-number) — never `Double`. All HTTP goes through `URLSession.financier` (ephemeral, no disk cache/cookies) — financial data must not hit the shared on-disk URL cache. `Financier/` is the app target: `project.yml` (XcodeGen) is the source of truth, the `.xcodeproj` is generated output (`just ios-project`). Tests use swift-testing and need full Xcode; the library itself builds with Command Line Tools.
 
-**Data flow:** Users link banks via Teller Connect → enrollment saved to DB → ARQ worker syncs accounts/balances/transactions on schedule → frontend reads from backend API.
+**Data flow:** Users link banks via Stripe.js Financial Connections modal → backend persists accounts + subscribes → Stripe webhooks deliver transaction/balance refreshes → frontend reads from `/api/banking/*`.
 
 ## Code Style
 
@@ -114,8 +112,8 @@ Full-stack financial dashboard that syncs bank data via the Teller API.
 
 ## Environment
 
-Requires `.env` at project root with `VITE_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, Teller API credentials (`TELLER_APPLICATION_ID`, `VITE_TELLER_APPLICATION_ID`, `TELLER_ACCESS_TOKEN`, `TELLER_CERT_PATH`, `TELLER_KEY_PATH`), and `ANTHROPIC_API_KEY` for the AI chat. The same `.env` is read by both `backend/` and `agent/` (langgraph.json points at `../.env`). See `.env.example`.
+Requires `.env` at project root with `VITE_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, Stripe Financial Connections keys (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `VITE_STRIPE_PUBLISHABLE_KEY`), and `ANTHROPIC_API_KEY` for the AI chat. The same `.env` is read by both `backend/` and `agent/` (langgraph.json points at `../.env`). See `.env.example`.
 
 LangSmith: `LANGSMITH_API_KEY` both licenses the self-hosted LangGraph Server in prod (self-hosted lite) and enables tracing — threads/runs group per conversation automatically in the LangSmith UI.
 
-PostgreSQL runs locally via pgserver (no Docker). Redis on port 6380. In prod (Docker Compose), the agent's platform state (threads/checkpoints) lives in a separate `langgraph` database — created once with `docker compose exec db psql -U postgres -c 'CREATE DATABASE langgraph'` — so the `chat_readonly` role in the `app` database can never reach it.
+PostgreSQL runs locally via pgserver (no Docker). Redis exists only in prod (LangGraph server). In prod (Docker Compose), the agent's platform state (threads/checkpoints) lives in a separate `langgraph` database — created once with `docker compose exec db psql -U postgres -c 'CREATE DATABASE langgraph'` — so the `chat_readonly` role in the `app` database can never reach it.

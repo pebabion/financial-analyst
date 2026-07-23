@@ -1,4 +1,4 @@
-from app.models.teller import Account, Balance, Enrollment, Transaction
+from app.models.banking import Account, Balance, Enrollment, Transaction
 from app.models.user import User
 
 
@@ -8,7 +8,7 @@ def test_user_model():
         "id",
         "email",
         "name",
-        "teller_environment",
+        "environment",
         "stripe_customer_id",
     }
 
@@ -19,11 +19,9 @@ def test_enrollment_model():
     assert columns == {
         "id",
         "user_id",
-        "access_token",
         "institution_id",
         "institution_name",
         "environment",
-        "provider",
         "created_at",
         "disconnected_at",
     }

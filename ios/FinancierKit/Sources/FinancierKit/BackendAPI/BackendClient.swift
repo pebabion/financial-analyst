@@ -25,7 +25,7 @@ public struct BackendClient: Sendable {
   }
 
   public func updateSettings(environment: TellerEnvironment) async throws -> UserSettings {
-    try await send("PUT", "settings", body: UserSettings(tellerEnvironment: environment))
+    try await send("PUT", "settings", body: UserSettings(environment: environment))
   }
 
   // MARK: - Accounts & transactions

@@ -4,7 +4,7 @@ import json
 import re
 
 from app.core.rls import EXPOSED_TABLES
-from app.models.teller import Account, Balance, Enrollment, Transaction
+from app.models.banking import Account, Balance, Enrollment, Transaction
 
 from agent_graph.graph import SYSTEM_PROMPT
 from agent_graph.sql_tool import build_sql_tool
@@ -83,13 +83,14 @@ class TestSqlTool:
         result = _run(_tool(test_db_url, environment="sandbox"), "SELECT id FROM accounts")
         assert result["rows"] == [[mine.id]]
 
-    def test_access_token_column_is_never_readable(self, seed_finances, test_db_url):
+    def test_no_secret_columns_exist_to_leak(self, seed_finances, test_db_url):
+        """Post-Teller there is no per-enrollment secret at all — the old
+        access_token column is gone, so enrollments are fully grantable."""
         seed_finances()
         tool = _tool(test_db_url)
-
-        assert "permission denied" in _run(tool, "SELECT access_token FROM enrollments")["error"]
-        assert "permission denied" in _run(tool, "SELECT * FROM enrollments")["error"]
-        # Granted enrollment columns still work, scoped by RLS.
+        result = _run(tool, "SELECT access_token FROM enrollments")
+        assert "does not exist" in result["error"]
+        # Full-row reads are fine now, still RLS-scoped.
         assert _run(tool, "SELECT institution_name FROM enrollments")["rows"] == [["Test Bank"]]
 
     def test_ungranted_tables_are_not_readable(self, seed_user, test_db_url):

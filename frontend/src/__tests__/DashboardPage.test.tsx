@@ -85,8 +85,8 @@ describe("DashboardPage", () => {
   it("renders grouped accounts, cash/card summary, and auto-selects the first account", async () => {
     mockFetch.mockImplementation((url: string) => {
       if (url.includes("/transactions")) return jsonRes(mockTransactions)
-      if (url.includes("/teller/balances")) return jsonRes(mockBalances)
-      if (url.includes("/teller/accounts")) return jsonRes(mockAccounts)
+      if (url.includes("/banking/balances")) return jsonRes(mockBalances)
+      if (url.includes("/banking/accounts")) return jsonRes(mockAccounts)
       return jsonRes([])
     })
 
@@ -113,8 +113,8 @@ describe("DashboardPage", () => {
 
   it("shows an empty state with a connect link when there are no accounts", async () => {
     mockFetch.mockImplementation((url: string) => {
-      if (url.includes("/teller/balances")) return jsonRes([])
-      if (url.includes("/teller/accounts")) return jsonRes([])
+      if (url.includes("/banking/balances")) return jsonRes([])
+      if (url.includes("/banking/accounts")) return jsonRes([])
       return jsonRes([])
     })
 
@@ -129,7 +129,7 @@ describe("DashboardPage", () => {
 
   it("shows a recoverable error state that refetches on retry", async () => {
     mockFetch.mockImplementation((url: string) => {
-      if (url.includes("/teller/accounts") && !url.includes("/transactions")) {
+      if (url.includes("/banking/accounts") && !url.includes("/transactions")) {
         return Promise.resolve({
           ok: false,
           status: 500,
@@ -147,7 +147,8 @@ describe("DashboardPage", () => {
 
     const accountCalls = () =>
       mockFetch.mock.calls.filter(
-        (c) => String(c[0]).includes("/teller/accounts") && !String(c[0]).includes("/transactions"),
+        (c) =>
+          String(c[0]).includes("/banking/accounts") && !String(c[0]).includes("/transactions"),
       ).length
     const before = accountCalls()
     await userEvent.click(screen.getByRole("button", { name: /try again/i }))

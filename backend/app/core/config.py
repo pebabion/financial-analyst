@@ -4,7 +4,6 @@ from pydantic_settings import BaseSettings
 
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 _DB_URL_FILE = _PROJECT_ROOT / ".db_url"
-_REDIS_URL_FILE = _PROJECT_ROOT / ".redis_url"
 _ENV_FILE = _PROJECT_ROOT / ".env"
 
 
@@ -12,12 +11,6 @@ def _default_database_url() -> str:
     if _DB_URL_FILE.exists():
         return _DB_URL_FILE.read_text().strip()
     return "postgresql://postgres:postgres@localhost:5432/app"
-
-
-def _default_redis_url() -> str:
-    if _REDIS_URL_FILE.exists():
-        return _REDIS_URL_FILE.read_text().strip()
-    return "redis://localhost:6380/0"
 
 
 class Settings(BaseSettings):
@@ -38,14 +31,6 @@ class Settings(BaseSettings):
     STRIPE_SECRET_KEY: str = ""
     STRIPE_PUBLISHABLE_KEY: str = ""
     STRIPE_WEBHOOK_SECRET: str = ""
-
-    TELLER_APPLICATION_ID: str = ""
-    TELLER_ACCESS_TOKEN: str = ""
-    TELLER_CERT_PATH: str = ""
-    TELLER_KEY_PATH: str = ""
-    TELLER_BASE_URL: str = "https://api.teller.io"
-
-    REDIS_URL: str = _default_redis_url()
 
     # Password for the restricted `chat_readonly` DB login the agent's SQL
     # tool uses (role + RLS created by migration b7c1d9e2f4a8; the agent

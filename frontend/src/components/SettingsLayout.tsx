@@ -1,14 +1,5 @@
 import { useClerk } from "@clerk/clerk-react"
-import {
-  Activity,
-  ArrowLeft,
-  CreditCard,
-  FlaskConical,
-  Gem,
-  Link2,
-  LogOut,
-  SunMoon,
-} from "lucide-react"
+import { ArrowLeft, CreditCard, FlaskConical, Gem, Link2, LogOut, SunMoon } from "lucide-react"
 import type { ComponentType } from "react"
 import { Link, NavLink, Outlet } from "react-router-dom"
 import { EnvironmentBadgeLink } from "@/components/EnvironmentBadge"
@@ -38,10 +29,6 @@ const navGroups: { label: string; items: NavItem[] }[] = [
   {
     label: "Billing",
     items: [{ to: "/settings/subscription", label: "Subscription", icon: Gem }],
-  },
-  {
-    label: "Advanced",
-    items: [{ to: "/settings/worker", label: "Sync & worker", icon: Activity }],
   },
 ]
 

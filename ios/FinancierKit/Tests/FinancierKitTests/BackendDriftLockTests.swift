@@ -67,8 +67,8 @@ import Testing
 
   @Test func settings() throws {
     #expect(
-      try decode(UserSettings.self, "settings-sandbox.json").tellerEnvironment == .sandbox)
+      try decode(UserSettings.self, "settings-sandbox.json").environment == .sandbox)
     #expect(
-      try decode(UserSettings.self, "settings-production.json").tellerEnvironment == .production)
+      try decode(UserSettings.self, "settings-production.json").environment == .production)
   }
 }

@@ -36,13 +36,15 @@ Database (PostgreSQL). You can read these tables:
 - enrollments(id, user_id, institution_id, institution_name, environment, \
 created_at, disconnected_at) — one row per linked bank connection.
 - accounts(id, enrollment_id, institution_id, institution_name, name, type, \
-subtype, currency, last_four, status, synced_at) — bank accounts, e.g. \
-type='depository', subtype='checking'.
+subtype, currency, last_four, status, synced_at) — bank accounts; type is \
+'cash', 'credit', 'investment', or 'other', subtype e.g. 'checking', \
+'savings', 'credit_card'.
 - balances(account_id, available, ledger, updated_at) — one row per account.
-- transactions(id, account_id, date, description, amount, status, type, category, \
-details, synced_at) — status is 'posted' or 'pending'; category is a lowercase \
-slug like 'food_and_drink'; details is an opaque JSONB blob, ignore it unless \
-explicitly asked.
+- transactions(id, account_id, date, description, amount, status, category, \
+details, synced_at) — status is 'posted' or 'pending'; description is the \
+raw bank string (infer merchants from it); category and details are \
+currently always null (reserved for future enrichment) — categorize from \
+descriptions yourself when asked.
 
 Joins: accounts.enrollment_id = enrollments.id; balances.account_id = accounts.id; \
 transactions.account_id = accounts.id. (columns like amount/available are numeric; \

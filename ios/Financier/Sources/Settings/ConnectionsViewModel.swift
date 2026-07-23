@@ -61,12 +61,12 @@ final class ConnectionsViewModel {
   func beginLinking(environment: TellerEnvironment) async {
     do {
       let applicationId = try await backend.tellerConnectConfig().applicationId
-      let tellerEnvironment: Teller.Config.Environment =
+      let environment: Teller.Config.Environment =
         environment == .sandbox ? .sandbox : AppConfig.tellerLiveEnvironment
       connectSessionID = UUID()
       connectConfig = Teller.Config(
         appId: applicationId,
-        environment: tellerEnvironment,
+        environment: environment,
         products: [.transactions, .balance]
       ) { [weak self] completion in
         guard let self else { return }

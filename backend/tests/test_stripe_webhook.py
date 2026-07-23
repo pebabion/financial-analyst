@@ -12,7 +12,7 @@ import pytest
 
 import app.services.stripe_sync as stripe_sync
 from app.core.config import settings
-from app.models.teller import Account, Balance, Enrollment, Transaction
+from app.models.banking import Account, Balance, Enrollment, Transaction
 from tests.conftest import TEST_USER_ID
 
 SECRET = "whsec_test_secret"
@@ -85,11 +85,9 @@ def stripe_account(db, user_factory):
     enrollment = Enrollment(
         id="fcsess_hook",
         user_id=TEST_USER_ID,
-        access_token="",
         institution_id="chase",
         institution_name="Chase",
         environment="sandbox",
-        provider="stripe",
     )
     account = Account(
         id=ACCOUNT_ID,
@@ -133,7 +131,7 @@ class TestRefreshedTransactions:
         assert txn.description == "ROCKET RIDES"
         assert txn.status == "posted"
         assert txn.date.isoformat() == "2026-07-20"
-        assert txn.type is None and txn.category is None
+        assert txn.category is None
         db.refresh(stripe_account)
         assert stripe_account.synced_at.year == 2026
 

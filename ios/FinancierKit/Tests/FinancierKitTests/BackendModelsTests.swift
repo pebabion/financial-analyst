@@ -43,7 +43,7 @@ import Testing
       {
         "id": "txn_1", "account_id": "acc_1", "date": "2026-07-18",
         "description": "Coffee", "amount": "-4.50", "status": "posted",
-        "type": "card_payment", "category": "dining",
+        "category": "dining",
         "details": {"counterparty": {"name": "BLUE BOTTLE"}}
       }
       """
@@ -56,7 +56,7 @@ import Testing
     let json = """
       {
         "id": "t", "account_id": "a", "date": "2026-01-01", "description": "x",
-        "amount": "1", "status": "posted", "type": "misc",
+        "amount": "1", "status": "posted",
         "category": null, "details": null
       }
       """
@@ -96,9 +96,9 @@ import Testing
 
   @Test func settingsRoundTrip() throws {
     let decoded = try JSONCoding.decoder().decode(
-      UserSettings.self, from: Data(#"{"teller_environment": "production"}"#.utf8))
-    #expect(decoded.tellerEnvironment == .production)
-    let encoded = try JSONCoding.encoder().encode(UserSettings(tellerEnvironment: .sandbox))
-    #expect(String(decoding: encoded, as: UTF8.self) == #"{"teller_environment":"sandbox"}"#)
+      UserSettings.self, from: Data(#"{"environment": "production"}"#.utf8))
+    #expect(decoded.environment == .production)
+    let encoded = try JSONCoding.encoder().encode(UserSettings(environment: .sandbox))
+    #expect(String(decoding: encoded, as: UTF8.self) == #"{"environment":"sandbox"}"#)
   }
 }

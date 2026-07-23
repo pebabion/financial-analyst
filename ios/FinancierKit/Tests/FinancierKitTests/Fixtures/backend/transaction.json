@@ -5,7 +5,6 @@
   "description": "BLUE BOTTLE COFFEE",
   "amount": "-4.50",
   "status": "posted",
-  "type": "card_payment",
   "category": "dining",
   "details": {
     "counterparty": {

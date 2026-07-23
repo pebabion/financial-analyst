@@ -95,7 +95,7 @@ final class ChatViewModel {
       // Scope history to the active environment (server auth filters by
       // owner only; unscoped search interleaves sandbox and live threads).
       // If settings can't be fetched, show everything rather than nothing.
-      let environment = try? await backend.settings().tellerEnvironment.rawValue
+      let environment = try? await backend.settings().environment.rawValue
       threads = try await client.searchThreads(limit: 50, environment: environment)
     } catch {
       errorMessage = friendly(error)

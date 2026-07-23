@@ -35,7 +35,6 @@ public struct Transaction: Codable, Sendable, Equatable, Identifiable {
   public let description: String
   public let amount: Money
   public let status: String
-  public let type: String
   public let category: String?
   public let details: JSONValue?
 }
@@ -88,9 +87,9 @@ public enum TellerEnvironment: String, Codable, Sendable, CaseIterable {
 }
 
 public struct UserSettings: Codable, Sendable, Equatable {
-  public let tellerEnvironment: TellerEnvironment
+  public let environment: TellerEnvironment
 
-  public init(tellerEnvironment: TellerEnvironment) {
-    self.tellerEnvironment = tellerEnvironment
+  public init(environment: TellerEnvironment) {
+    self.environment = environment
   }
 }

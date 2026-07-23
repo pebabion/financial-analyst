@@ -44,22 +44,15 @@ _ENROLLMENT_PREDICATE = f"""
 # The exact tables/columns the chat_readonly role may read. This is both the
 # security allowlist (the GRANT statements below are derived from it) and the
 # source of truth the agent's prompt schema is tested against
-# (tests/test_chat.py::test_prompt_schema_matches_grants). ``None`` means all
-# columns of the table; a set restricts to those columns. access_token is
-# deliberately absent from enrollments, and the users table is absent entirely.
+# (agent drift-lock tests). ``None`` means all columns of the table; a set
+# restricts to those columns. Enrollments became fully grantable when the
+# Teller access_token column was dropped (Stripe FC keeps no per-enrollment
+# secret); the users table remains absent entirely.
 EXPOSED_TABLES: dict[str, set[str] | None] = {
     "accounts": None,
     "balances": None,
     "transactions": None,
-    "enrollments": {
-        "id",
-        "user_id",
-        "institution_id",
-        "institution_name",
-        "environment",
-        "created_at",
-        "disconnected_at",
-    },
+    "enrollments": None,
 }
 
 

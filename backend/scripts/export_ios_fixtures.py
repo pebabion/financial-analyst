@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from pydantic import BaseModel, RootModel
 
-from app.schemas.teller import (
+from app.schemas.banking import (
     AccountResponse,
     BalanceResponse,
     EnrollmentResponse,
@@ -91,8 +91,8 @@ FIXTURES: dict[str, BaseModel] = {
     ),
     "user.json": UserResponse(id="user_test123", email="kelvin@example.com", name="Kelvin"),
     "user-null-name.json": UserResponse(id="user_test456", email="k@example.com", name=None),
-    "settings-sandbox.json": SettingsResponse(teller_environment="sandbox"),
-    "settings-production.json": SettingsResponse(teller_environment="production"),
+    "settings-sandbox.json": SettingsResponse(environment="sandbox"),
+    "settings-production.json": SettingsResponse(environment="production"),
     # List endpoints return JSON arrays.
     "accounts-list.json": RootModel[list[AccountResponse]](
         [

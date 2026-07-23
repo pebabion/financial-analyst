@@ -30,7 +30,7 @@ final class SessionStore {
       hasPro = SessionClaims.hasProPlan(jwt)
     }
     if let settings = try? await backend.settings() {
-      environment = settings.tellerEnvironment
+      environment = settings.environment
       loaded = true
     }
   }
@@ -38,7 +38,7 @@ final class SessionStore {
   func setEnvironment(_ new: TellerEnvironment) async -> EnvironmentChange {
     guard new != environment else { return .changed }
     do {
-      environment = try await backend.updateSettings(environment: new).tellerEnvironment
+      environment = try await backend.updateSettings(environment: new).environment
       return .changed
     } catch APIError.http(403, _) {
       return .requiresPro

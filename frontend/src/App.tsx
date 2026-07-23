@@ -12,7 +12,6 @@ import { ConnectionsPage } from "@/pages/ConnectionsPage"
 import { DashboardPage } from "@/pages/DashboardPage"
 import { SettingsPage } from "@/pages/SettingsPage"
 import { SubscriptionPage } from "@/pages/SubscriptionPage"
-import { WorkerStatusPage } from "@/pages/WorkerStatusPage"
 
 const clerkPubKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY
 
@@ -71,7 +70,6 @@ function ThemedApp() {
                   <Route path="environment" element={<SettingsPage />} />
                   <Route path="appearance" element={<AppearancePage />} />
                   <Route path="subscription" element={<SubscriptionPage />} />
-                  <Route path="worker" element={<WorkerStatusPage />} />
                 </Route>
 
                 {/* Legacy path — subscription now lives inside Settings */}

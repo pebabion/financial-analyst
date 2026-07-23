@@ -10,8 +10,8 @@ class UserResponse(BaseModel):
 
 
 class SettingsResponse(BaseModel):
-    teller_environment: Literal["sandbox", "production"]
+    environment: Literal["sandbox", "production"]
 
 
 class UpdateSettingsRequest(BaseModel):
-    teller_environment: Literal["sandbox", "production"]
+    environment: Literal["sandbox", "production"]
