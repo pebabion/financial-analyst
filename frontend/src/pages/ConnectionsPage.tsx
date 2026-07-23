@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useApi } from "@/hooks/useApi"
 import { usePageTitle } from "@/hooks/usePageTitle"
-import { useTellerConnect } from "@/hooks/useTellerConnect"
+import { useStripeLink } from "@/hooks/useStripeLink"
 import { apiFetch } from "@/lib/api"
 import { formatDate } from "@/lib/formatters"
 import { cn } from "@/lib/utils"
@@ -32,7 +32,7 @@ export function ConnectionsPage() {
 
   const refresh = useCallback(() => setRefreshKey((k) => k + 1), [])
 
-  const { open } = useTellerConnect(refresh)
+  const { open, linking } = useStripeLink(refresh)
 
   const disconnect = useCallback(
     async (enrollmentId: string) => {
@@ -58,8 +58,12 @@ export function ConnectionsPage() {
     <div className="flex flex-col gap-6">
       <SectionHeading
         title="Connections"
-        description="Banks linked through Teller. We sync balances and transactions on a schedule."
-        action={<Button onClick={open}>Connect a bank</Button>}
+        description="Securely linked bank accounts. Balances and transactions stay in sync automatically."
+        action={
+          <Button onClick={() => void open()} disabled={linking}>
+            {linking ? "Connecting…" : "Connect a bank"}
+          </Button>
+        }
       />
 
       {loading ? (
