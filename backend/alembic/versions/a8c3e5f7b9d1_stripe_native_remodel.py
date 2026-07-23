@@ -33,9 +33,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.alter_column("users", "environment", new_column_name="teller_environment")
-    op.add_column(
-        "transactions", sa.Column("type", sa.String(), nullable=True)
-    )
+    op.add_column("transactions", sa.Column("type", sa.String(), nullable=True))
     op.add_column(
         "enrollments",
         sa.Column("provider", sa.String(), server_default="teller", nullable=False),
