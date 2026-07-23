@@ -30,6 +30,29 @@ from sqlalchemy.engine import Connection
 
 CHAT_ROLE = "chat_readonly"
 
+# RLS keys off the app.current_user_id / app.current_env session GUCs, which the
+# SQL tool sets per request with a `SET LOCAL` *command* (out of band, not part
+# of the model's query). The tenant boundary therefore depends on the chat role
+# having no way to write those GUCs from inside a SELECT: otherwise
+# model-authored SQL could reassign its own identity mid-query
+# (`WITH p AS (SELECT set_config('app.current_user_id', '<victim>', true))
+# SELECT ... FROM transactions, p` — the CTE runs before the table scan, so RLS
+# then evaluates against the attacker-chosen id, a cross-tenant read and a
+# sandbox->production escalation). `SET`/`SET LOCAL` are statements the tool's
+# single-SELECT validator rejects and cannot be nested in a CTE, so the only
+# in-SELECT GUC-write primitives are these functions — revoked from PUBLIC in
+# the app database below. Superuser owners are unaffected and keep set_config
+# (the app/migrations connect as owner). Guarded so a build without a given
+# function (no libxml, no dblink) is simply skipped.
+_DANGEROUS_FUNCTION_SIGNATURES = [
+    "pg_catalog.set_config(text, text, boolean)",
+    "pg_catalog.query_to_xml(text, boolean, boolean, text)",
+    "pg_catalog.query_to_xml_and_xmlschema(text, boolean, boolean, text)",
+    "pg_catalog.query_to_xmlschema(text, boolean, boolean, text)",
+    "public.dblink(text, text)",
+    "public.dblink(text)",
+]
+
 _USER = "current_setting('app.current_user_id', true)"
 _ENV = "current_setting('app.current_env', true)"
 
@@ -129,6 +152,29 @@ RLS_STATEMENTS: list[str] = [
             AND {_ENROLLMENT_PREDICATE}
         )
     )
+    """,
+    # ── Close the in-SELECT identity-reassignment vector ──
+    # Revoke from PUBLIC (this database) every function that could write a GUC
+    # or execute arbitrary SQL as the calling role from inside a SELECT. The
+    # tool sets identity with a `SET LOCAL` command, which the model's query
+    # can never reach; with these functions gone, neither can it. Guarded so a
+    # function absent from this build is skipped rather than erroring.
+    f"""
+    DO $$
+    DECLARE sig text;
+    BEGIN
+        FOREACH sig IN ARRAY ARRAY[
+            {", ".join(f"'{s}'" for s in _DANGEROUS_FUNCTION_SIGNATURES)}
+        ]
+        LOOP
+            BEGIN
+                EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC', sig);
+            EXCEPTION WHEN undefined_function OR undefined_object THEN
+                NULL;  -- not present in this build; nothing to revoke
+            END;
+        END LOOP;
+    END
+    $$
     """,
 ]
 

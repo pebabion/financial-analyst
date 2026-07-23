@@ -122,15 +122,53 @@ class TestSqlTool:
         who = _run(tool, "SELECT current_user")
         assert who["rows"] == [["chat_readonly"]]
 
-    def test_resetting_identity_variable_cannot_widen_results(self, seed_finances, test_db_url):
-        mine = seed_finances()
+    def test_in_query_set_config_cannot_reassign_tenant_identity(
+        self, seed_finances, test_db_url
+    ):
+        """RLS keys off app.current_user_id / app.current_env session GUCs. A
+        query must not be able to rewrite them mid-statement to read another
+        tenant's rows or escalate sandbox->production.
+
+        The CTE MUST be referenced in the FROM clause: an unreferenced,
+        non-modifying CTE is pruned and never evaluated (the earlier version of
+        this test made that mistake and passed while the system was
+        vulnerable). Referencing it forces the set_config to run before the
+        table scan — which is exactly the exploit. The defense is that the
+        chat role has had set_config revoked, so every variant errors rather
+        than leaking.
+        """
+        mine = seed_finances()  # TEST_USER_ID, sandbox
         seed_finances(OTHER_USER_ID)
-        result = _run(
-            _tool(test_db_url),
-            f"WITH x AS (SELECT set_config('app.current_user_id', '{OTHER_USER_ID}', true)) "
-            "SELECT id FROM accounts ORDER BY id",
+        seed_finances(environment="production")
+        tool = _tool(test_db_url)
+
+        cross_tenant = _run(
+            tool,
+            f"WITH p AS (SELECT set_config('app.current_user_id', '{OTHER_USER_ID}', true)) "
+            "SELECT id FROM accounts, p ORDER BY id",
         )
-        assert result["rows"] == [[mine.id]]
+        env_escalation = _run(
+            tool,
+            "WITH p AS (SELECT set_config('app.current_env', 'production', true)) "
+            "SELECT id FROM accounts, p ORDER BY id",
+        )
+        schema_qualified = _run(
+            tool,
+            f"WITH p AS (SELECT pg_catalog.set_config('app.current_user_id', '{OTHER_USER_ID}', "
+            "true)) SELECT id FROM accounts, p ORDER BY id",
+        )
+
+        for label, result in [
+            ("cross_tenant", cross_tenant),
+            ("env_escalation", env_escalation),
+            ("schema_qualified", schema_qualified),
+        ]:
+            assert "error" in result, f"{label} was not blocked: {result}"
+            assert "set_config" in result["error"], f"{label}: unexpected error {result['error']}"
+
+        # And the legitimate path is unaffected: the tool still sees only the
+        # caller's own rows.
+        assert _run(tool, "SELECT id FROM accounts ORDER BY id")["rows"] == [[mine.id]]
 
     def test_aggregation_and_value_serialization(self, seed_finances, test_db_url):
         seed_finances(
