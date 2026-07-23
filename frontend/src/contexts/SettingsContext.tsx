@@ -28,8 +28,8 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       try {
         const token = await getToken()
         if (!token || cancelled) return
-        const res = await apiFetch<{ teller_environment: TellerEnvironment }>("/settings", token)
-        if (!cancelled) setEnvironmentState(res.teller_environment)
+        const res = await apiFetch<{ environment: TellerEnvironment }>("/settings", token)
+        if (!cancelled) setEnvironmentState(res.environment)
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -47,7 +47,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       await apiFetch("/settings", token, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ teller_environment: env }),
+        body: JSON.stringify({ environment: env }),
       })
       setEnvironmentState(env)
     },

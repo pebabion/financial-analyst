@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from sqlalchemy.orm import Session
 
 from app.core.stripe_fc import stripe_client, usd_minor_units
-from app.models.teller import Account, Balance, Enrollment, Transaction
+from app.models.banking import Account, Balance, Enrollment, Transaction
 
 logger = logging.getLogger(__name__)
 

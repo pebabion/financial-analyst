@@ -21,7 +21,7 @@ sys.path.insert(0, str(_BACKEND_DIR))
 
 from app.core.database import Base  # noqa: E402
 from app.core.rls import apply_chat_rls  # noqa: E402
-from app.models.teller import Account, Balance, Enrollment, Transaction  # noqa: E402
+from app.models.banking import Account, Balance, Enrollment, Transaction  # noqa: E402
 from app.models.user import User  # noqa: E402
 
 from agent_graph.config import settings  # noqa: E402
@@ -79,8 +79,8 @@ def _now() -> datetime.datetime:
 def seed_user(db):
     """Insert a `users` row (defaults to the test user in sandbox)."""
 
-    def _make(user_id: str = TEST_USER_ID, teller_environment: str = "sandbox") -> None:
-        db.add(User(id=user_id, email=f"{user_id}@test.dev", teller_environment=teller_environment))
+    def _make(user_id: str = TEST_USER_ID, environment: str = "sandbox") -> None:
+        db.add(User(id=user_id, email=f"{user_id}@test.dev", environment=environment))
         db.commit()
 
     return _make
@@ -103,7 +103,6 @@ def seed_finances(db):
         enrollment = Enrollment(
             id=f"enr_{n}",
             user_id=user_id,
-            access_token=f"token_{n}",
             institution_id="inst_1",
             institution_name="Test Bank",
             environment=environment,
@@ -136,7 +135,6 @@ def seed_finances(db):
                     description=desc,
                     amount=amount,
                     status="posted",
-                    type="card_payment",
                     category=category,
                     details=None,
                     synced_at=_now(),

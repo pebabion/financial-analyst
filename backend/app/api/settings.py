@@ -17,9 +17,9 @@ def get_settings(
     db: Session = CurrentDB,
 ):
     user = db.query(User).filter(User.id == user_id).first()
-    stored = user.teller_environment if user else "sandbox"
+    stored = user.environment if user else "sandbox"
     # Clamp to entitlement: a downgraded user falls back to sandbox.
-    return SettingsResponse(teller_environment=effective_environment(stored, claims))
+    return SettingsResponse(environment=effective_environment(stored, claims))
 
 
 @router.put("", response_model=SettingsResponse)
@@ -29,13 +29,13 @@ def update_settings(
     user_id: str = CurrentUserId,
     db: Session = CurrentDB,
 ):
-    if body.teller_environment not in allowed_environments(claims):
+    if body.environment not in allowed_environments(claims):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Live access requires a Pro subscription",
         )
     user = db.query(User).filter(User.id == user_id).first()
     if user:
-        user.teller_environment = body.teller_environment
+        user.environment = body.environment
         db.commit()
-    return SettingsResponse(teller_environment=body.teller_environment)
+    return SettingsResponse(environment=body.environment)

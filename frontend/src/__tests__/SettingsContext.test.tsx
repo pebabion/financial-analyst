@@ -42,7 +42,7 @@ describe("SettingsContext", () => {
   })
 
   it("loads the environment from the API", async () => {
-    mockApiFetch.mockResolvedValueOnce({ teller_environment: "production" })
+    mockApiFetch.mockResolvedValueOnce({ environment: "production" })
     renderProvider(<Consumer />)
     await waitFor(() => expect(screen.getByTestId("env").textContent).toBe("production"))
     expect(screen.getByTestId("loading").textContent).toBe("false")
@@ -50,7 +50,7 @@ describe("SettingsContext", () => {
   })
 
   it("setEnvironment PUTs and updates state", async () => {
-    mockApiFetch.mockResolvedValueOnce({ teller_environment: "sandbox" })
+    mockApiFetch.mockResolvedValueOnce({ environment: "sandbox" })
     renderProvider(<Consumer />)
     await waitFor(() => expect(screen.getByTestId("loading").textContent).toBe("false"))
 

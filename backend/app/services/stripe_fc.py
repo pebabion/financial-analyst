@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from sqlalchemy.orm import Session
 
 from app.core.stripe_fc import stripe_client, usd_minor_units
-from app.models.teller import Account, Balance, Enrollment
+from app.models.banking import Account, Balance, Enrollment
 from app.models.user import User
 
 logger = logging.getLogger(__name__)
@@ -67,11 +67,9 @@ def complete_link_session(
         enrollment = Enrollment(
             id=session_id,
             user_id=user_id,
-            access_token="",  # Stripe FC has no per-enrollment token; fca ids are the handles
             institution_id=institution.lower().replace(" ", "_"),
             institution_name=institution,
             environment=environment,
-            provider="stripe",
         )
         db.add(enrollment)
         db.flush()

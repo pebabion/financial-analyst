@@ -24,9 +24,9 @@ export function DashboardPage() {
     loading: accountsLoading,
     error: accountsError,
     refetch: refetchAccounts,
-  } = useApi<Account[]>("/teller/accounts")
+  } = useApi<Account[]>("/banking/accounts")
 
-  const { data: balanceList } = useApi<Balance[]>("/teller/balances")
+  const { data: balanceList } = useApi<Balance[]>("/banking/balances")
 
   const balances = useMemo(() => {
     const map: Record<string, Balance> = {}
@@ -42,7 +42,7 @@ export function DashboardPage() {
   }, [accounts, selectedAccountId])
 
   const { data: transactions, loading: txnLoading } = useApi<Transaction[]>(
-    selectedAccountId ? `/teller/accounts/${selectedAccountId}/transactions` : null,
+    selectedAccountId ? `/banking/accounts/${selectedAccountId}/transactions` : null,
   )
 
   const selectedAccount = accounts?.find((a) => a.id === selectedAccountId) ?? null

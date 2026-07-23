@@ -11,7 +11,7 @@ import logging
 
 from app.core.database import SessionLocal
 from app.core.stripe_fc import is_configured, stripe_client
-from app.models.teller import Account, Enrollment
+from app.models.banking import Account, Enrollment
 
 logger = logging.getLogger(__name__)
 
@@ -26,10 +26,7 @@ def refresh_all_stripe_balances() -> int:
         accounts = (
             db.query(Account.id)
             .join(Enrollment, Account.enrollment_id == Enrollment.id)
-            .filter(
-                Enrollment.provider == "stripe",
-                Enrollment.disconnected_at.is_(None),
-            )
+            .filter(Enrollment.disconnected_at.is_(None))
             .all()
         )
         for (account_id,) in accounts:

@@ -56,7 +56,7 @@ def effective_environment(stored: str | None, claims: dict) -> str:
 def _stored_environment(user_id: str) -> str | None:
     with app_engine().connect() as conn:
         row = conn.execute(
-            text("SELECT teller_environment FROM users WHERE id = :uid"), {"uid": user_id}
+            text("SELECT environment FROM users WHERE id = :uid"), {"uid": user_id}
         ).first()
         return row[0] if row else None
 

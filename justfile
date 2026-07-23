@@ -102,10 +102,6 @@ backend-lint:
 backend-lint-fix:
     cd backend && . .venv/bin/activate && ruff check --fix . && ruff format .
 
-# Run ARQ worker for background jobs
-backend-worker:
-    cd backend && . .venv/bin/activate && arq app.worker.WorkerSettings
-
 # Run Alembic migration
 backend-migrate:
     cd backend && . .venv/bin/activate && alembic upgrade head
@@ -141,9 +137,9 @@ agent-lint-fix:
 # Install all dependencies
 install: frontend-install backend-install agent-install
 
-# Start all dev services (db, redis, backend, worker, agent, frontend)
+# Start all dev services (db, backend, agent, frontend)
 dev:
-    just db-start && just redis-start && just backend-migrate && (just frontend-dev & just backend-dev & just backend-worker & just agent-dev & wait)
+    just db-start && just backend-migrate && (just frontend-dev & just backend-dev & just agent-dev & wait)
 
 # Build the iOS core package (Command Line Tools are sufficient)
 ios-build:

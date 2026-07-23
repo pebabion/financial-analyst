@@ -18,7 +18,7 @@ from app.core.authorization import get_active_user
 from app.core.database import CurrentDB
 from app.core.entitlements import has_live_access
 from app.core.stripe_fc import is_configured
-from app.schemas.teller import EnrollmentResponse
+from app.schemas.banking import EnrollmentResponse
 from app.services.stripe_fc import complete_link_session, create_link_session
 
 logger = logging.getLogger(__name__)

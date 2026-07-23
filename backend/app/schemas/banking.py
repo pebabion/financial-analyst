@@ -9,13 +9,6 @@ class InstitutionResponse(BaseModel):
     name: str
 
 
-class CreateEnrollmentRequest(BaseModel):
-    enrollment_id: str
-    access_token: str
-    institution_id: str
-    institution_name: str
-
-
 class EnrollmentResponse(BaseModel):
     id: str
     institution_name: str

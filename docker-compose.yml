@@ -54,24 +54,6 @@ services:
       redis:
         condition: service_started
 
-  worker:
-    build:
-      context: ./backend
-    restart: unless-stopped
-    command: ["python", "-m", "arq", "app.worker.WorkerSettings"]
-    env_file:
-      - .env
-    environment:
-      - DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD}@db:5432/app
-      - REDIS_URL=redis://redis:6379/0
-    volumes:
-      - ./certs:/certs:ro
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_started
-
   db:
     image: postgres:16-alpine
     restart: unless-stopped

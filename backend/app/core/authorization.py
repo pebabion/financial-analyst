@@ -6,14 +6,14 @@ from sqlalchemy.orm import Session
 from app.core.auth import CurrentClaims, CurrentUserId
 from app.core.database import CurrentDB
 from app.core.entitlements import effective_environment
-from app.models.teller import Account, Enrollment
+from app.models.banking import Account, Enrollment
 from app.models.user import User
 
 
 def _active_environment(user_id: str, claims: dict, db: Session) -> str:
     """The user's stored environment, clamped to what they're entitled to."""
     user = db.query(User).filter(User.id == user_id).first()
-    return effective_environment(user.teller_environment if user else None, claims)
+    return effective_environment(user.environment if user else None, claims)
 
 
 def get_active_user(user_id: str, claims: dict, db: Session) -> tuple[User, str]:
@@ -21,7 +21,7 @@ def get_active_user(user_id: str, claims: dict, db: Session) -> tuple[User, str]
     user = db.query(User).filter(User.id == user_id).first()
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
-    return user, effective_environment(user.teller_environment, claims)
+    return user, effective_environment(user.environment, claims)
 
 
 def get_user_account_ids(

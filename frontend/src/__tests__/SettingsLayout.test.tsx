@@ -70,7 +70,6 @@ describe("SettingsLayout", () => {
       ["Environment", "/settings/environment"],
       ["Appearance", "/settings/appearance"],
       ["Subscription", "/settings/subscription"],
-      ["Sync & worker", "/settings/worker"],
     ]
     for (const [label, href] of tabs) {
       const link = screen.getByRole("link", { name: label })

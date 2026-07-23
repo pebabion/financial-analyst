@@ -1,3 +1,5 @@
+"""Bank data models (provider: Stripe Financial Connections)."""
+
 import datetime
 
 from sqlalchemy import ForeignKey, Numeric, String, Text
@@ -12,14 +14,9 @@ class Enrollment(Base):
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
     user_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
-    access_token: Mapped[str] = mapped_column(String, nullable=False)
     institution_id: Mapped[str] = mapped_column(String, nullable=False)
     institution_name: Mapped[str] = mapped_column(String, nullable=False)
     environment: Mapped[str] = mapped_column(String, nullable=False, server_default="sandbox")
-    # Aggregator that owns this connection: 'teller' (legacy, shutting down)
-    # or 'stripe' (Financial Connections). For Stripe rows, id is the FC
-    # session id and access_token is unused ("").
-    provider: Mapped[str] = mapped_column(String, nullable=False, server_default="teller")
     created_at: Mapped[datetime.datetime] = mapped_column(
         nullable=False, default=lambda: datetime.datetime.now(datetime.UTC)
     )
@@ -62,7 +59,6 @@ class Transaction(Base):
     description: Mapped[str] = mapped_column(Text, nullable=False)
     amount: Mapped[str] = mapped_column(Numeric(12, 2), nullable=False)
     status: Mapped[str] = mapped_column(String, nullable=False)
-    type: Mapped[str | None] = mapped_column(String, nullable=True)
     category: Mapped[str | None] = mapped_column(String, nullable=True)
     details: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     synced_at: Mapped[datetime.datetime] = mapped_column(nullable=False)

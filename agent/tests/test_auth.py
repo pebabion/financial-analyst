@@ -98,20 +98,20 @@ class TestVerifyClerkToken:
 
 class TestAuthenticate:
     async def test_returns_identity_and_environment(self, clerk_claims, seed_user):
-        seed_user(TEST_USER_ID, teller_environment="sandbox")
+        seed_user(TEST_USER_ID, environment="sandbox")
         user = await authenticate({b"authorization": b"Bearer tok"})
         assert user["identity"] == TEST_USER_ID
         assert user["environment"] == "sandbox"
         assert user["is_authenticated"] is True
 
     async def test_clamps_live_environment_without_pro(self, clerk_claims, seed_user):
-        seed_user(TEST_USER_ID, teller_environment="production")
+        seed_user(TEST_USER_ID, environment="production")
         user = await authenticate({b"authorization": b"Bearer tok"})
         assert user["environment"] == "sandbox"
 
     async def test_live_environment_with_pro_plan(self, clerk_claims, seed_user):
         clerk_claims["pla"] = "u:pro"
-        seed_user(TEST_USER_ID, teller_environment="production")
+        seed_user(TEST_USER_ID, environment="production")
         user = await authenticate({b"authorization": b"Bearer tok"})
         assert user["environment"] == "production"
 

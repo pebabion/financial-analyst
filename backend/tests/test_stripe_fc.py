@@ -4,10 +4,10 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
+from app.models.banking import Account, Balance, Enrollment
 
 import app.services.stripe_fc as stripe_service
 from app.core.config import settings
-from app.models.teller import Account, Balance, Enrollment
 from app.models.user import User
 from tests.conftest import TEST_USER_ID
 
@@ -76,7 +76,7 @@ class TestLinkSession:
         assert client.post("/api/stripe/link-session").status_code == 503
 
     def test_live_environment_requires_pro(self, client, me, db, stripe_mock, auth_claims):
-        me.teller_environment = "production"
+        me.environment = "production"
         db.commit()
         # Free user in production env → clamped… but the explicit gate also 403s
         # when the stored env is production without entitlement being clamped
@@ -99,10 +99,8 @@ class TestCompleteLink:
         assert body["institution_name"] == "Chase"
 
         enrollment = db.get(Enrollment, "fcsess_new")
-        assert enrollment.provider == "stripe"
         assert enrollment.user_id == TEST_USER_ID
         assert enrollment.environment == "sandbox"
-        assert enrollment.access_token == ""
 
         account = db.get(Account, "fca_1")
         assert account.enrollment_id == "fcsess_new"
@@ -167,9 +165,3 @@ class TestCompleteLink:
         resp = client.post("/api/stripe/link-session/complete", json={"session_id": "fcsess_new"})
         assert resp.status_code == 201  # enrollment + subscribe still land
         stripe_mock.v1.financial_connections.accounts.subscribe.assert_called_once()
-
-    def test_legacy_teller_enrollments_default_provider(self, db, me, enrollment_factory):
-        """Legacy-shape check: rows created without provider read as 'teller'."""
-        enrollment = enrollment_factory(user_id=TEST_USER_ID)
-        db.refresh(enrollment)
-        assert enrollment.provider == "teller"

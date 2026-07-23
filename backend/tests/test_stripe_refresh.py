@@ -7,7 +7,7 @@ import pytest
 
 import app.services.stripe_refresh as refresh_module
 from app.core.config import settings
-from app.models.teller import Account, Enrollment
+from app.models.banking import Account, Enrollment
 from app.services.stripe_refresh import refresh_all_stripe_balances
 from tests.conftest import TEST_USER_ID, TestSession
 
@@ -26,19 +26,17 @@ def stripe_mock(monkeypatch):
 
 
 def _seed(db, user_factory):
-    """Three enrollments: active stripe, disconnected stripe, active teller."""
+    """Two enrollments: one active, one disconnected."""
     user_factory(TEST_USER_ID)
     now = datetime.now(UTC)
 
-    def add(enr_id, provider, account_id, disconnected=False):
+    def add(enr_id, account_id, disconnected=False):
         enrollment = Enrollment(
             id=enr_id,
             user_id=TEST_USER_ID,
-            access_token="",
             institution_id="inst",
             institution_name="Bank",
             environment="sandbox",
-            provider=provider,
             disconnected_at=now if disconnected else None,
         )
         db.add(enrollment)
@@ -59,14 +57,13 @@ def _seed(db, user_factory):
             )
         )
 
-    add("fcsess_a", "stripe", "fca_active")
-    add("fcsess_b", "stripe", "fca_gone", disconnected=True)
-    add("enr_teller", "teller", "acc_teller")
+    add("fcsess_a", "fca_active")
+    add("fcsess_b", "fca_gone", disconnected=True)
     db.commit()
 
 
 class TestRefreshAllStripeBalances:
-    def test_refreshes_only_active_stripe_accounts(self, db, user_factory, stripe_mock):
+    def test_refreshes_only_active_accounts(self, db, user_factory, stripe_mock):
         _seed(db, user_factory)
         count = refresh_all_stripe_balances()
         assert count == 1
@@ -80,11 +77,9 @@ class TestRefreshAllStripeBalances:
         enrollment = Enrollment(
             id="fcsess_c",
             user_id=TEST_USER_ID,
-            access_token="",
             institution_id="inst",
             institution_name="Bank",
             environment="sandbox",
-            provider="stripe",
         )
         db.add(enrollment)
         db.flush()
