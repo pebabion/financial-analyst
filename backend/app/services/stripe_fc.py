@@ -7,13 +7,16 @@ refreshes (Stripe then auto-refreshes ~daily and notifies via webhook — see
 issue #101; no polling).
 """
 
+import logging
 from datetime import UTC, datetime
 
 from sqlalchemy.orm import Session
 
-from app.core.stripe_fc import stripe_client
+from app.core.stripe_fc import stripe_client, usd_minor_units
 from app.models.teller import Account, Balance, Enrollment
 from app.models.user import User
+
+logger = logging.getLogger(__name__)
 
 # Stripe amounts are integer minor units (cents); our columns are dollars.
 CENTS = 100
@@ -87,12 +90,17 @@ def complete_link_session(
         account.last_four = fc.last4 or ""
         account.status = fc.status or "active"
         account.synced_at = now
-        _upsert_balance(db, fc)
         # Subscribe → Stripe auto-refreshes transactions (~daily) and fires
         # refreshed_transactions webhooks; balances refresh on our daily cron.
         client.v1.financial_connections.accounts.subscribe(
             fc.id, params={"features": ["transactions"]}
         )
+        try:
+            _upsert_balance(db, fc)
+        except Exception:
+            # The prefetched balance is a nicety — the daily cron/webhook will
+            # populate it; never fail the link over a parse hiccup.
+            logger.exception("Prefetched balance parse failed for %s", fc.id)
 
     db.commit()
     db.refresh(enrollment)
@@ -105,11 +113,8 @@ def _upsert_balance(db: Session, fc_account) -> None:
     if balance is None:
         return
     cash = getattr(balance, "cash", None)
-    available_cents = None
-    if cash is not None and getattr(cash, "available", None):
-        available_cents = cash.available.get("usd")
-    current = getattr(balance, "current", None) or {}
-    ledger_cents = current.get("usd") if hasattr(current, "get") else None
+    available_cents = usd_minor_units(getattr(cash, "available", None)) if cash else None
+    ledger_cents = usd_minor_units(getattr(balance, "current", None))
 
     row = db.get(Balance, fc_account.id)
     if row is None:

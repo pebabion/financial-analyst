@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy.orm import Session
 
-from app.core.stripe_fc import stripe_client
+from app.core.stripe_fc import stripe_client, usd_minor_units
 from app.models.teller import Account, Balance, Enrollment, Transaction
 
 logger = logging.getLogger(__name__)
@@ -79,11 +79,8 @@ def sync_balance(db: Session, account_id: str) -> None:
         return
 
     cash = getattr(balance, "cash", None)
-    available_cents = None
-    if cash is not None and getattr(cash, "available", None):
-        available_cents = cash.available.get("usd")
-    current = getattr(balance, "current", None) or {}
-    ledger_cents = current.get("usd") if hasattr(current, "get") else None
+    available_cents = usd_minor_units(getattr(cash, "available", None)) if cash else None
+    ledger_cents = usd_minor_units(getattr(balance, "current", None))
 
     row = db.get(Balance, account_id)
     if row is None:
