@@ -14,21 +14,23 @@ jobs:
   changes:
     name: Detect changes
     runs-on: [self-hosted, financier]
-    # The repo's default GITHUB_TOKEN is contents:read only; paths-filter lists
-    # the PR's changed files via the API, which needs pull-requests:read.
-    permissions:
-      contents: read
-      pull-requests: read
     outputs:
       ios: ${{ steps.filter.outputs.ios }}
     steps:
+      # Full history so paths-filter can diff locally with git (token: "") and
+      # needs no elevated GITHUB_TOKEN. This matters because deploy.yml calls
+      # this workflow as a reusable workflow: a called job requesting a scope
+      # (pull-requests:read) the caller doesn't grant fails the run at startup.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       # The iOS job is the only macOS runner (10x cost), so only run it when
       # something it actually validates changed: the iOS sources, or the
       # backend schema/exporter/fixtures its drift-lock check regenerates.
       - uses: dorny/paths-filter@v3
         id: filter
         with:
+          token: ""
           filters: |
             ios:
               - 'ios/**'
