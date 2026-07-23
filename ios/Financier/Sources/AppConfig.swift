@@ -31,4 +31,13 @@ enum AppConfig {
     }
     return key
   }()
+
+  /// Stripe publishable key (public client id) for the Financial Connections
+  /// SDK. `nil` when unset — Debug builds ship it blank unless you paste a
+  /// Stripe test key in project.yml, so bank-linking is simply unavailable
+  /// rather than crashing. Release carries the production key.
+  static let stripePublishableKey: String? = {
+    let key = Bundle.main.object(forInfoDictionaryKey: "StripePublishableKey") as? String
+    return key?.hasPrefix("pk_") == true ? key : nil
+  }()
 }
