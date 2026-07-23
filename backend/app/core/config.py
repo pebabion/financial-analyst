@@ -33,6 +33,12 @@ class Settings(BaseSettings):
         "https://financier.pebabion.com",
     ]
 
+    # Stripe Financial Connections (bank data; replaces Teller, which is
+    # shutting down). Test keys in dev .env, live keys in prod .env.
+    STRIPE_SECRET_KEY: str = ""
+    STRIPE_PUBLISHABLE_KEY: str = ""
+    STRIPE_WEBHOOK_SECRET: str = ""
+
     TELLER_APPLICATION_ID: str = ""
     TELLER_ACCESS_TOKEN: str = ""
     TELLER_CERT_PATH: str = ""

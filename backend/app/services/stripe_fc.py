@@ -1,0 +1,120 @@
+"""Stripe Financial Connections: link sessions and account persistence.
+
+Flow: create a session for the user's Stripe Customer → frontend collects
+accounts with Stripe.js → we persist the session's accounts as an Enrollment
+(provider='stripe') + Account rows and subscribe each account to transaction
+refreshes (Stripe then auto-refreshes ~daily and notifies via webhook — see
+issue #101; no polling).
+"""
+
+from datetime import UTC, datetime
+
+from sqlalchemy.orm import Session
+
+from app.core.stripe_fc import stripe_client
+from app.models.teller import Account, Balance, Enrollment
+from app.models.user import User
+
+# Stripe amounts are integer minor units (cents); our columns are dollars.
+CENTS = 100
+
+
+def ensure_stripe_customer(db: Session, user: User) -> str:
+    """The user's Stripe Customer id, creating the Customer on first use."""
+    if user.stripe_customer_id:
+        return user.stripe_customer_id
+    customer = stripe_client().v1.customers.create(
+        params={"email": user.email, "metadata": {"app_user_id": user.id}}
+    )
+    user.stripe_customer_id = customer.id
+    db.commit()
+    return customer.id
+
+
+def create_link_session(db: Session, user: User) -> dict:
+    """A Financial Connections session for the frontend's collect flow."""
+    customer_id = ensure_stripe_customer(db, user)
+    session = stripe_client().v1.financial_connections.sessions.create(
+        params={
+            "account_holder": {"type": "customer", "customer": customer_id},
+            "permissions": ["balances", "transactions"],
+            "prefetch": ["balances"],
+        }
+    )
+    return {"id": session.id, "client_secret": session.client_secret}
+
+
+def complete_link_session(
+    db: Session, user_id: str, environment: str, session_id: str
+) -> Enrollment:
+    """Persist a completed session's accounts and subscribe them to refreshes.
+
+    Idempotent: re-completing the same session updates rather than duplicates.
+    """
+    client = stripe_client()
+    session = client.v1.financial_connections.sessions.retrieve(session_id)
+    fc_accounts = list(session.accounts.data)
+    if not fc_accounts:
+        raise ValueError("No accounts were linked in this session")
+
+    now = datetime.now(UTC)
+    institution = fc_accounts[0].institution_name or "Bank"
+    enrollment = db.get(Enrollment, session_id)
+    if enrollment is None:
+        enrollment = Enrollment(
+            id=session_id,
+            user_id=user_id,
+            access_token="",  # Stripe FC has no per-enrollment token; fca ids are the handles
+            institution_id=institution.lower().replace(" ", "_"),
+            institution_name=institution,
+            environment=environment,
+            provider="stripe",
+        )
+        db.add(enrollment)
+        db.flush()
+
+    for fc in fc_accounts:
+        account = db.get(Account, fc.id)
+        if account is None:
+            account = Account(id=fc.id, enrollment_id=enrollment.id)
+            db.add(account)
+        account.institution_id = enrollment.institution_id
+        account.institution_name = fc.institution_name or institution
+        account.name = fc.display_name or fc.subcategory or "Account"
+        account.type = fc.category or "other"  # cash | credit | investment | other
+        account.subtype = fc.subcategory or "other"
+        account.currency = "USD"
+        account.last_four = fc.last4 or ""
+        account.status = fc.status or "active"
+        account.synced_at = now
+        _upsert_balance(db, fc)
+        # Subscribe → Stripe auto-refreshes transactions (~daily) and fires
+        # refreshed_transactions webhooks; balances refresh on our daily cron.
+        client.v1.financial_connections.accounts.subscribe(
+            fc.id, params={"features": ["transactions"]}
+        )
+
+    db.commit()
+    db.refresh(enrollment)
+    return enrollment
+
+
+def _upsert_balance(db: Session, fc_account) -> None:
+    """Store the session-prefetched balance, converting cents → dollars."""
+    balance = getattr(fc_account, "balance", None)
+    if balance is None:
+        return
+    cash = getattr(balance, "cash", None)
+    available_cents = None
+    if cash is not None and getattr(cash, "available", None):
+        available_cents = cash.available.get("usd")
+    current = getattr(balance, "current", None) or {}
+    ledger_cents = current.get("usd") if hasattr(current, "get") else None
+
+    row = db.get(Balance, fc_account.id)
+    if row is None:
+        row = Balance(account_id=fc_account.id)
+        db.add(row)
+    row.available = available_cents / CENTS if available_cents is not None else None
+    row.ledger = ledger_cents / CENTS if ledger_cents is not None else None
+    row.updated_at = datetime.now(UTC)

@@ -13,3 +13,5 @@ class User(Base):
     teller_environment: Mapped[str] = mapped_column(
         String, nullable=False, server_default="sandbox"
     )
+    # Stripe Customer backing this user's Financial Connections sessions.
+    stripe_customer_id: Mapped[str | None] = mapped_column(String, nullable=True)

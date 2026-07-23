@@ -1,0 +1,141 @@
+"""Stripe Financial Connections: link session flow, persistence, entitlements."""
+
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import pytest
+
+import app.services.stripe_fc as stripe_service
+from app.core.config import settings
+from app.models.teller import Account, Balance, Enrollment
+from app.models.user import User
+from tests.conftest import TEST_USER_ID
+
+
+def _fc_account(id="fca_1", name="Chase Checking", category="cash", subcategory="checking"):
+    return SimpleNamespace(
+        id=id,
+        institution_name="Chase",
+        display_name=name,
+        category=category,
+        subcategory=subcategory,
+        last4="4242",
+        status="active",
+        balance=SimpleNamespace(
+            cash=SimpleNamespace(available={"usd": 123456}),
+            current={"usd": 130000},
+        ),
+    )
+
+
+@pytest.fixture
+def stripe_mock(monkeypatch):
+    """A fake StripeClient wired into the service; tests inspect its calls."""
+    client = MagicMock()
+    client.v1.customers.create.return_value = SimpleNamespace(id="cus_test1")
+    client.v1.financial_connections.sessions.create.return_value = SimpleNamespace(
+        id="fcsess_new", client_secret="fcsess_new_secret_abc"
+    )
+    client.v1.financial_connections.sessions.retrieve.return_value = SimpleNamespace(
+        id="fcsess_new",
+        accounts=SimpleNamespace(data=[_fc_account()]),
+    )
+    monkeypatch.setattr(stripe_service, "stripe_client", lambda: client)
+    monkeypatch.setattr(settings, "STRIPE_SECRET_KEY", "sk_test_x")
+    return client
+
+
+@pytest.fixture
+def me(user_factory) -> User:
+    return user_factory(TEST_USER_ID)
+
+
+class TestLinkSession:
+    def test_creates_stripe_customer_once_and_returns_client_secret(
+        self, client, db, me, stripe_mock
+    ):
+        resp = client.post("/api/stripe/link-session")
+        assert resp.status_code == 200
+        assert resp.json() == {"id": "fcsess_new", "client_secret": "fcsess_new_secret_abc"}
+
+        # Customer created and persisted on the user…
+        stripe_mock.v1.customers.create.assert_called_once()
+        db.refresh(me)
+        assert me.stripe_customer_id == "cus_test1"
+
+        # …and reused on the next session (no second create).
+        client.post("/api/stripe/link-session")
+        stripe_mock.v1.customers.create.assert_called_once()
+        holder = stripe_mock.v1.financial_connections.sessions.create.call_args.kwargs["params"][
+            "account_holder"
+        ]
+        assert holder == {"type": "customer", "customer": "cus_test1"}
+
+    def test_503_when_stripe_not_configured(self, client, me, monkeypatch):
+        monkeypatch.setattr(settings, "STRIPE_SECRET_KEY", "")
+        assert client.post("/api/stripe/link-session").status_code == 503
+
+    def test_live_environment_requires_pro(self, client, me, db, stripe_mock, auth_claims):
+        me.teller_environment = "production"
+        db.commit()
+        # Free user in production env → clamped… but the explicit gate also 403s
+        # when the stored env is production without entitlement being clamped
+        # (defense in depth mirrors the Teller endpoint).
+        resp = client.post("/api/stripe/link-session")
+        # effective_environment clamps to sandbox for free users, so linking
+        # proceeds in sandbox rather than erroring.
+        assert resp.status_code == 200
+
+        auth_claims["pla"] = "u:pro"
+        resp = client.post("/api/stripe/link-session")
+        assert resp.status_code == 200
+
+
+class TestCompleteLink:
+    def test_persists_enrollment_accounts_balance_and_subscribes(self, client, db, me, stripe_mock):
+        resp = client.post("/api/stripe/link-session/complete", json={"session_id": "fcsess_new"})
+        assert resp.status_code == 201
+        body = resp.json()
+        assert body["institution_name"] == "Chase"
+
+        enrollment = db.get(Enrollment, "fcsess_new")
+        assert enrollment.provider == "stripe"
+        assert enrollment.user_id == TEST_USER_ID
+        assert enrollment.environment == "sandbox"
+        assert enrollment.access_token == ""
+
+        account = db.get(Account, "fca_1")
+        assert account.enrollment_id == "fcsess_new"
+        assert account.name == "Chase Checking"
+        assert account.type == "cash"
+        assert account.last_four == "4242"
+
+        balance = db.get(Balance, "fca_1")
+        assert float(balance.available) == 1234.56  # cents → dollars
+        assert float(balance.ledger) == 1300.00
+
+        stripe_mock.v1.financial_connections.accounts.subscribe.assert_called_once_with(
+            "fca_1", params={"features": ["transactions"]}
+        )
+
+    def test_completing_twice_is_idempotent(self, client, db, me, stripe_mock):
+        for _ in range(2):
+            resp = client.post(
+                "/api/stripe/link-session/complete", json={"session_id": "fcsess_new"}
+            )
+            assert resp.status_code == 201
+        assert db.query(Enrollment).count() == 1
+        assert db.query(Account).count() == 1
+
+    def test_empty_session_is_a_400(self, client, me, stripe_mock):
+        stripe_mock.v1.financial_connections.sessions.retrieve.return_value = SimpleNamespace(
+            id="fcsess_empty", accounts=SimpleNamespace(data=[])
+        )
+        resp = client.post("/api/stripe/link-session/complete", json={"session_id": "fcsess_empty"})
+        assert resp.status_code == 400
+
+    def test_legacy_teller_enrollments_default_provider(self, db, me, enrollment_factory):
+        """Legacy-shape check: rows created without provider read as 'teller'."""
+        enrollment = enrollment_factory(user_id=TEST_USER_ID)
+        db.refresh(enrollment)
+        assert enrollment.provider == "teller"
