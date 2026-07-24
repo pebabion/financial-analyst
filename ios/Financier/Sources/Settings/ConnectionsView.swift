@@ -1,10 +1,16 @@
 import FinancierKit
 import StripeFinancialConnections
 import SwiftUI
+import UIKit
 
 /// Presents the Stripe Financial Connections sheet for one linking session.
 /// Mounted (via ConnectionsView.background) only while a session is pending
 /// and keyed by `.id(pending.id)` so each session gets a fresh presentation.
+///
+/// The sheet is presented from the window's top-most view controller, not from
+/// this representable's own controller: a UIViewControllerRepresentable placed
+/// in `.background` isn't reliably in the presentation hierarchy, so presenting
+/// from it silently no-ops.
 private struct StripeLinkHost: UIViewControllerRepresentable {
   let pending: ConnectionsViewModel.PendingLink
   let onResult: (ConnectionsViewModel.LinkOutcome) -> Void
@@ -12,9 +18,8 @@ private struct StripeLinkHost: UIViewControllerRepresentable {
   func makeCoordinator() -> Coordinator { Coordinator() }
 
   func makeUIViewController(context: Context) -> UIViewController {
-    let host = UIViewController()
-    context.coordinator.present(clientSecret: pending.clientSecret, from: host, onResult: onResult)
-    return host
+    context.coordinator.present(clientSecret: pending.clientSecret, onResult: onResult)
+    return UIViewController()
   }
 
   func updateUIViewController(_ controller: UIViewController, context: Context) {}
@@ -25,7 +30,6 @@ private struct StripeLinkHost: UIViewControllerRepresentable {
 
     func present(
       clientSecret: String,
-      from host: UIViewController,
       onResult: @escaping (ConnectionsViewModel.LinkOutcome) -> Void
     ) {
       guard sheet == nil else { return }
@@ -33,9 +37,13 @@ private struct StripeLinkHost: UIViewControllerRepresentable {
         financialConnectionsSessionClientSecret: clientSecret,
         returnURL: AppConfig.stripeReturnURL)
       self.sheet = sheet
-      // Defer a run loop so the host controller is in the window hierarchy.
+      // Defer a run loop so the presenting controller is settled in the window.
       DispatchQueue.main.async {
-        sheet.present(from: host) { result in
+        guard let presenter = Self.topViewController() else {
+          onResult(.failed("Couldn't open the bank-linking screen."))
+          return
+        }
+        sheet.present(from: presenter) { result in
           switch result {
           case .completed(let session):
             onResult(.completed(accountsLinked: !session.accounts.data.isEmpty))
@@ -46,6 +54,16 @@ private struct StripeLinkHost: UIViewControllerRepresentable {
           }
         }
       }
+    }
+
+    /// Top-most presented controller of the active foreground window scene.
+    private static func topViewController() -> UIViewController? {
+      let scene = UIApplication.shared.connectedScenes
+        .compactMap { $0 as? UIWindowScene }
+        .first { $0.activationState == .foregroundActive }
+      var top = scene?.windows.first(where: \.isKeyWindow)?.rootViewController
+      while let presented = top?.presentedViewController { top = presented }
+      return top
     }
   }
 }
