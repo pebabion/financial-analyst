@@ -43,32 +43,24 @@ def build_sql_placeholder():
     return execute_postgres_sql_query
 
 
-def _config(identity: str = TEST_USER_ID, environment: str = "sandbox") -> dict:
-    return {
-        "configurable": {"langgraph_auth_user": {"identity": identity, "environment": environment}}
-    }
+def _config(identity: str = TEST_USER_ID) -> dict:
+    return {"configurable": {"langgraph_auth_user": {"identity": identity}}}
 
 
 class TestAuthIdentity:
-    def test_extracts_identity_and_environment(self):
-        assert auth_identity(_config()) == (TEST_USER_ID, "sandbox")
+    def test_extracts_identity(self):
+        assert auth_identity(_config()) == TEST_USER_ID
 
     def test_supports_attribute_style_auth_user(self):
         class _User:
             identity = TEST_USER_ID
-            environment = "production"
 
         config = {"configurable": {"langgraph_auth_user": _User()}}
-        assert auth_identity(config) == (TEST_USER_ID, "production")
+        assert auth_identity(config) == TEST_USER_ID
 
     def test_rejects_missing_auth_context(self):
         with pytest.raises(ValueError, match="authenticated user"):
             auth_identity({"configurable": {}})
-
-    def test_rejects_partial_auth_context(self):
-        config = {"configurable": {"langgraph_auth_user": {"identity": TEST_USER_ID}}}
-        with pytest.raises(ValueError, match="authenticated user"):
-            auth_identity(config)
 
 
 class TestMakeGraph:
@@ -81,7 +73,7 @@ class TestMakeGraph:
         monkeypatch.setattr(
             graph_module,
             "build_sql_tool",
-            lambda uid, env, database_url=None: real_build(uid, env, test_db_url),
+            lambda uid, database_url=None: real_build(uid, test_db_url),
         )
 
         def _make(responses: list[AIMessage]):
@@ -172,7 +164,7 @@ class TestToolSurface:
         monkeypatch.setattr(
             graph_module,
             "build_sql_tool",
-            lambda uid, env, database_url=None: build_sql_placeholder(),
+            lambda uid, database_url=None: build_sql_placeholder(),
         )
 
         agent = make_graph(_config())

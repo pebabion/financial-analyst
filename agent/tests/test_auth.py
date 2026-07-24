@@ -1,5 +1,5 @@
-"""Auth handler tests: Clerk verification boundary, environment resolution,
-and the owner metadata/filter contract that scopes all thread access."""
+"""Auth handler tests: Clerk verification boundary and the owner
+metadata/filter contract that scopes all thread access."""
 
 import types
 
@@ -7,7 +7,7 @@ import pytest
 from langgraph_sdk.auth import Auth
 
 import agent_graph.auth as auth_module
-from agent_graph.auth import add_owner, authenticate, effective_environment, verify_clerk_token
+from agent_graph.auth import add_owner, authenticate, verify_clerk_token
 from tests.conftest import TEST_USER_ID
 
 
@@ -30,19 +30,6 @@ def test_app_engine(monkeypatch, test_db_url):
     monkeypatch.setattr(db_module, "_APP_ENGINE", engine)
     yield
     engine.dispose()
-
-
-class TestEntitlements:
-    def test_everyone_gets_sandbox(self):
-        assert effective_environment(None, {}) == "sandbox"
-        assert effective_environment("sandbox", {}) == "sandbox"
-
-    def test_live_requires_pro(self):
-        assert effective_environment("production", {}) == "sandbox"
-        assert effective_environment("production", {"pla": "u:pro"}) == "production"
-
-    def test_multiple_plans(self):
-        assert effective_environment("production", {"pla": "u:free,u:pro"}) == "production"
 
 
 def _clerk_state(*, signed_in: bool, payload: dict | None = None, reason: str = "token-invalid"):
@@ -97,27 +84,10 @@ class TestVerifyClerkToken:
 
 
 class TestAuthenticate:
-    async def test_returns_identity_and_environment(self, clerk_claims, seed_user):
-        seed_user(TEST_USER_ID, environment="sandbox")
+    async def test_returns_identity(self, clerk_claims):
         user = await authenticate({b"authorization": b"Bearer tok"})
         assert user["identity"] == TEST_USER_ID
-        assert user["environment"] == "sandbox"
         assert user["is_authenticated"] is True
-
-    async def test_clamps_live_environment_without_pro(self, clerk_claims, seed_user):
-        seed_user(TEST_USER_ID, environment="production")
-        user = await authenticate({b"authorization": b"Bearer tok"})
-        assert user["environment"] == "sandbox"
-
-    async def test_live_environment_with_pro_plan(self, clerk_claims, seed_user):
-        clerk_claims["pla"] = "u:pro"
-        seed_user(TEST_USER_ID, environment="production")
-        user = await authenticate({b"authorization": b"Bearer tok"})
-        assert user["environment"] == "production"
-
-    async def test_unknown_user_defaults_to_sandbox(self, clerk_claims):
-        user = await authenticate({b"authorization": b"Bearer tok"})
-        assert user["environment"] == "sandbox"
 
     async def test_missing_header_is_401(self):
         with pytest.raises(Auth.exceptions.HTTPException) as exc:
@@ -140,12 +110,11 @@ class TestAddOwner:
 
     async def test_search_returns_filter_without_touching_the_query(self):
         """On search, value["metadata"] is the client's query — stamping into
-        it hides resources created before a metadata key existed (the bug that
-        made threads/search return 0 results after environment stamping)."""
+        it hides resources created before a metadata key existed (the #70
+        class of bug)."""
 
         class _User:
             identity = TEST_USER_ID
-            environment = "sandbox"
 
         ctx = Auth.types.AuthContext(
             permissions=[], user=_User(), resource="threads", action="search"
@@ -158,7 +127,6 @@ class TestAddOwner:
     async def test_read_and_delete_do_not_mutate_value(self):
         class _User:
             identity = TEST_USER_ID
-            environment = "sandbox"
 
         for action in ("read", "delete"):
             ctx = Auth.types.AuthContext(

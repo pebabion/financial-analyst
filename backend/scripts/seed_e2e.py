@@ -53,7 +53,7 @@ def seed(db: Session, user_id: str, email: str) -> None:
     db.query(Account).filter(Account.id == ACCOUNT_ID).delete()
     db.query(Enrollment).filter(Enrollment.id == ENROLLMENT_ID).delete()
     if db.get(User, user_id) is None:
-        db.add(User(id=user_id, email=email, name="E2E User", environment="sandbox"))
+        db.add(User(id=user_id, email=email, name="E2E User"))
 
     db.add(
         Enrollment(
@@ -61,7 +61,6 @@ def seed(db: Session, user_id: str, email: str) -> None:
             user_id=user_id,
             institution_id="e2e_bank",
             institution_name="E2E Bank",
-            environment="sandbox",
         )
     )
     db.flush()

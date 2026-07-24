@@ -127,8 +127,17 @@ def test_cutover_migrates_populated_legacy_rows(migration_engine):
     command.upgrade(cfg, "head")
 
     with migration_engine.connect() as conn:
-        env = conn.execute(text("SELECT environment FROM users WHERE id = 'user_legacy'")).scalar()
-        assert env == "production", "rename must preserve the stored value"
+        # The environment column (Teller-era `teller_environment`, renamed by the
+        # cutover) was dropped entirely by the environment-teardown migration.
+        user_cols = {
+            r[0]
+            for r in conn.execute(
+                text(
+                    "SELECT column_name FROM information_schema.columns WHERE table_name = 'users'"
+                )
+            )
+        }
+        assert "environment" not in user_cols
 
         txn_cols = {
             r[0]
@@ -149,8 +158,9 @@ def test_cutover_migrates_populated_legacy_rows(migration_engine):
                 )
             )
         }
-        assert {"access_token", "provider"}.isdisjoint(enr_cols)
+        assert {"access_token", "provider", "environment"}.isdisjoint(enr_cols)
 
         # The rows themselves survived the column surgery.
         assert conn.execute(text("SELECT count(*) FROM transactions")).scalar() == 1
         assert conn.execute(text("SELECT count(*) FROM enrollments")).scalar() == 1
+        assert conn.execute(text("SELECT count(*) FROM users")).scalar() == 1

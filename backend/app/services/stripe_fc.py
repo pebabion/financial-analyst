@@ -47,9 +47,7 @@ def create_link_session(db: Session, user: User) -> dict:
     return {"id": session.id, "client_secret": session.client_secret}
 
 
-def complete_link_session(
-    db: Session, user_id: str, environment: str, session_id: str
-) -> Enrollment:
+def complete_link_session(db: Session, user_id: str, session_id: str) -> Enrollment:
     """Persist a completed session's accounts and subscribe them to refreshes.
 
     Idempotent: re-completing the same session updates rather than duplicates.
@@ -69,7 +67,6 @@ def complete_link_session(
             user_id=user_id,
             institution_id=institution.lower().replace(" ", "_"),
             institution_name=institution,
-            environment=environment,
         )
         db.add(enrollment)
         db.flush()

@@ -29,7 +29,6 @@ class LLMCall(Base):
     thread_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
     graph_id: Mapped[str | None] = mapped_column(String, nullable=True)
     user_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
-    environment: Mapped[str | None] = mapped_column(String, nullable=True)
     model: Mapped[str | None] = mapped_column(String, nullable=True)
     status: Mapped[str] = mapped_column(String, nullable=False, server_default="success")
     prompt_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)

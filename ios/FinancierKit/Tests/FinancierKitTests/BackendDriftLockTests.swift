@@ -64,11 +64,4 @@ import Testing
     #expect(try decode(UserProfile.self, "user.json").name == "Kelvin")
     #expect(try decode(UserProfile.self, "user-null-name.json").name == nil)
   }
-
-  @Test func settings() throws {
-    #expect(
-      try decode(UserSettings.self, "settings-sandbox.json").environment == .sandbox)
-    #expect(
-      try decode(UserSettings.self, "settings-production.json").environment == .production)
-  }
 }

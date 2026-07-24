@@ -5,11 +5,11 @@ Bound at graph level via ``graph.with_config({"callbacks": [LLMUsageLogger()]})`
 so each model call fires ``on_llm_end`` (or ``on_llm_error``) exactly once —
 including calls made by deepagents subagents.
 
-Attribution context (thread, owner, environment, graph) comes from the run
-metadata the platform passes to ``on_chat_model_start`` — the auth handler
-stamps ``owner``/``environment`` onto every run's metadata, and the platform
-adds ``thread_id``/``graph_id``. The table is owned/migrated by backend/
-(``llm_calls``) and is never granted to ``chat_readonly``.
+Attribution context (thread, owner, graph) comes from the run metadata the
+platform passes to ``on_chat_model_start`` — the auth handler stamps ``owner``
+onto every run's metadata, and the platform adds ``thread_id``/``graph_id``.
+The table is owned/migrated by backend/ (``llm_calls``) and is never granted
+to ``chat_readonly``.
 """
 
 from __future__ import annotations
@@ -32,12 +32,12 @@ logger = logging.getLogger(__name__)
 _INSERT = text(
     """
     INSERT INTO llm_calls (
-        id, trace_id, thread_id, graph_id, user_id, environment, model, status,
+        id, trace_id, thread_id, graph_id, user_id, model, status,
         prompt_tokens, completion_tokens, total_tokens,
         input_token_details, output_token_details,
         started_at, ended_at, created_at
     ) VALUES (
-        :id, :trace_id, :thread_id, :graph_id, :user_id, :environment, :model, :status,
+        :id, :trace_id, :thread_id, :graph_id, :user_id, :model, :status,
         :prompt_tokens, :completion_tokens, :total_tokens,
         :input_token_details, :output_token_details,
         :started_at, :ended_at, :created_at
@@ -99,7 +99,6 @@ class LLMUsageLogger(AsyncCallbackHandler):
             "thread_id": _str_or_none(meta.get("thread_id")),
             "graph_id": _str_or_none(meta.get("graph_id") or meta.get("assistant_id")),
             "user_id": _str_or_none(meta.get("owner")),
-            "environment": _str_or_none(meta.get("environment")),
             "model": _str_or_none(response_meta.get("model_name") or response_meta.get("model")),
             "status": status,
             "prompt_tokens": usage.get("input_tokens"),

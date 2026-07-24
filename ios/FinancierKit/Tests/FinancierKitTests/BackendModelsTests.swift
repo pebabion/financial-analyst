@@ -95,12 +95,4 @@ import Testing
     #expect(session.id == "fcsess_1")
     #expect(session.clientSecret == "fcsess_1_secret")
   }
-
-  @Test func settingsRoundTrip() throws {
-    let decoded = try JSONCoding.decoder().decode(
-      UserSettings.self, from: Data(#"{"environment": "production"}"#.utf8))
-    #expect(decoded.environment == .production)
-    let encoded = try JSONCoding.encoder().encode(UserSettings(environment: .sandbox))
-    #expect(String(decoding: encoded, as: UTF8.self) == #"{"environment":"sandbox"}"#)
-  }
 }

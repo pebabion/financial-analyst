@@ -4,13 +4,11 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom"
 import { AppLayout } from "@/components/AppLayout"
 import { SettingsLayout } from "@/components/SettingsLayout"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { SettingsProvider } from "@/contexts/SettingsContext"
 import { ThemeProvider, useTheme } from "@/contexts/ThemeContext"
 import { AppearancePage } from "@/pages/AppearancePage"
 import { ChatPage } from "@/pages/ChatPage"
 import { ConnectionsPage } from "@/pages/ConnectionsPage"
 import { DashboardPage } from "@/pages/DashboardPage"
-import { SettingsPage } from "@/pages/SettingsPage"
 import { SubscriptionPage } from "@/pages/SubscriptionPage"
 
 const clerkPubKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY
@@ -50,36 +48,33 @@ function ThemedApp() {
     >
       <TooltipProvider>
         <BrowserRouter>
-          <SettingsProvider>
-            <Routes>
-              <Route
-                element={
-                  <ProtectedRoute>
-                    <AppLayout />
-                  </ProtectedRoute>
-                }
-              >
-                {/* Landing: finance chat */}
-                <Route path="/" element={<ChatPage />} />
+          <Routes>
+            <Route
+              element={
+                <ProtectedRoute>
+                  <AppLayout />
+                </ProtectedRoute>
+              }
+            >
+              {/* Landing: finance chat */}
+              <Route path="/" element={<ChatPage />} />
 
-                {/* Settings hub with sub-routes */}
-                <Route path="/settings" element={<SettingsLayout />}>
-                  <Route index element={<Navigate to="/settings/accounts" replace />} />
-                  <Route path="accounts" element={<DashboardPage />} />
-                  <Route path="connections" element={<ConnectionsPage />} />
-                  <Route path="environment" element={<SettingsPage />} />
-                  <Route path="appearance" element={<AppearancePage />} />
-                  <Route path="subscription" element={<SubscriptionPage />} />
-                </Route>
-
-                {/* Legacy path — subscription now lives inside Settings */}
-                <Route
-                  path="/subscription"
-                  element={<Navigate to="/settings/subscription" replace />}
-                />
+              {/* Settings hub with sub-routes */}
+              <Route path="/settings" element={<SettingsLayout />}>
+                <Route index element={<Navigate to="/settings/accounts" replace />} />
+                <Route path="accounts" element={<DashboardPage />} />
+                <Route path="connections" element={<ConnectionsPage />} />
+                <Route path="appearance" element={<AppearancePage />} />
+                <Route path="subscription" element={<SubscriptionPage />} />
               </Route>
-            </Routes>
-          </SettingsProvider>
+
+              {/* Legacy path — subscription now lives inside Settings */}
+              <Route
+                path="/subscription"
+                element={<Navigate to="/settings/subscription" replace />}
+              />
+            </Route>
+          </Routes>
         </BrowserRouter>
       </TooltipProvider>
     </ClerkProvider>

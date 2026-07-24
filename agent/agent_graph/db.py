@@ -1,8 +1,7 @@
 """App-database engine for the agent's own reads/writes (as the app role).
 
-Used for auth-time environment lookups and usage-row inserts — never for the
-model's SQL tool, which connects on its own pool as ``chat_readonly``
-(see ``sql_tool.py``).
+Used for usage-row inserts (llm_calls) — never for the model's SQL tool, which
+connects on its own pool as ``chat_readonly`` (see ``sql_tool.py``).
 """
 
 from sqlalchemy import create_engine

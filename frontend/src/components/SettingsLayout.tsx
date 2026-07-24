@@ -1,8 +1,7 @@
 import { useClerk } from "@clerk/clerk-react"
-import { ArrowLeft, CreditCard, FlaskConical, Gem, Link2, LogOut, SunMoon } from "lucide-react"
+import { ArrowLeft, CreditCard, Gem, Link2, LogOut, SunMoon } from "lucide-react"
 import type { ComponentType } from "react"
 import { Link, NavLink, Outlet } from "react-router-dom"
-import { EnvironmentBadgeLink } from "@/components/EnvironmentBadge"
 import { cn } from "@/lib/utils"
 
 interface NavItem {
@@ -21,10 +20,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
   },
   {
     label: "Preferences",
-    items: [
-      { to: "/settings/environment", label: "Environment", icon: FlaskConical },
-      { to: "/settings/appearance", label: "Appearance", icon: SunMoon },
-    ],
+    items: [{ to: "/settings/appearance", label: "Appearance", icon: SunMoon }],
   },
   {
     label: "Billing",
@@ -45,14 +41,11 @@ export function SettingsLayout() {
         Back to chat
       </Link>
 
-      <div className="flex items-start justify-between gap-6">
-        <div className="min-w-0">
-          <h1 className="type-title">Settings</h1>
-          <p className="mt-1 type-body text-muted-foreground">
-            Manage your data sources, workspace, and sync.
-          </p>
-        </div>
-        <EnvironmentBadgeLink className="mt-1 shrink-0" />
+      <div className="min-w-0">
+        <h1 className="type-title">Settings</h1>
+        <p className="mt-1 type-body text-muted-foreground">
+          Manage your data sources, workspace, and sync.
+        </p>
       </div>
 
       <div className="grid grid-cols-1 gap-8 sm:grid-cols-[180px_1fr]">

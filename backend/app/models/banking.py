@@ -16,7 +16,6 @@ class Enrollment(Base):
     user_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
     institution_id: Mapped[str] = mapped_column(String, nullable=False)
     institution_name: Mapped[str] = mapped_column(String, nullable=False)
-    environment: Mapped[str] = mapped_column(String, nullable=False, server_default="sandbox")
     created_at: Mapped[datetime.datetime] = mapped_column(
         nullable=False, default=lambda: datetime.datetime.now(datetime.UTC)
     )

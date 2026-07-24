@@ -29,7 +29,7 @@ from app.schemas.banking import (
     InstitutionResponse,
     TransactionResponse,
 )
-from app.schemas.user import SettingsResponse, UserResponse
+from app.schemas.user import UserResponse
 
 _REPO = Path(__file__).resolve().parent.parent.parent
 FIXTURE_DIRS = [
@@ -92,8 +92,6 @@ FIXTURES: dict[str, BaseModel] = {
     ),
     "user.json": UserResponse(id="user_test123", email="kelvin@example.com", name="Kelvin"),
     "user-null-name.json": UserResponse(id="user_test456", email="k@example.com", name=None),
-    "settings-sandbox.json": SettingsResponse(environment="sandbox"),
-    "settings-production.json": SettingsResponse(environment="production"),
     # List endpoints return JSON arrays.
     "accounts-list.json": RootModel[list[AccountResponse]](
         [

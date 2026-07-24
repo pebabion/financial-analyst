@@ -1,7 +1,6 @@
 import type { Thread } from "@langchain/langgraph-sdk"
 import { SquarePen, Trash2 } from "lucide-react"
 import { Fragment } from "react"
-import { EnvironmentBadgeLink } from "@/components/EnvironmentBadge"
 import { UserMenu } from "@/components/UserMenu"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -87,7 +86,6 @@ export function ThreadRail({
       <div className="mb-4 flex items-center justify-between pl-2.5">
         <div className="flex items-center gap-2">
           <h2 className="type-label text-foreground">Chats</h2>
-          <EnvironmentBadgeLink />
         </div>
         <Button
           variant="ghost"

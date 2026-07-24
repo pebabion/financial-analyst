@@ -71,19 +71,3 @@ public struct UserProfile: Codable, Sendable, Equatable {
   public let email: String
   public let name: String?
 }
-
-/// Demo/Live is a product concept (seeded synthetic data vs real banks), not
-/// bank-provider plumbing — the wire values (`sandbox`/`production`) are the
-/// server's, unchanged across the Teller → Stripe cutover.
-public enum BankingEnvironment: String, Codable, Sendable, CaseIterable {
-  case sandbox
-  case production
-}
-
-public struct UserSettings: Codable, Sendable, Equatable {
-  public let environment: BankingEnvironment
-
-  public init(environment: BankingEnvironment) {
-    self.environment = environment
-  }
-}

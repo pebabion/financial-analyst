@@ -45,8 +45,8 @@ class TestPromptSchema:
         assert "users(" not in SYSTEM_PROMPT
 
 
-def _tool(test_db_url, user_id=TEST_USER_ID, environment="sandbox"):
-    return build_sql_tool(user_id, environment, database_url=test_db_url)
+def _tool(test_db_url, user_id=TEST_USER_ID):
+    return build_sql_tool(user_id, database_url=test_db_url)
 
 
 def _run(tool, query: str) -> dict:
@@ -73,14 +73,11 @@ class TestSqlTool:
         txns = _run(tool, "SELECT description FROM transactions")
         assert txns["rows"] == [["Coffee"]]
 
-    def test_rls_hides_other_environments_and_disconnected_enrollments(
-        self, seed_finances, test_db_url
-    ):
-        mine = seed_finances(environment="sandbox")
-        seed_finances(environment="production")
+    def test_rls_hides_disconnected_enrollments(self, seed_finances, test_db_url):
+        mine = seed_finances()
         seed_finances(disconnected=True)
 
-        result = _run(_tool(test_db_url, environment="sandbox"), "SELECT id FROM accounts")
+        result = _run(_tool(test_db_url), "SELECT id FROM accounts")
         assert result["rows"] == [[mine.id]]
 
     def test_no_secret_columns_exist_to_leak(self, seed_finances, test_db_url):
@@ -123,9 +120,8 @@ class TestSqlTool:
         assert who["rows"] == [["chat_readonly"]]
 
     def test_in_query_set_config_cannot_reassign_tenant_identity(self, seed_finances, test_db_url):
-        """RLS keys off app.current_user_id / app.current_env session GUCs. A
-        query must not be able to rewrite them mid-statement to read another
-        tenant's rows or escalate sandbox->production.
+        """RLS keys off the app.current_user_id session GUC. A query must not be
+        able to rewrite it mid-statement to read another tenant's rows.
 
         The CTE MUST be referenced in the FROM clause: an unreferenced,
         non-modifying CTE is pruned and never evaluated (the earlier version of
@@ -135,19 +131,13 @@ class TestSqlTool:
         chat role has had set_config revoked, so every variant errors rather
         than leaking.
         """
-        mine = seed_finances()  # TEST_USER_ID, sandbox
+        mine = seed_finances()  # TEST_USER_ID
         seed_finances(OTHER_USER_ID)
-        seed_finances(environment="production")
         tool = _tool(test_db_url)
 
         cross_tenant = _run(
             tool,
             f"WITH p AS (SELECT set_config('app.current_user_id', '{OTHER_USER_ID}', true)) "
-            "SELECT id FROM accounts, p ORDER BY id",
-        )
-        env_escalation = _run(
-            tool,
-            "WITH p AS (SELECT set_config('app.current_env', 'production', true)) "
             "SELECT id FROM accounts, p ORDER BY id",
         )
         schema_qualified = _run(
@@ -158,7 +148,6 @@ class TestSqlTool:
 
         for label, result in [
             ("cross_tenant", cross_tenant),
-            ("env_escalation", env_escalation),
             ("schema_qualified", schema_qualified),
         ]:
             assert "error" in result, f"{label} was not blocked: {result}"

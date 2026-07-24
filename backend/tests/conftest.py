@@ -89,8 +89,8 @@ def client(db: Session, auth_claims: dict) -> TestClient:
 
 
 # ─── Data factories ────────────────────────────────────────────────
-# Reusable builders so tests can seed users/enrollments/accounts in a
-# chosen environment without re-declaring column boilerplate per file.
+# Reusable builders so tests can seed users/enrollments/accounts without
+# re-declaring column boilerplate per file.
 
 
 def _now() -> datetime.datetime:
@@ -106,13 +106,11 @@ def user_factory(db: Session):
         *,
         email: str | None = None,
         name: str | None = None,
-        environment: str = "sandbox",
     ) -> User:
         user = User(
             id=user_id,
             email=email or f"{user_id}@test.dev",
             name=name,
-            environment=environment,
         )
         db.add(user)
         db.commit()
@@ -124,13 +122,12 @@ def user_factory(db: Session):
 
 @pytest.fixture
 def enrollment_factory(db: Session):
-    """Create an `enrollments` row tagged with an environment."""
+    """Create an `enrollments` row for the test user."""
     counter = {"n": 0}
 
     def _make(
         *,
         user_id: str = TEST_USER_ID,
-        environment: str = "sandbox",
         institution_id: str = "inst_1",
         institution_name: str = "Test Bank",
         disconnected_at: datetime.datetime | None = None,
@@ -143,7 +140,6 @@ def enrollment_factory(db: Session):
             user_id=user_id,
             institution_id=institution_id,
             institution_name=institution_name,
-            environment=environment,
             disconnected_at=disconnected_at,
         )
         db.add(enrollment)
