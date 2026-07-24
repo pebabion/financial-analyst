@@ -32,6 +32,7 @@ targets:
       - package: Clerk
         product: ClerkKitUI
       # Stripe Financial Connections — native bank linking (FinancialConnectionsSheet).
+      # Re-exports StripeCore, so STPAPIClient (publishable-key setup) comes with it.
       - package: Stripe
         product: StripeFinancialConnections
     # Release must ship the production Clerk instance key — pk_test_ tokens
@@ -66,11 +67,19 @@ targets:
         "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]": Financier.entitlements
         # Exposed to code via Info.plist (ClerkPublishableKey below).
         CLERK_PUBLISHABLE_KEY: $(FINANCIER_CLERK_LIVE_KEY)
+        # Stripe publishable key (public client id) → Info.plist. Production key
+        # is the default so Release ships it; Debug blanks it below so a local
+        # build only links banks once you paste your Stripe TEST key.
+        STRIPE_PUBLISHABLE_KEY: pk_live_51TwBbY6ePXEBldvS0Hwl74EPZqE3R4WkeveZqOORvCerzFJDio3e8RjSetqLuUHrA8kR4EKT2KS8tOnufdDYI2Wz00rLpPVFJ9
       configs:
         debug:
           # Dev instance — a public client identifier (same key the web
           # bundle ships via VITE_CLERK_PUBLISHABLE_KEY).
           CLERK_PUBLISHABLE_KEY: pk_test_bm90YWJsZS1nb3BoZXItMjYuY2xlcmsuYWNjb3VudHMuZGV2JA
+          # Paste your Stripe TEST publishable key (pk_test_…) to link banks in
+          # a local build — public, the same key the web dev build uses via
+          # VITE_STRIPE_PUBLISHABLE_KEY. Left blank = bank-linking disabled.
+          STRIPE_PUBLISHABLE_KEY: ""
     info:
       path: Info.plist
       properties:
@@ -78,6 +87,7 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         CFBundleDisplayName: Financier
         ClerkPublishableKey: $(CLERK_PUBLISHABLE_KEY)
+        StripePublishableKey: $(STRIPE_PUBLISHABLE_KEY)
         # Return scheme for Stripe Financial Connections' bank-OAuth redirect
         # (AppConfig.stripeReturnURL = financier://stripe-connect).
         CFBundleURLTypes:
