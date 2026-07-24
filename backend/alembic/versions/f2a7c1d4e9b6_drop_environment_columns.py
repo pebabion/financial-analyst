@@ -12,8 +12,8 @@ Create Date: 2026-07-24
 """
 
 import sqlalchemy as sa
-from alembic import op
 
+from alembic import op
 from app.core.config import settings
 from app.core.rls import apply_chat_rls
 
