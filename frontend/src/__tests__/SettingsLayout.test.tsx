@@ -7,10 +7,6 @@ vi.mock("@clerk/clerk-react", () => ({
   useClerk: () => ({ signOut: mockSignOut }),
 }))
 
-vi.mock("@/contexts/SettingsContext", () => ({
-  useSettings: () => ({ environment: "sandbox", loading: false }),
-}))
-
 vi.mock("react-router-dom", () => ({
   NavLink: ({
     children,
@@ -51,9 +47,6 @@ describe("SettingsLayout", () => {
   it("renders the heading and routed outlet", () => {
     render(<SettingsLayout />)
     expect(screen.getByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument()
-    expect(
-      screen.getByRole("link", { name: "Demo environment — manage environment" }),
-    ).toHaveAttribute("href", "/settings/environment")
     expect(screen.getByTestId("outlet")).toBeInTheDocument()
   })
 
@@ -67,7 +60,6 @@ describe("SettingsLayout", () => {
     const tabs: [string, string][] = [
       ["Accounts", "/settings/accounts"],
       ["Connections", "/settings/connections"],
-      ["Environment", "/settings/environment"],
       ["Appearance", "/settings/appearance"],
       ["Subscription", "/settings/subscription"],
     ]

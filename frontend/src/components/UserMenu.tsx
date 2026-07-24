@@ -1,7 +1,6 @@
 import { useClerk, useUser } from "@clerk/clerk-react"
 import { ChevronsUpDown, Gem, LogOut, Settings, SunMoon } from "lucide-react"
 import { useNavigate } from "react-router-dom"
-import { EnvironmentBadge } from "@/components/EnvironmentBadge"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -71,7 +70,6 @@ export function UserMenu({ variant = "floating" }: UserMenuProps) {
         <div className="flex flex-col gap-1 px-1.5 py-1">
           <span className="truncate type-label">{name}</span>
           <span className="truncate type-caption">{email}</span>
-          <EnvironmentBadge className="mt-1" />
         </div>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>

@@ -20,10 +20,6 @@ vi.mock("react-router-dom", () => ({
   useNavigate: () => mockNavigate,
 }))
 
-vi.mock("@/contexts/SettingsContext", () => ({
-  useSettings: () => ({ environment: "sandbox" }),
-}))
-
 vi.mock("@/components/ui/dropdown-menu", () => ({
   DropdownMenu: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   DropdownMenuContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
@@ -65,11 +61,10 @@ describe("UserMenu", () => {
     mockSignOut.mockReset()
   })
 
-  it("shows the user identity and environment", () => {
+  it("shows the user identity", () => {
     render(<UserMenu />)
     expect(screen.getByText("Test User")).toBeInTheDocument()
     expect(screen.getByText("test@example.com")).toBeInTheDocument()
-    expect(screen.getByText("Demo")).toBeInTheDocument()
   })
 
   it("renders a full-width identity row in the rail variant", () => {

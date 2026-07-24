@@ -24,10 +24,10 @@ pytestmark = pytest.mark.skipif(
 BASE = os.environ.get("PLATFORM_E2E_URL", "http://localhost:2024")
 
 
-def _client(user: str, environment: str = "sandbox") -> httpx.Client:
+def _client(user: str) -> httpx.Client:
     return httpx.Client(
         base_url=BASE,
-        headers={"Authorization": f"Bearer e2e-{user}:{environment}"},
+        headers={"Authorization": f"Bearer e2e-{user}"},
         timeout=30,
     )
 
@@ -64,10 +64,9 @@ class TestThreadLifecycle:
         thread_ids = [t["thread_id"] for t in _search(user_a, {"metadata": {}, "limit": 50})]
         assert created["thread_id"] in thread_ids
 
-    def test_create_stamps_owner_and_environment(self, user_a):
+    def test_create_stamps_owner(self, user_a):
         created = user_a.post("/threads", json={}).json()
         assert created["metadata"].get("owner", "").startswith("user_a_")
-        assert created["metadata"].get("environment") == "sandbox"
 
     def test_threads_are_owner_isolated(self, user_a, user_b):
         created = user_a.post("/threads", json={}).json()
@@ -87,44 +86,3 @@ class TestThreadLifecycle:
     def test_unauthenticated_requests_are_rejected(self):
         with httpx.Client(base_url=BASE, timeout=30) as anon:
             assert anon.post("/threads/search", json={}).status_code in (401, 403)
-
-
-class TestEnvironmentScoping:
-    """The frontend filters the thread list with metadata {environment: env}.
-    Environment is a VIEW filter, never an access boundary (owner is)."""
-
-    def test_env_filter_partitions_one_users_threads(self):
-        user = f"user_env_{uuid.uuid4().hex[:8]}"
-        with _client(user, "sandbox") as demo, _client(user, "production") as live:
-            demo_tid = demo.post("/threads", json={}).json()["thread_id"]
-            live_tid = live.post("/threads", json={}).json()["thread_id"]
-
-            demo_list = [
-                t["thread_id"] for t in _search(demo, {"metadata": {"environment": "sandbox"}})
-            ]
-            live_list = [
-                t["thread_id"] for t in _search(live, {"metadata": {"environment": "production"}})
-            ]
-            assert demo_tid in demo_list and live_tid not in demo_list
-            assert live_tid in live_list and demo_tid not in live_list
-
-            # Unfiltered search still shows both — env never hides data outright.
-            all_ids = [t["thread_id"] for t in _search(demo)]
-            assert demo_tid in all_ids and live_tid in all_ids
-
-    def test_legacy_threads_without_environment(self):
-        """Threads created before the environment stamp existed (the #70
-        lesson): invisible to an env-filtered list until backfilled, but NEVER
-        lost — unfiltered search always returns them."""
-        user = f"user_legacy_{uuid.uuid4().hex[:8]}"
-        with _client(user, "") as legacy, _client(user, "sandbox") as current:
-            legacy_tid = legacy.post("/threads", json={}).json()["thread_id"]
-            assert "environment" not in legacy.get(f"/threads/{legacy_tid}").json()["metadata"]
-
-            filtered = [
-                t["thread_id"] for t in _search(current, {"metadata": {"environment": "sandbox"}})
-            ]
-            assert legacy_tid not in filtered  # why prod needs the backfill
-
-            unfiltered = [t["thread_id"] for t in _search(current)]
-            assert legacy_tid in unfiltered  # data is never lost

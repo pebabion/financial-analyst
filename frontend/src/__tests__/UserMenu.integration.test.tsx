@@ -14,9 +14,6 @@ vi.mock("@clerk/clerk-react", () => ({
 }))
 
 vi.mock("react-router-dom", () => ({ useNavigate: () => vi.fn() }))
-vi.mock("@/contexts/SettingsContext", () => ({
-  useSettings: () => ({ environment: "sandbox" }),
-}))
 
 import { UserMenu } from "@/components/UserMenu"
 import { ThemeProvider } from "@/contexts/ThemeContext"

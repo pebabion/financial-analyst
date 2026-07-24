@@ -5,7 +5,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const mockHas = vi.fn()
 const mockUseSubscription = vi.fn()
-const mockSetEnvironment = vi.fn()
 
 vi.mock("@clerk/clerk-react", () => ({
   useAuth: () => ({ has: mockHas, isLoaded: true }),
@@ -38,17 +37,12 @@ vi.mock("@clerk/clerk-react/experimental", () => ({
   ),
 }))
 
-vi.mock("@/contexts/SettingsContext", () => ({
-  useSettings: () => ({ setEnvironment: mockSetEnvironment }),
-}))
-
 import { SubscriptionPage } from "@/pages/SubscriptionPage"
 
 describe("SubscriptionPage", () => {
   beforeEach(() => {
     mockHas.mockReset()
     mockUseSubscription.mockReset()
-    mockSetEnvironment.mockReset()
   })
 
   it("shows loading state", () => {
@@ -82,22 +76,24 @@ describe("SubscriptionPage", () => {
 
   it("free user sees the upgrade path", async () => {
     mockHas.mockReturnValue(false)
+    const revalidate = vi.fn()
     mockUseSubscription.mockReturnValue({
       data: null,
       isLoading: false,
       error: null,
-      revalidate: vi.fn(),
+      revalidate,
     })
     render(<SubscriptionPage />)
     expect(screen.getByText("Free")).toBeInTheDocument()
     expect(screen.getByText("Upgrade to Pro")).toBeInTheDocument()
-    // Completing checkout flips the workspace to the live environment.
+    // Completing checkout refreshes the subscription state.
     await userEvent.click(screen.getByTestId("checkout"))
-    expect(mockSetEnvironment).toHaveBeenCalledWith("production")
+    expect(revalidate).toHaveBeenCalled()
   })
 
   it("pro user sees plan details and next payment", async () => {
     mockHas.mockReturnValue(true)
+    const revalidate = vi.fn()
     mockUseSubscription.mockReturnValue({
       data: {
         status: "active",
@@ -107,15 +103,15 @@ describe("SubscriptionPage", () => {
       },
       isLoading: false,
       error: null,
-      revalidate: vi.fn(),
+      revalidate,
     })
     render(<SubscriptionPage />)
     expect(screen.getByText("Active")).toBeInTheDocument()
     expect(screen.getByText("$9.00")).toBeInTheDocument()
     expect(screen.getByText("Manage subscription")).toBeInTheDocument()
-    // Cancelling drops the workspace back to demo data.
+    // Cancelling refreshes the subscription state.
     await userEvent.click(screen.getByTestId("subscription-details"))
-    expect(mockSetEnvironment).toHaveBeenCalledWith("sandbox")
+    expect(revalidate).toHaveBeenCalled()
   })
 
   it("pro user past due shows a warning", () => {

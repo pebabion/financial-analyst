@@ -92,11 +92,8 @@ final class ChatViewModel {
 
   func loadHistory() async {
     do {
-      // Scope history to the active environment (server auth filters by
-      // owner only; unscoped search interleaves sandbox and live threads).
-      // If settings can't be fetched, show everything rather than nothing.
-      let environment = try? await backend.settings().environment.rawValue
-      threads = try await client.searchThreads(limit: 50, environment: environment)
+      // Owner filtering happens server-side (the auth handler scopes to owner).
+      threads = try await client.searchThreads(limit: 50)
     } catch {
       errorMessage = friendly(error)
     }

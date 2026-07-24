@@ -14,18 +14,10 @@ public struct BackendClient: Sendable {
     self.session = session
   }
 
-  // MARK: - Users & settings
+  // MARK: - Users
 
   public func me() async throws -> UserProfile {
     try await get("users/me")
-  }
-
-  public func settings() async throws -> UserSettings {
-    try await get("settings")
-  }
-
-  public func updateSettings(environment: BankingEnvironment) async throws -> UserSettings {
-    try await send("PUT", "settings", body: UserSettings(environment: environment))
   }
 
   // MARK: - Accounts & transactions

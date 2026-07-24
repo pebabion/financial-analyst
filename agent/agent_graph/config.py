@@ -18,8 +18,8 @@ class Settings(BaseSettings):
     backend uses). The LangGraph runtime injects its own vars (DATABASE_URI,
     REDIS_URI, LANGSMITH_API_KEY) separately; these are the app-level ones."""
 
-    # The application database (owned/migrated by backend/). The agent reads
-    # `users` for environment resolution and finance data via chat_readonly.
+    # The application database (owned/migrated by backend/). The agent writes
+    # usage rows as the app role and reads finance data via chat_readonly.
     DATABASE_URL: str = _default_database_url()
 
     CLERK_SECRET_KEY: str = ""

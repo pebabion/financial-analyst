@@ -36,7 +36,6 @@ def _seed(db, user_factory):
             user_id=TEST_USER_ID,
             institution_id="inst",
             institution_name="Bank",
-            environment="sandbox",
             disconnected_at=now if disconnected else None,
         )
         db.add(enrollment)
@@ -79,7 +78,6 @@ class TestRefreshAllStripeBalances:
             user_id=TEST_USER_ID,
             institution_id="inst",
             institution_name="Bank",
-            environment="sandbox",
         )
         db.add(enrollment)
         db.flush()

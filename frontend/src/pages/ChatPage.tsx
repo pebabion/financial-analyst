@@ -23,10 +23,8 @@ import {
 } from "@/components/chat/StepsTimeline"
 import { TableCard } from "@/components/chat/TableCard"
 import { ThreadRail } from "@/components/chat/ThreadRail"
-import { EnvironmentBadgeLink } from "@/components/EnvironmentBadge"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
-import { useSettings } from "@/contexts/SettingsContext"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { usePageTitle } from "@/hooks/usePageTitle"
 import {
@@ -144,7 +142,6 @@ export function activityLabel(messages: Message[]): string {
 export function ChatPage() {
   const { user } = useUser()
   const { getToken } = useAuth()
-  const { environment, loading: settingsLoading } = useSettings()
   const client = useMemo(() => createAgentClient(getToken), [getToken])
   // The active thread lives in the URL (?thread=<id>) so a refresh or a
   // shared link reopens the same conversation instead of the home screen.
@@ -171,36 +168,19 @@ export function ChatPage() {
   })
 
   const refreshThreads = useCallback(async () => {
-    // Wait for the real environment — filtering by the pre-load default would
-    // flash the wrong env's list (and Live users would see Demo threads).
-    if (settingsLoading) return
     try {
-      // Owner scoping is server-side (auth handler); environment is a VIEW
-      // filter the client owns — threads are stamped with it on creation.
-      setThreads(await client.threads.search({ limit: 30, metadata: { environment } }))
+      // Owner scoping is server-side (the auth handler filters by owner).
+      setThreads(await client.threads.search({ limit: 30 }))
     } catch {
       // The list is non-critical; the chat itself still works.
     } finally {
       setThreadsLoading(false)
     }
-  }, [client, environment, settingsLoading])
+  }, [client])
 
   useEffect(() => {
     void refreshThreads()
   }, [refreshThreads])
-
-  // Runs execute in the user's active environment (resolved server-side at
-  // auth time) — leave the thread on Demo<->Live switch to avoid mixing.
-  // Settings load async (sandbox -> stored env), so only genuine changes
-  // after load count; otherwise every refresh would clear the thread URL.
-  const lastEnvironment = useRef<string | null>(null)
-  useEffect(() => {
-    if (settingsLoading) return
-    if (lastEnvironment.current !== null && lastEnvironment.current !== environment) {
-      setSearchParams({}, { replace: true })
-    }
-    lastEnvironment.current = environment
-  }, [environment, settingsLoading, setSearchParams])
 
   // Opening a different thread re-pins: it should land on its latest message.
   const lastThreadId = useRef(threadId)
@@ -350,7 +330,6 @@ export function ChatPage() {
             />
           </SheetContent>
         </Sheet>
-        <EnvironmentBadgeLink />
       </div>
 
       {!hasThread ? (

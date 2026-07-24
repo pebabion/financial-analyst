@@ -10,8 +10,8 @@ enforced by Postgres rather than by the query text.
 
 The role has SELECT only on the tables/columns below — ``enrollments.access_token``
 is never granted — and RLS policies scope every row to the current user's active
-enrollments in their current environment, read from the ``app.current_user_id`` /
-``app.current_env`` session variables the tool sets per request.
+enrollments, read from the ``app.current_user_id`` session variable the tool sets
+per request.
 
 Tables without a ``user_id`` column are scoped by walking the FK chain
 (balances/transactions -> accounts -> enrollments) inside the policy's USING
@@ -30,15 +30,15 @@ from sqlalchemy.engine import Connection
 
 CHAT_ROLE = "chat_readonly"
 
-# RLS keys off the app.current_user_id / app.current_env session GUCs, which the
-# SQL tool sets per request with a `SET LOCAL` *command* (out of band, not part
-# of the model's query). The tenant boundary therefore depends on the chat role
-# having no way to write those GUCs from inside a SELECT: otherwise
-# model-authored SQL could reassign its own identity mid-query
+# RLS keys off the app.current_user_id session GUC, which the SQL tool sets per
+# request with a `SET LOCAL` *command* (out of band, not part of the model's
+# query). The tenant boundary therefore depends on the chat role having no way
+# to write that GUC from inside a SELECT: otherwise model-authored SQL could
+# reassign its own identity mid-query
 # (`WITH p AS (SELECT set_config('app.current_user_id', '<victim>', true))
 # SELECT ... FROM transactions, p` — the CTE runs before the table scan, so RLS
-# then evaluates against the attacker-chosen id, a cross-tenant read and a
-# sandbox->production escalation). `SET`/`SET LOCAL` are statements the tool's
+# then evaluates against the attacker-chosen id, a cross-tenant read). `SET`/
+# `SET LOCAL` are statements the tool's
 # single-SELECT validator rejects and cannot be nested in a CTE, so the only
 # in-SELECT GUC-write primitives are these functions — revoked from PUBLIC in
 # the app database below. Superuser owners are unaffected and keep set_config
@@ -54,14 +54,12 @@ _DANGEROUS_FUNCTION_SIGNATURES = [
 ]
 
 _USER = "current_setting('app.current_user_id', true)"
-_ENV = "current_setting('app.current_env', true)"
 
-# An enrollment is visible when it belongs to the current user, is still
-# connected, and is in the user's active environment.
+# An enrollment is visible when it belongs to the current user and is still
+# connected.
 _ENROLLMENT_PREDICATE = f"""
     enrollments.user_id = {_USER}
     AND enrollments.disconnected_at IS NULL
-    AND enrollments.environment = {_ENV}
 """
 
 # The exact tables/columns the chat_readonly role may read. This is both the

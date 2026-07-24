@@ -32,7 +32,7 @@ import Testing
     return Data("[\(object)]".utf8)
   }
 
-  // MARK: - Users & settings
+  // MARK: - Users
 
   @Test func meSendsAuthorizedGetAndDecodesProfile() async throws {
     transport.stub(body: try fixture("user.json"))
@@ -49,33 +49,6 @@ import Testing
     #expect(request.url?.query == nil)
     #expect(request.header("Authorization") == "Bearer test-token")
     #expect(request.body == nil)
-  }
-
-  @Test func settingsGetThenPutSequence() async throws {
-    // Two scripted responses consumed in order by consecutive calls.
-    transport.stub(body: try fixture("settings-production.json"))
-    transport.stub(body: try fixture("settings-sandbox.json"))
-
-    let current = try await client.settings()
-    #expect(current.environment == .production)
-
-    let updated = try await client.updateSettings(environment: .sandbox)
-    #expect(updated.environment == .sandbox)
-
-    let requests = transport.requests()
-    #expect(requests.count == 2)
-
-    let get = try #require(requests.first)
-    #expect(get.method == "GET")
-    #expect(get.url?.path == "/api/settings")
-
-    let put = try #require(requests.last)
-    #expect(put.method == "PUT")
-    #expect(put.url?.path == "/api/settings")
-    #expect(put.header("Authorization") == "Bearer test-token")
-    #expect(put.header("Content-Type") == "application/json")
-    let body = try #require(put.body)
-    #expect(String(decoding: body, as: UTF8.self) == #"{"environment":"sandbox"}"#)
   }
 
   // MARK: - Accounts, balances & transactions
@@ -189,11 +162,11 @@ import Testing
     }
   }
 
-  @Test func serverErrorOnPutThrows() async throws {
+  @Test func serverErrorOnPostThrows() async throws {
     transport.stub(status: 500, body: Data("boom".utf8))
 
     await #expect(throws: APIError.http(status: 500, body: "boom")) {
-      _ = try await client.updateSettings(environment: .production)
+      _ = try await client.completeLinkSession(sessionID: "fcsess_1")
     }
   }
 }

@@ -87,7 +87,6 @@ def stripe_account(db, user_factory):
         user_id=TEST_USER_ID,
         institution_id="chase",
         institution_name="Chase",
-        environment="sandbox",
     )
     account = Account(
         id=ACCOUNT_ID,

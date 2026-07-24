@@ -81,7 +81,7 @@ account.
 Today's date is {today}.
 
 Database (PostgreSQL). You can read these tables:
-- enrollments(id, user_id, institution_id, institution_name, environment, \
+- enrollments(id, user_id, institution_id, institution_name, \
 created_at, disconnected_at) — one row per linked bank connection.
 - accounts(id, enrollment_id, institution_id, institution_name, name, type, \
 subtype, currency, last_four, status, synced_at) — bank accounts; type is \
@@ -99,7 +99,7 @@ transactions.account_id = accounts.id. (columns like amount/available are numeri
 date is a DATE, the *_at columns are timestamps.)
 
 Row-level security automatically scopes every query to the current user's data — \
-do NOT filter by user id, environment, or enrollment status; it is already done \
+do NOT filter by user id or enrollment status; it is already done \
 for you. Write one plain SELECT statement per call (WITH ... SELECT is fine); \
 writes and multiple statements are rejected. Results are capped at {max_rows} \
 rows, so aggregate in SQL (SUM/GROUP BY/date_trunc) instead of fetching raw rows \
@@ -200,18 +200,17 @@ short readable synthesis over a raw dump.\
 """
 
 
-def auth_identity(config: RunnableConfig) -> tuple[str, str]:
-    """The verified (user_id, environment) from the run's auth context.
+def auth_identity(config: RunnableConfig) -> str:
+    """The verified user_id from the run's auth context.
 
     ``langgraph_auth_user`` is whatever ``@auth.authenticate`` returned — set
     by the platform, unforgeable by the client.
     """
     user = config.get("configurable", {}).get("langgraph_auth_user")
     identity = getattr(user, "identity", None) or (user or {}).get("identity")
-    environment = getattr(user, "environment", None) or (user or {}).get("environment")
-    if not identity or not environment:
+    if not identity:
         raise ValueError("Run config is missing the authenticated user context")
-    return identity, environment
+    return identity
 
 
 def build_model() -> BaseChatModel:
@@ -229,10 +228,10 @@ def build_model() -> BaseChatModel:
 def make_graph(config: RunnableConfig):
     """Per-run graph factory (see langgraph.json). No checkpointer is attached
     here — the platform injects its own Postgres-backed one per thread."""
-    user_id, environment = auth_identity(config)
+    user_id = auth_identity(config)
     graph = create_deep_agent(
         model=build_model(),
-        tools=[build_sql_tool(user_id, environment), build_web_search_tool()],
+        tools=[build_sql_tool(user_id), build_web_search_tool()],
         system_prompt=SYSTEM_PROMPT.format(
             today=datetime.date.today().isoformat(), max_rows=_MAX_ROWS
         ),

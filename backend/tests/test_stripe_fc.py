@@ -46,7 +46,10 @@ def stripe_mock(monkeypatch):
 
 
 @pytest.fixture
-def me(user_factory) -> User:
+def me(user_factory, auth_claims) -> User:
+    # Linking a bank requires Pro; link tests run as a Pro user unless they
+    # explicitly drop the claim.
+    auth_claims["pla"] = "u:pro"
     return user_factory(TEST_USER_ID)
 
 
@@ -75,20 +78,13 @@ class TestLinkSession:
         monkeypatch.setattr(settings, "STRIPE_SECRET_KEY", "")
         assert client.post("/api/stripe/link-session").status_code == 503
 
-    def test_live_environment_requires_pro(self, client, me, db, stripe_mock, auth_claims):
-        me.environment = "production"
-        db.commit()
-        # Free user in production env → clamped… but the explicit gate also 403s
-        # when the stored env is production without entitlement being clamped
-        # (defense in depth mirrors the Teller endpoint).
-        resp = client.post("/api/stripe/link-session")
-        # effective_environment clamps to sandbox for free users, so linking
-        # proceeds in sandbox rather than erroring.
-        assert resp.status_code == 200
-
+    def test_linking_requires_pro(self, client, me, stripe_mock, auth_claims):
+        # Free user cannot link a bank.
+        auth_claims.pop("pla", None)
+        assert client.post("/api/stripe/link-session").status_code == 403
+        # Pro user passes the gate.
         auth_claims["pla"] = "u:pro"
-        resp = client.post("/api/stripe/link-session")
-        assert resp.status_code == 200
+        assert client.post("/api/stripe/link-session").status_code == 200
 
 
 class TestCompleteLink:
@@ -100,7 +96,6 @@ class TestCompleteLink:
 
         enrollment = db.get(Enrollment, "fcsess_new")
         assert enrollment.user_id == TEST_USER_ID
-        assert enrollment.environment == "sandbox"
 
         account = db.get(Account, "fca_1")
         assert account.enrollment_id == "fcsess_new"

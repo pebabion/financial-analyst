@@ -10,7 +10,5 @@ class User(Base):
     id: Mapped[str] = mapped_column(String, primary_key=True)
     email: Mapped[str] = mapped_column(String, unique=True, nullable=False)
     name: Mapped[str | None] = mapped_column(String, nullable=True)
-    # Demo/Live environment (product concept): sandbox | production.
-    environment: Mapped[str] = mapped_column(String, nullable=False, server_default="sandbox")
     # Stripe Customer backing this user's Financial Connections sessions.
     stripe_customer_id: Mapped[str | None] = mapped_column(String, nullable=True)

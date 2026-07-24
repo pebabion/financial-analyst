@@ -4,12 +4,10 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, HTTPException
 from sqlalchemy.orm import Session
 
-from app.core.auth import CurrentClaims, CurrentUserId
+from app.core.auth import CurrentUserId
 from app.core.database import CurrentDB
-from app.core.entitlements import effective_environment
 from app.core.stripe_fc import is_configured, stripe_client
 from app.models.banking import Account, Enrollment
-from app.models.user import User
 from app.schemas.banking import EnrollmentResponse
 
 logger = logging.getLogger(__name__)
@@ -19,15 +17,12 @@ router = APIRouter(prefix="/connections", tags=["connections"])
 
 @router.get("", response_model=list[EnrollmentResponse])
 def list_connections(
-    claims: dict = CurrentClaims,
     user_id: str = CurrentUserId,
     db: Session = CurrentDB,
 ):
-    user = db.query(User).filter(User.id == user_id).first()
-    env = effective_environment(user.environment if user else None, claims)
     enrollments = (
         db.query(Enrollment)
-        .filter(Enrollment.user_id == user_id, Enrollment.environment == env)
+        .filter(Enrollment.user_id == user_id)
         .order_by(Enrollment.created_at.desc())
         .all()
     )

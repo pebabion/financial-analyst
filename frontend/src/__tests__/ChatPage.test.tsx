@@ -16,12 +16,6 @@ vi.mock("@clerk/clerk-react", () => ({
   useClerk: () => ({ signOut: vi.fn() }),
 }))
 
-let mockSettings = { environment: "sandbox", loading: false, setEnvironment: async () => {} }
-
-vi.mock("@/contexts/SettingsContext", () => ({
-  useSettings: () => mockSettings,
-}))
-
 let mockIsMobile = false
 
 vi.mock("@/hooks/use-mobile", () => ({
@@ -165,7 +159,6 @@ describe("activityLabel", () => {
 describe("ChatPage", () => {
   beforeEach(() => {
     mockUser = { firstName: "Kelvin" }
-    mockSettings = { environment: "sandbox", loading: false, setEnvironment: async () => {} }
     mockIsMobile = false
     mockSubmit.mockReset()
     mockUseStream.mockReset()
@@ -185,26 +178,6 @@ describe("ChatPage", () => {
     ).toBeInTheDocument()
     // No message thread before the user sends anything.
     expect(screen.queryByTestId("chat-messages")).not.toBeInTheDocument()
-    await waitFor(() => expect(mockSearch).toHaveBeenCalled())
-  })
-
-  it("shows the active environment in desktop and mobile chat navigation", async () => {
-    const { container } = renderPage()
-
-    expect(
-      within(screen.getByTestId("thread-rail")).getByRole("link", {
-        name: "Demo environment — manage environment",
-      }),
-    ).toHaveAttribute("href", "/settings/environment")
-
-    const mobileToolbar = container.querySelector('[data-slot="mobile-chat-toolbar"]')
-    expect(mobileToolbar).not.toBeNull()
-    expect(
-      within(mobileToolbar as HTMLElement).getByRole("link", {
-        name: "Demo environment — manage environment",
-      }),
-    ).toHaveAttribute("href", "/settings/environment")
-
     await waitFor(() => expect(mockSearch).toHaveBeenCalled())
   })
 
@@ -289,42 +262,9 @@ describe("ChatPage", () => {
     )
   })
 
-  it("leaves the thread when the environment changes after settings load", async () => {
-    const { rerender } = renderPage("/?thread=t42")
-    await waitFor(() =>
-      expect(mockUseStream).toHaveBeenLastCalledWith(expect.objectContaining({ threadId: "t42" })),
-    )
-
-    mockSettings = { ...mockSettings, environment: "production" }
-    rerender(
-      <MemoryRouter initialEntries={["/?thread=t42"]}>
-        <ChatPage />
-      </MemoryRouter>,
-    )
-    await waitFor(() =>
-      expect(mockUseStream).toHaveBeenLastCalledWith(expect.objectContaining({ threadId: null })),
-    )
-  })
-
-  it("keeps the thread on refresh while settings are still loading", async () => {
-    mockSettings = { ...mockSettings, loading: true }
-    renderPage("/?thread=t42")
-    // The list waits for the real environment (no fetch with the default),
-    // showing skeletons meanwhile — and the URL thread is preserved.
-    expect(screen.getByTestId("thread-rail-loading")).toBeInTheDocument()
-    expect(mockSearch).not.toHaveBeenCalled()
-    expect(mockUseStream).toHaveBeenLastCalledWith(expect.objectContaining({ threadId: "t42" }))
-  })
-
-  it("filters the thread list by the active environment", async () => {
-    mockSettings = { ...mockSettings, environment: "production" }
+  it("loads the thread list scoped to the user (no env filter)", async () => {
     renderPage()
-    await waitFor(() =>
-      expect(mockSearch).toHaveBeenCalledWith({
-        limit: 30,
-        metadata: { environment: "production" },
-      }),
-    )
+    await waitFor(() => expect(mockSearch).toHaveBeenCalledWith({ limit: 30 }))
   })
 
   it("renders the transcript with a collapsed steps disclosure per answer", async () => {

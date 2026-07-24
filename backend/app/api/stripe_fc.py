@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.core.auth import CurrentClaims, CurrentUserId
 from app.core.authorization import get_active_user
 from app.core.database import CurrentDB
-from app.core.entitlements import has_live_access
+from app.core.entitlements import has_pro
 from app.core.stripe_fc import is_configured
 from app.schemas.banking import EnrollmentResponse
 from app.services.stripe_fc import complete_link_session, create_link_session
@@ -51,12 +51,12 @@ def link_session(
 ):
     """Create a Financial Connections session for the current user."""
     _require_configured()
-    user, env = get_active_user(user_id, claims, db)
-    if env == "production" and not has_live_access(claims):
+    if not has_pro(claims):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Live access requires a Pro subscription",
+            detail="Linking a bank requires a Pro subscription",
         )
+    user = get_active_user(user_id, db)
     return LinkSessionResponse(**create_link_session(db, user))
 
 
@@ -69,14 +69,14 @@ def complete_link(
 ):
     """Persist the accounts the user linked and enable transaction refreshes."""
     _require_configured()
-    user, env = get_active_user(user_id, claims, db)
-    if env == "production" and not has_live_access(claims):
+    if not has_pro(claims):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Live access requires a Pro subscription",
+            detail="Linking a bank requires a Pro subscription",
         )
+    user = get_active_user(user_id, db)
     try:
-        enrollment = complete_link_session(db, user.id, env, body.session_id)
+        enrollment = complete_link_session(db, user.id, body.session_id)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     return EnrollmentResponse(

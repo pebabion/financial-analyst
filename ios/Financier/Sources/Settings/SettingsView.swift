@@ -2,19 +2,15 @@ import ClerkKit
 import FinancierKit
 import SwiftUI
 
-/// Settings, at parity with the web app's settings surface (Environment,
-/// Connections, Subscription/plan visibility, Appearance): account card,
-/// Demo/Live selection cards (Live locked without Pro — no purchase flow or
-/// link-out, per App Store rules), bank connections, sync, appearance, and
-/// sign out. Environment + plan live in the shared SessionStore.
+/// Settings, at parity with the web app's settings surface: account card with
+/// plan badge, bank connections, appearance, and sign out. Plan lives in the
+/// shared SessionStore.
 struct SettingsView: View {
   @Environment(Clerk.self) private var clerk
   @Environment(SessionStore.self) private var session
   @AppStorage(AppearanceTheme.storageKey) private var appearanceRaw = AppearanceTheme.system
     .rawValue
 
-  @State private var proAlert = false
-  @State private var errorMessage: String?
   @State private var signOutConfirmation = false
   #if DEBUG
     @State private var claimsDump: String?
@@ -38,7 +34,6 @@ struct SettingsView: View {
     NavigationStack(path: $path) {
       List {
         accountSection
-        environmentSection
         dataSection
         appearanceSection
         #if DEBUG
@@ -56,21 +51,6 @@ struct SettingsView: View {
       .redacted(reason: session.loaded ? [] : .placeholder)
       .task {
         if !session.loaded { await session.load() }
-      }
-      .alert("Live requires a Pro subscription", isPresented: $proAlert) {
-        Button("OK", role: .cancel) {}
-      } message: {
-        Text("Your current plan includes the Demo environment.")
-      }
-      .alert(
-        "Something went wrong",
-        isPresented: Binding(
-          get: { errorMessage != nil },
-          set: { if !$0 { errorMessage = nil } })
-      ) {
-        Button("OK", role: .cancel) {}
-      } message: {
-        Text(errorMessage ?? "")
       }
     }
   }
@@ -100,53 +80,8 @@ struct SettingsView: View {
       }
     } footer: {
       if !session.hasPro {
-        Text("The free plan includes the Demo environment.")
+        Text("Upgrade to Pro to connect your bank accounts.")
       }
-    }
-  }
-
-  // ── Environment ─────────────────────────────────────────────────
-
-  private var environmentSection: some View {
-    Section {
-      EnvironmentCard(
-        title: "Demo",
-        description: "Explore the platform with simulated bank data. No real accounts needed.",
-        systemImage: "testtube.2",
-        isSelected: session.environment == .sandbox,
-        isLocked: false
-      ) {
-        Task { await select(.sandbox) }
-      }
-
-      EnvironmentCard(
-        title: "Live",
-        description: "Connect your real bank accounts and view actual financial data.",
-        systemImage: "checkmark.shield",
-        isSelected: session.environment == .production,
-        isLocked: !session.hasPro
-      ) {
-        if session.hasPro {
-          Task { await select(.production) }
-        } else {
-          proAlert = true
-        }
-      }
-    } header: {
-      Text("Environment")
-    } footer: {
-      Text("Choose which data this workspace uses.")
-    }
-  }
-
-  private func select(_ environment: BankingEnvironment) async {
-    switch await session.setEnvironment(environment) {
-    case .changed:
-      break
-    case .requiresPro:
-      proAlert = true
-    case .failed:
-      errorMessage = "Couldn't switch environments."
     }
   }
 
@@ -272,53 +207,3 @@ struct PlanBadge: View {
   }
 }
 
-/// The web app's environment selection card, translated to native: icon,
-/// title + description, trailing checkmark when active, PRO badge when locked.
-struct EnvironmentCard: View {
-  let title: String
-  let description: String
-  let systemImage: String
-  let isSelected: Bool
-  let isLocked: Bool
-  let action: () -> Void
-
-  var body: some View {
-    Button(action: action) {
-      HStack(alignment: .top, spacing: 12) {
-        Image(systemName: systemImage)
-          .font(.body)
-          .frame(width: 24)
-          .foregroundStyle(isSelected ? Theme.tint : Color.secondary)
-          .padding(.top, 2)
-        VStack(alignment: .leading, spacing: 2) {
-          HStack(spacing: 8) {
-            Text(title)
-              .font(.body.weight(.medium))
-              .foregroundStyle(isLocked ? .secondary : .primary)
-            if isLocked {
-              Text("PRO")
-                .font(.caption2.weight(.bold))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(.quaternary, in: Capsule())
-            }
-          }
-          Text(description)
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        Spacer()
-        if isSelected {
-          Image(systemName: "checkmark.circle.fill")
-            .foregroundStyle(Theme.tint)
-            .padding(.top, 2)
-        }
-      }
-      .contentShape(Rectangle())
-    }
-    .buttonStyle(.plain)
-    .accessibilityAddTraits(isSelected ? .isSelected : [])
-  }
-}

@@ -8,7 +8,6 @@ import { SectionHeading } from "@/components/SectionHeading"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { useSettings } from "@/contexts/SettingsContext"
 import { usePageTitle } from "@/hooks/usePageTitle"
 import { cn } from "@/lib/utils"
 
@@ -22,7 +21,6 @@ export function SubscriptionPage() {
   usePageTitle("Subscription")
   const { has, isLoaded } = useAuth()
   const { data: subscription, isLoading, error, revalidate } = useSubscription()
-  const { setEnvironment } = useSettings()
 
   const hasPro = isLoaded && has?.({ plan: "pro" })
 
@@ -118,7 +116,7 @@ export function SubscriptionPage() {
               <p className="type-body text-muted-foreground">
                 View billing details or cancel your subscription.
               </p>
-              <SubscriptionDetailsButton onSubscriptionCancel={() => setEnvironment("sandbox")}>
+              <SubscriptionDetailsButton onSubscriptionCancel={() => revalidate()}>
                 <Button variant="outline" size="sm" className="mt-3">
                   Manage subscription
                 </Button>
@@ -152,7 +150,7 @@ export function SubscriptionPage() {
               <CheckoutButton
                 planId={PRO_PLAN_ID}
                 planPeriod="month"
-                onSubscriptionComplete={() => setEnvironment("production")}
+                onSubscriptionComplete={() => revalidate()}
               >
                 <Button className="mt-4">Upgrade to Pro</Button>
               </CheckoutButton>

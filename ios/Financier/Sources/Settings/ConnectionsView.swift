@@ -71,9 +71,8 @@ private struct StripeLinkHost: UIViewControllerRepresentable {
 /// Bank connections, at parity with the web's Connections page: active
 /// enrollments with status badges, a separate grayed section for
 /// disconnected ones, institution initial avatars, and Stripe Financial
-/// Connections linking (Demo/Live and the Pro gate enforced server-side).
+/// Connections linking (the Pro gate enforced server-side).
 struct ConnectionsView: View {
-  @Environment(SessionStore.self) private var session
   @State private var model: ConnectionsViewModel
   @State private var pendingDisconnect: Enrollment?
 
@@ -174,10 +173,7 @@ struct ConnectionsView: View {
     ContentUnavailableView {
       Label("No banks linked", systemImage: "building.columns")
     } description: {
-      Text(
-        session.environment == .sandbox
-          ? "Link a test bank to explore Financier with demo data."
-          : "Connect a bank to start syncing your accounts.")
+      Text("Connect a bank to start syncing your accounts.")
     } actions: {
       Button("Connect a bank") {
         Task { await model.beginLinking() }
