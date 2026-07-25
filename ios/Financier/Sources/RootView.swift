@@ -74,10 +74,9 @@ struct SignedInView: View {
 
   var body: some View {
     TabView(selection: $selection) {
-      PlaceholderView(
-        title: "Dashboard",
-        systemImage: "chart.pie",
-        note: "Accounts, balances, and recent transactions arrive in M2."
+      DashboardView(
+        backend: BackendClient(
+          baseURL: AppConfig.backendBaseURL, tokenProvider: ClerkTokenProvider())
       )
       .tabItem { Label("Dashboard", systemImage: "chart.pie") }
       .tag(Tab.dashboard)
@@ -109,23 +108,6 @@ struct SignedInView: View {
       }
     #endif
     return ClerkTokenProvider()
-  }
-}
-
-struct PlaceholderView: View {
-  let title: String
-  let systemImage: String
-  let note: String
-
-  var body: some View {
-    NavigationStack {
-      ContentUnavailableView {
-        Label(title, systemImage: systemImage)
-      } description: {
-        Text(note)
-      }
-      .navigationTitle(title)
-    }
   }
 }
 

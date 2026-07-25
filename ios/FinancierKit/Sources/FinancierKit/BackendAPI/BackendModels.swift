@@ -7,6 +7,11 @@ import Foundation
 public struct Institution: Codable, Sendable, Equatable, Hashable {
   public let id: String
   public let name: String
+
+  public init(id: String, name: String) {
+    self.id = id
+    self.name = name
+  }
 }
 
 public struct Account: Codable, Sendable, Equatable, Identifiable {
@@ -19,6 +24,21 @@ public struct Account: Codable, Sendable, Equatable, Identifiable {
   public let currency: String
   public let lastFour: String
   public let status: String
+
+  public init(
+    id: String, enrollmentId: String, institution: Institution, name: String, type: String,
+    subtype: String, currency: String, lastFour: String, status: String
+  ) {
+    self.id = id
+    self.enrollmentId = enrollmentId
+    self.institution = institution
+    self.name = name
+    self.type = type
+    self.subtype = subtype
+    self.currency = currency
+    self.lastFour = lastFour
+    self.status = status
+  }
 }
 
 public struct Balance: Codable, Sendable, Equatable {
@@ -37,6 +57,20 @@ public struct Transaction: Codable, Sendable, Equatable, Identifiable {
   public let status: String
   public let category: String?
   public let details: JSONValue?
+
+  public init(
+    id: String, accountId: String, date: String, description: String, amount: Money,
+    status: String, category: String?, details: JSONValue?
+  ) {
+    self.id = id
+    self.accountId = accountId
+    self.date = date
+    self.description = description
+    self.amount = amount
+    self.status = status
+    self.category = category
+    self.details = details
+  }
 }
 
 public struct Enrollment: Codable, Sendable, Equatable, Identifiable {
