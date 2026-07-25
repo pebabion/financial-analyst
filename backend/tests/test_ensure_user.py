@@ -252,3 +252,64 @@ def test_legacy_row_is_adopted_on_next_request(db: Session):
     adopted = db.get(User, "user_legacy")
     assert adopted.plan == "pro"
     assert adopted.last_active_at is not None
+
+
+# ─── Returning from dormancy ───────────────────────────────────────
+
+
+def test_a_returning_user_is_reconciled_even_though_their_plan_did_not_change(db: Session):
+    """The other half of the dormancy sweep.
+
+    The sweep unsubscribes anyone quiet for 30+ days, paying users included.
+    Their plan never changes, so a plan-change-only trigger would leave a
+    returning subscriber permanently cut off from their own transactions.
+    """
+    from app.services.stripe_subscriptions import DORMANT_AFTER
+
+    db.add(
+        User(
+            id="user_x",
+            email="x@test.com",
+            plan="pro",
+            last_active_at=datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
+            - (DORMANT_AFTER + datetime.timedelta(days=1)),
+        )
+    )
+    db.commit()
+
+    background = BackgroundTasks()
+    ensure_user_synced(background, user_id="user_x", claims=PRO, db=db)
+
+    assert _scheduled(background) == [("user_x", True)]
+
+
+def test_a_merely_busy_user_is_not_reconciled(db: Session):
+    """Reconciling on every quiet week would mean a Stripe round trip for
+    anyone who takes a holiday."""
+    db.add(
+        User(
+            id="user_x",
+            email="x@test.com",
+            plan="pro",
+            last_active_at=datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
+            - datetime.timedelta(days=3),
+        )
+    )
+    db.commit()
+
+    background = BackgroundTasks()
+    ensure_user_synced(background, user_id="user_x", claims=PRO, db=db)
+
+    assert _scheduled(background) == []
+
+
+def test_a_brand_new_user_is_not_treated_as_returning(db: Session):
+    """NULL last_active_at means never seen — there is nothing to restore, and
+    the plan-change trigger already covers their first request."""
+    db.add(User(id="user_x", email="x@test.com", plan="pro"))
+    db.commit()
+
+    background = BackgroundTasks()
+    ensure_user_synced(background, user_id="user_x", claims=PRO, db=db)
+
+    assert _scheduled(background) == []
