@@ -1,6 +1,21 @@
 import { vi } from "vitest"
 import "@testing-library/jest-dom/vitest"
 
+// Clerk's billing components need a ClerkProvider and a live billing session.
+// Page tests reach them through UpgradePrompt, so stub the module to a plain
+// pass-through — the surrounding UI stays assertable. Files that test billing
+// itself (SubscriptionPage) declare their own vi.mock, which wins over this.
+vi.mock("@clerk/clerk-react/experimental", () => ({
+  CheckoutButton: ({ children }: { children: React.ReactNode }) => children,
+  SubscriptionDetailsButton: ({ children }: { children: React.ReactNode }) => children,
+  useSubscription: () => ({
+    data: null,
+    isLoading: false,
+    error: null,
+    revalidate: () => {},
+  }),
+}))
+
 // recharts' ResponsiveContainer needs ResizeObserver, which jsdom lacks.
 class ResizeObserverStub {
   observe() {}

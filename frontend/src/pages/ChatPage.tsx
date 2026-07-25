@@ -12,7 +12,7 @@ import {
   useState,
 } from "react"
 import ReactMarkdown from "react-markdown"
-import { useSearchParams } from "react-router-dom"
+import { Link, useSearchParams } from "react-router-dom"
 import remarkGfm from "remark-gfm"
 import { ChartBlock } from "@/components/chat/ChartBlock"
 import {
@@ -23,9 +23,12 @@ import {
 } from "@/components/chat/StepsTimeline"
 import { TableCard } from "@/components/chat/TableCard"
 import { ThreadRail } from "@/components/chat/ThreadRail"
+import { UpgradePrompt } from "@/components/UpgradePrompt"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import { useIsMobile } from "@/hooks/use-mobile"
+import { useApi } from "@/hooks/useApi"
+import { useEntitlements } from "@/hooks/useEntitlements"
 import { usePageTitle } from "@/hooks/usePageTitle"
 import {
   createAgentClient,
@@ -142,6 +145,13 @@ export function activityLabel(messages: Message[]): string {
 export function ChatPage() {
   const { user } = useUser()
   const { getToken } = useAuth()
+  const { isPro, isLoaded: entitlementsLoaded } = useEntitlements()
+  // The agent needs data to answer from; the server enforces this too.
+  const { data: accounts, loading: accountsLoading } = useApi<{ id: string }[]>(
+    isPro ? "/banking/accounts" : null,
+  )
+  const accountsLoaded = isPro && !accountsLoading && accounts !== null
+  const hasAccounts = (accounts?.length ?? 0) > 0
   const client = useMemo(() => createAgentClient(getToken), [getToken])
   // The active thread lives in the URL (?thread=<id>) so a refresh or a
   // shared link reopens the same conversation instead of the home screen.
@@ -233,6 +243,46 @@ export function ChatPage() {
   usePageTitle(
     hasThread ? titleFromText(firstHumanMessage ? messageText(firstHumanMessage) : "") : null,
   )
+
+  // The agent service refuses unentitled users at authentication (403 on every
+  // endpoint, threads included), so there is no usable chat to render — show
+  // the paywall rather than a wall of failed requests. Wait for the plan to
+  // load first, or a Pro user would see the paywall flash on every visit.
+  if (entitlementsLoaded && !isPro) {
+    return (
+      <div className="mx-auto flex w-full max-w-2xl flex-1 items-center px-4">
+        <UpgradePrompt
+          title="Your finance assistant is a Pro feature"
+          description="Ask anything about your accounts — where the money went, what's recurring, what's safe to spend — and get answers grounded in your own transactions."
+        />
+      </div>
+    )
+  }
+
+  // Pro, but nothing to talk about yet. The agent refuses runs without a
+  // linked bank (403 bank_required) — a cost guard, since an empty account
+  // can otherwise burn model and search budget. Distinct from the paywall
+  // above: the action here is "link a bank", not "pay us".
+  if (accountsLoaded && !hasAccounts) {
+    return (
+      <div className="mx-auto flex w-full max-w-2xl flex-1 items-center px-4">
+        <div className="flex w-full flex-col items-center rounded-xl border border-dashed px-6 py-12 text-center">
+          <h3 className="type-title">Connect a bank to get started</h3>
+          <p className="mt-2 max-w-sm type-body text-muted-foreground">
+            The assistant answers from your own accounts and transactions, so it needs a bank
+            connected before it can tell you anything.
+          </p>
+          <Button
+            nativeButton={false}
+            className="mt-5"
+            render={<Link to="/settings/connections" />}
+          >
+            Connect a bank
+          </Button>
+        </div>
+      </div>
+    )
+  }
 
   const composer = (
     <form
