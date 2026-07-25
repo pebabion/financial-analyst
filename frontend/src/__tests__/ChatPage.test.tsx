@@ -11,6 +11,12 @@ let mockUser: { firstName?: string | null } | null = { firstName: "Kelvin" }
 // render would re-trigger every effect that depends on it.
 const mockAuth = { getToken: async () => "test-token" }
 
+// ChatPage reads /banking/accounts to tell "no bank linked" from "not Pro".
+// Default to one linked account so the existing tests describe a usable chat.
+const mockFetch = vi.fn()
+global.fetch = mockFetch
+const ONE_ACCOUNT = { ok: true, status: 200, json: async () => [{ id: "acc_1" }] }
+
 vi.mock("@/hooks/useEntitlements", () => ({
   useEntitlements: () => mockEntitlements,
 }))
@@ -164,6 +170,8 @@ describe("activityLabel", () => {
 describe("ChatPage", () => {
   beforeEach(() => {
     resetEntitlements()
+    mockFetch.mockReset()
+    mockFetch.mockResolvedValue(ONE_ACCOUNT)
     mockUser = { firstName: "Kelvin" }
     mockIsMobile = false
     mockSubmit.mockReset()
@@ -496,6 +504,8 @@ describe("ChatPage", () => {
 describe("ChatPage plan gating", () => {
   beforeEach(() => {
     resetEntitlements()
+    mockFetch.mockReset()
+    mockFetch.mockResolvedValue(ONE_ACCOUNT)
     mockUser = { firstName: "Kelvin" }
     mockUseStream.mockReturnValue(streamStub())
     mockSearch.mockResolvedValue([])
@@ -521,5 +531,51 @@ describe("ChatPage plan gating", () => {
     renderPage()
 
     expect(screen.queryByText(/finance assistant is a Pro feature/i)).not.toBeInTheDocument()
+  })
+})
+
+describe("ChatPage bank requirement", () => {
+  beforeEach(() => {
+    resetEntitlements()
+    mockFetch.mockReset()
+    mockUser = { firstName: "Kelvin" }
+    mockUseStream.mockReturnValue(streamStub())
+    mockSearch.mockResolvedValue([])
+  })
+
+  it("asks a Pro user with no linked bank to connect one", async () => {
+    mockFetch.mockResolvedValue({ ok: true, status: 200, json: async () => [] })
+    renderPage()
+
+    expect(await screen.findByText(/Connect a bank to get started/i)).toBeInTheDocument()
+    expect(screen.queryByRole("textbox", { name: "Message" })).not.toBeInTheDocument()
+  })
+
+  it("offers upgrading, not linking, when the user is not Pro", async () => {
+    /** The two states are different actions and must not be confused. */
+    setFree()
+    mockFetch.mockResolvedValue({ ok: true, status: 200, json: async () => [] })
+    renderPage()
+
+    expect(await screen.findByText(/finance assistant is a Pro feature/i)).toBeInTheDocument()
+    expect(screen.queryByText(/Connect a bank to get started/i)).not.toBeInTheDocument()
+  })
+
+  it("shows the composer once a bank is linked", async () => {
+    mockFetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => [{ id: "acc_1" }],
+    })
+    renderPage()
+
+    expect(await screen.findByRole("textbox", { name: "Message" })).toBeInTheDocument()
+  })
+
+  it("does not flash the connect prompt while accounts are still loading", () => {
+    mockFetch.mockReturnValue(new Promise(() => {}))
+    renderPage()
+
+    expect(screen.queryByText(/Connect a bank to get started/i)).not.toBeInTheDocument()
   })
 })
