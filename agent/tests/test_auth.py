@@ -7,7 +7,7 @@ import pytest
 from langgraph_sdk.auth import Auth
 
 import agent_graph.auth as auth_module
-from agent_graph.auth import add_owner, authenticate, verify_clerk_token
+from agent_graph.auth import add_owner, authenticate, authorize_run, verify_clerk_token
 from agent_graph.entitlements import PRO_PLAN
 from tests.conftest import TEST_USER_ID
 
@@ -203,3 +203,63 @@ class TestAddOwner:
         value = {"metadata": {"graph_id": "finance"}}
         await add_owner(ctx, value)
         assert value["metadata"] == {"graph_id": "finance", "owner": TEST_USER_ID}
+
+
+class TestAuthorizeRun:
+    """Starting a run also requires a linked bank — the cost guard."""
+
+    @staticmethod
+    def _ctx(user_id=TEST_USER_ID):
+        class _User:
+            identity = user_id
+
+        return Auth.types.AuthContext(
+            permissions=[], user=_User(), resource="threads", action="create_run"
+        )
+
+    async def test_run_is_allowed_with_a_linked_bank(self, monkeypatch):
+        monkeypatch.setattr(auth_module, "has_active_enrollment", lambda _id: True)
+        assert await authorize_run(self._ctx(), {}) == {"owner": TEST_USER_ID}
+
+    async def test_run_is_refused_without_one(self, monkeypatch):
+        monkeypatch.setattr(auth_module, "has_active_enrollment", lambda _id: False)
+
+        with pytest.raises(Auth.exceptions.HTTPException) as exc:
+            await authorize_run(self._ctx(), {})
+
+        assert exc.value.status_code == 403
+        assert "bank_required" in exc.value.detail
+
+    async def test_the_refusal_is_distinguishable_from_the_paywall(self, monkeypatch):
+        """The client shows "link a bank", not "upgrade" — different actions."""
+        monkeypatch.setattr(auth_module, "has_active_enrollment", lambda _id: False)
+
+        with pytest.raises(Auth.exceptions.HTTPException) as exc:
+            await authorize_run(self._ctx(), {})
+
+        assert "pro_required" not in exc.value.detail
+
+    async def test_it_still_stamps_owner_metadata(self, monkeypatch):
+        """REGRESSION GUARD. LangGraph calls only the *most specific* matching
+        handler, so registering this one takes create_run away from add_owner.
+        If it stops re-applying it, runs are created unowned and leak out of
+        every owner-scoped query."""
+        monkeypatch.setattr(auth_module, "has_active_enrollment", lambda _id: True)
+        value: dict = {}
+
+        filters = await authorize_run(self._ctx(), value)
+
+        assert value["metadata"]["owner"] == TEST_USER_ID
+        assert filters == {"owner": TEST_USER_ID}
+
+    async def test_it_checks_the_verified_identity_not_the_payload(self, monkeypatch):
+        """The user id must come from ctx (platform-verified), never from
+        client-supplied values, or one user could borrow another's access."""
+        seen = []
+        monkeypatch.setattr(
+            auth_module, "has_active_enrollment", lambda uid: seen.append(uid) or True
+        )
+
+        await authorize_run(self._ctx("user_real"), {"metadata": {"owner": "user_attacker"}})
+
+        assert seen == ["user_real"]

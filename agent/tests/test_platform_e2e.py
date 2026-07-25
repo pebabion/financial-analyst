@@ -126,3 +126,43 @@ class TestChatEntitlement:
 
     def test_pro_user_is_unaffected(self, user_a):
         assert user_a.post("/threads", json={}).status_code in (200, 201)
+
+
+class TestLinkedBankRequirement:
+    """A Pro user with no bank linked may browse, but may not spend money.
+
+    These e2e users have no rows in the app database, so they stand in for
+    exactly that case.
+    """
+
+    def test_pro_user_without_a_bank_cannot_start_a_run(self, user_a):
+        resp = user_a.post(
+            "/runs",
+            json={
+                "assistant_id": "finance",
+                "input": {"messages": [{"role": "user", "content": "hi"}]},
+            },
+        )
+        assert resp.status_code == 403
+        assert "bank_required" in resp.text
+
+    def test_the_cheap_operations_stay_open(self, user_a):
+        """Reading and listing cost nothing, so losing your last bank must not
+        also lose you your history."""
+        created = user_a.post("/threads", json={})
+        assert created.status_code in (200, 201)
+        tid = created.json()["thread_id"]
+
+        assert user_a.get(f"/threads/{tid}").status_code == 200
+        assert user_a.post("/threads/search", json={}).status_code == 200
+
+    def test_a_run_denial_still_leaves_the_thread_owned(self, user_a, user_b):
+        """The run handler replaces the global owner-stamping one, so a thread
+        used for a denied run must still be invisible to everyone else."""
+        tid = user_a.post("/threads", json={}).json()["thread_id"]
+        user_a.post(
+            "/runs",
+            json={"assistant_id": "finance", "input": {"messages": []}, "thread_id": tid},
+        )
+
+        assert user_b.get(f"/threads/{tid}").status_code == 404

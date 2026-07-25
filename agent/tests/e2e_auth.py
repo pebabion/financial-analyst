@@ -3,8 +3,9 @@
 Used exclusively by ``langgraph.e2e.json`` (never by the real server config):
 accepts ``Bearer e2e-<user_id>`` tokens so platform mechanics (thread
 ownership, owner-scoped search, graph execution, RLS) can be verified
-end-to-end without a Clerk dev instance. The resource-authorization handler is
-the REAL one from agent_graph.auth, so owner scoping is tested as shipped.
+end-to-end without a Clerk dev instance. The resource-authorization handlers
+are the REAL ones from agent_graph.auth, so owner scoping and the linked-bank
+requirement on runs are both tested as shipped.
 
 Entitlement: a user id suffixed ``:free`` stands in for someone without an
 active Pro plan or trial, and goes through the REAL ``can_use_chat`` gate. Any
@@ -14,12 +15,15 @@ other token is treated as Pro. This mirrors the shape of the production check
 
 from langgraph_sdk.auth import Auth
 
-from agent_graph.auth import add_owner
+from agent_graph.auth import add_owner, authorize_run
 from agent_graph.entitlements import PRO_PLAN, can_use_chat
 
 auth = Auth()
 
 auth.on(add_owner)
+# Runs additionally require a linked bank; registering the real handler keeps
+# the e2e honest about which operations actually cost money.
+auth.on.threads.create_run(authorize_run)
 
 
 @auth.authenticate
