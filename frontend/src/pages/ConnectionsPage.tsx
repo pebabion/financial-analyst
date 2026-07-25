@@ -120,7 +120,10 @@ export function ConnectionsPage() {
                       i > 0 && "border-t",
                     )}
                   >
-                    <InstitutionLogo name={enrollment.institution_name} className="grayscale" />
+                    <InstitutionLogo
+                      name={enrollment.institution_name}
+                      className="text-muted-foreground"
+                    />
                     <div className="min-w-0 flex-1">
                       <div className="type-label text-muted-foreground">
                         {enrollment.institution_name}
