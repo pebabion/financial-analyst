@@ -28,7 +28,7 @@ export function ConnectionsPage() {
 
   const refresh = useCallback(() => setRefreshKey((k) => k + 1), [])
 
-  const { isPro } = useEntitlements()
+  const { isPro, isLoaded: entitlementsLoaded } = useEntitlements()
   const { open, linking } = useStripeLink(refresh)
 
   const disconnect = useCallback(
@@ -60,8 +60,11 @@ export function ConnectionsPage() {
             ? "Securely linked bank accounts. Balances and transactions stay in sync automatically."
             : "Your existing connections stay readable. Syncing resumes when you upgrade."
         }
+        // Nothing until the plan is known: rendering the default (not-Pro)
+        // branch first would flash "Upgrade to Pro" at a paying customer on
+        // every visit.
         action={
-          isPro ? (
+          !entitlementsLoaded ? null : isPro ? (
             <Button onClick={() => void open()} disabled={linking}>
               {linking ? "Connecting…" : "Connect a bank"}
             </Button>
@@ -86,7 +89,7 @@ export function ConnectionsPage() {
       ) : error ? (
         <ErrorState title="Couldn't load connections" message={error} onRetry={refresh} />
       ) : isEmpty ? (
-        isPro ? (
+        isPro || !entitlementsLoaded ? (
           <div className="flex flex-col items-center rounded-xl border border-dashed py-12 text-center">
             <p className="max-w-sm type-body text-muted-foreground">
               No bank connections yet. Connect a bank to start syncing your accounts.

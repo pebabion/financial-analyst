@@ -235,3 +235,29 @@ describe("plan gating", () => {
     expect(screen.queryByRole("button", { name: "Connect a bank" })).not.toBeInTheDocument()
   })
 })
+
+describe("plan not yet known", () => {
+  beforeEach(() => {
+    resetEntitlements()
+    mockFetch.mockResolvedValue({ ok: true, status: 200, json: async () => [] })
+  })
+
+  it("shows no plan-dependent action until entitlements load", async () => {
+    /** Rendering the not-Pro branch first flashes "Upgrade to Pro" at a
+     * paying customer on every visit to this page. */
+    setFree({ isLoaded: false })
+    render(<ConnectionsPage />)
+
+    expect(screen.queryByRole("button", { name: /Upgrade to Pro/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /Start free trial/ })).not.toBeInTheDocument()
+  })
+
+  it("does not show the upgrade panel over the empty state while loading", async () => {
+    setFree({ isLoaded: false })
+    render(<ConnectionsPage />)
+
+    await waitFor(() =>
+      expect(screen.queryByText(/Connect your first bank/i)).not.toBeInTheDocument(),
+    )
+  })
+})
