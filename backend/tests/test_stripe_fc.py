@@ -87,7 +87,67 @@ class TestLinkSession:
         assert client.post("/api/stripe/link-session").status_code == 200
 
 
+class TestLinkEntitlement:
+    """The paywall on bank linking, on both halves of the two-step flow."""
+
+    @pytest.fixture
+    def free_user(self, user_factory, auth_claims) -> User:
+        auth_claims.pop("pla", None)
+        return user_factory(TEST_USER_ID)
+
+    @pytest.mark.parametrize(
+        ("method", "path", "body"),
+        [
+            ("post", "/api/stripe/link-session", None),
+            ("post", "/api/stripe/link-session/complete", {"session_id": "fcsess_new"}),
+        ],
+        ids=["create", "complete"],
+    )
+    def test_free_user_is_refused_with_a_machine_readable_code(
+        self, client, free_user, stripe_mock, method, path, body
+    ):
+        resp = getattr(client, method)(path, json=body) if body else getattr(client, method)(path)
+
+        assert resp.status_code == 403
+        assert resp.json()["detail"]["code"] == "pro_required"
+
+    def test_complete_is_gated_independently_of_create(
+        self, client, free_user, stripe_mock, auth_claims
+    ):
+        """Losing Pro between the two calls must stop the link, not half-finish
+        it — otherwise a lapsed user still lands a subscribed (billing) account."""
+        auth_claims["pla"] = "u:pro"
+        assert client.post("/api/stripe/link-session").status_code == 200
+
+        auth_claims.pop("pla", None)
+        resp = client.post("/api/stripe/link-session/complete", json={"session_id": "fcsess_new"})
+
+        assert resp.status_code == 403
+        # Nothing was persisted, so no account got subscribed (and billed).
+        assert client.get("/api/connections").json() == []
+
+
 class TestCompleteLink:
+    def test_marks_the_enrollment_subscribed(self, client, db, me, stripe_mock):
+        """Linking subscribes in Stripe, so the flag the unsubscribe sweep
+        reads must say so — otherwise we'd never turn the charge back off."""
+        client.post("/api/stripe/link-session/complete", json={"session_id": "fcsess_new"})
+
+        assert db.get(Enrollment, "fcsess_new").transactions_subscribed is True
+
+    def test_relinking_clears_a_previous_unsubscribe(self, client, db, me, stripe_mock):
+        """A user who lapsed, got unsubscribed, then upgraded and re-linked:
+        the flag must follow Stripe, or it lies about what we are paying for."""
+        client.post("/api/stripe/link-session/complete", json={"session_id": "fcsess_new"})
+        enrollment = db.get(Enrollment, "fcsess_new")
+        enrollment.transactions_subscribed = False
+        db.commit()
+
+        client.post("/api/stripe/link-session/complete", json={"session_id": "fcsess_new"})
+
+        db.refresh(enrollment)
+        assert enrollment.transactions_subscribed is True
+
     def test_persists_enrollment_accounts_balance_and_subscribes(self, client, db, me, stripe_mock):
         resp = client.post("/api/stripe/link-session/complete", json={"session_id": "fcsess_new"})
         assert resp.status_code == 201

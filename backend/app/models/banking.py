@@ -2,7 +2,7 @@
 
 import datetime
 
-from sqlalchemy import ForeignKey, Numeric, String, Text
+from sqlalchemy import Boolean, ForeignKey, Numeric, String, Text, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -20,6 +20,14 @@ class Enrollment(Base):
         nullable=False, default=lambda: datetime.datetime.now(datetime.UTC)
     )
     disconnected_at: Mapped[datetime.datetime | None] = mapped_column(nullable=True)
+    # Whether this connection's accounts are subscribed to Stripe transaction
+    # refreshes — a recurring per-institution monthly charge, so it is turned
+    # off when a user stops paying and back on when they return. Distinct from
+    # `disconnected_at`: unsubscribing is reversible and keeps all synced data,
+    # disconnecting is the user throwing the connection away.
+    transactions_subscribed: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("true"), default=True
+    )
 
 
 class Account(Base):
