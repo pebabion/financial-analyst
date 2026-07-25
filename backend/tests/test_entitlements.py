@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.core.entitlements import can_use_chat, has_pro
+from app.core.entitlements import can_use_chat, current_plan, has_pro, is_pro_plan
 
 CAPABILITIES = [has_pro, can_use_chat]
 IDS = [fn.__name__ for fn in CAPABILITIES]
@@ -39,3 +39,26 @@ def test_trialing_users_are_treated_as_pro(capability):
     indistinguishable from a paid subscription in the claim — deliberately, as
     nothing server-side needs to tell them apart."""
     assert capability({"pla": "u:pro", "sub": "user_trialing"}) is True
+
+
+def test_current_plan_normalizes_for_persistence():
+    assert current_plan({"pla": "u:pro"}) == "pro"
+    assert current_plan({"pla": "u:free"}) == "free"
+    assert current_plan({}) == "free"
+
+
+def test_is_pro_plan_reads_persisted_values():
+    assert is_pro_plan("pro") is True
+    assert is_pro_plan("free") is False
+
+
+def test_null_persisted_plan_is_not_pro():
+    """NULL means never-synced (every row predating the column). Reading it as
+    Pro would hand free balance refreshes to users who never paid — the sweep
+    must fail closed."""
+    assert is_pro_plan(None) is False
+
+
+def test_unknown_persisted_plan_is_not_pro():
+    assert is_pro_plan("enterprise") is False
+    assert is_pro_plan("") is False

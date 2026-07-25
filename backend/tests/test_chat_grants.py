@@ -54,10 +54,22 @@ def test_enrollments_is_enumerated_rather_than_granted_wholesale(conn):
     assert isinstance(EXPOSED_TABLES["enrollments"], set)
 
 
-@pytest.mark.parametrize("table", ["accounts", "balances", "transactions"])
+@pytest.mark.parametrize("table", ["balances", "transactions"])
 def test_finance_tables_are_granted_in_full(conn, table):
     assert EXPOSED_TABLES[table] is None
     assert _granted_columns(conn, table) == _all_columns(conn, table)
+
+
+@pytest.mark.parametrize("table", ["accounts", "enrollments"])
+def test_enumerated_tables_grant_exactly_their_allowlist(conn, table):
+    assert _granted_columns(conn, table) == EXPOSED_TABLES[table]
+
+
+def test_sync_bookkeeping_is_not_readable_by_the_agent(conn):
+    """`balance_refresh_requested_at` records when we last asked Stripe for a
+    balance — our cost bookkeeping, not the user's financial data."""
+    assert "balance_refresh_requested_at" in _all_columns(conn, "accounts")
+    assert "balance_refresh_requested_at" not in _granted_columns(conn, "accounts")
 
 
 @pytest.mark.parametrize("table", ["users", "llm_calls"])
