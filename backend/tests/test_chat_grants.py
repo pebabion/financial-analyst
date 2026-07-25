@@ -52,6 +52,16 @@ def test_enrollments_is_enumerated_rather_than_granted_wholesale(conn):
     not ``None``, a column added to this table later is invisible to the SQL
     tool until someone deliberately adds it here."""
     assert isinstance(EXPOSED_TABLES["enrollments"], set)
+    assert EXPOSED_TABLES["enrollments"] < _all_columns(conn, "enrollments")
+
+
+def test_billing_state_is_not_readable_by_the_agent(conn):
+    """`transactions_subscribed` records whether we are paying Stripe to sync a
+    connection. It is our billing plumbing, not the user's financial data —
+    the agent has no question it could answer with it, and surfacing it in a
+    chat answer would be confusing at best."""
+    assert "transactions_subscribed" in _all_columns(conn, "enrollments")
+    assert "transactions_subscribed" not in _granted_columns(conn, "enrollments")
 
 
 @pytest.mark.parametrize("table", ["balances", "transactions"])

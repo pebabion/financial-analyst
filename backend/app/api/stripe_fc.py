@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.core.auth import CurrentClaims, CurrentUserId
 from app.core.authorization import get_active_user
 from app.core.database import CurrentDB
-from app.core.entitlements import has_pro
+from app.core.entitlements import can_link_bank
 from app.core.stripe_fc import is_configured
 from app.schemas.banking import EnrollmentResponse
 from app.services.stripe_fc import complete_link_session, create_link_session
@@ -43,6 +43,25 @@ def _require_configured() -> None:
         )
 
 
+def _require_link_entitlement(claims: dict) -> None:
+    """Gate bank linking on a Pro (or trialing) plan.
+
+    One code for the whole paywall, deliberately: from the session claim alone
+    we cannot tell a user who never started a trial from one whose trial ran
+    out, and guessing would put the wrong call to action on screen. The client
+    knows — Clerk's subscription state distinguishes them — so it picks between
+    "Start free trial" and "Upgrade"; we just say the capability is closed.
+    """
+    if not can_link_bank(claims):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "pro_required",
+                "message": "Connecting a bank requires an active Pro plan or free trial.",
+            },
+        )
+
+
 @router.post("/link-session", response_model=LinkSessionResponse)
 def link_session(
     claims: dict = CurrentClaims,
@@ -51,11 +70,7 @@ def link_session(
 ):
     """Create a Financial Connections session for the current user."""
     _require_configured()
-    if not has_pro(claims):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Linking a bank requires a Pro subscription",
-        )
+    _require_link_entitlement(claims)
     user = get_active_user(user_id, db)
     return LinkSessionResponse(**create_link_session(db, user))
 
@@ -69,11 +84,7 @@ def complete_link(
 ):
     """Persist the accounts the user linked and enable transaction refreshes."""
     _require_configured()
-    if not has_pro(claims):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Linking a bank requires a Pro subscription",
-        )
+    _require_link_entitlement(claims)
     user = get_active_user(user_id, db)
     try:
         enrollment = complete_link_session(db, user.id, body.session_id)
