@@ -9,7 +9,28 @@ describe("InstitutionLogo", () => {
     render(<InstitutionLogo name="Example Bank" />)
     const img = screen.getByRole("img", { name: "Example Bank" })
     expect(img).toBeInTheDocument()
-    expect(img.getAttribute("src")).toBeTruthy()
+    expect(img.getAttribute("data-logo-src")).toBeTruthy()
+  })
+
+  it("serves an institution from a -full artwork file", () => {
+    // american-express-full.svg — the suffix marks artwork with its own
+    // background, and must not become part of the slug it answers to.
+    const { container } = render(<InstitutionLogo name="American Express" />)
+    expect(screen.getByRole("img", { name: "American Express" })).toBeInTheDocument()
+    // Full-bleed marks fill the tile; a glyph would be padded.
+    expect(container.firstElementChild).toHaveClass("p-0")
+  })
+
+  it("pads a bare glyph inside its tile", () => {
+    const { container } = render(<InstitutionLogo name="Chase" />)
+    expect(container.firstElementChild).toHaveClass("p-1")
+  })
+
+  it("paints the logo with currentColor so it survives dark mode", () => {
+    // Drawn as a mask, not an <img>: a black SVG would be invisible on a dark tile.
+    const img = render(<InstitutionLogo name="Chase" />).container.querySelector("[role=img]")
+    expect(img).toHaveClass("bg-current")
+    expect(img?.tagName).not.toBe("IMG")
   })
 
   it("falls back to a monogram when there is no matching logo", () => {
