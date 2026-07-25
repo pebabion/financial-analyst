@@ -16,6 +16,10 @@ NULL, and NULL is read as "not Pro" / "dormant" / "never asked" (see
 ``app.core.entitlements.is_pro_plan``). Backfilling a default would be actively
 wrong — it would mark every historical user as freshly active.
 
+The chat-role RLS is re-applied at the end: `accounts` moves from a table-level
+grant to an explicit column allowlist so the new bookkeeping column is not
+exposed to the agent's SQL tool. A narrowing only; no policy changes.
+
 Revision ID: d3b8f6a1c250
 Revises: b6f31a08cd47
 Create Date: 2026-07-25
@@ -24,6 +28,8 @@ Create Date: 2026-07-25
 import sqlalchemy as sa
 
 from alembic import op
+from app.core.config import settings
+from app.core.rls import apply_chat_rls
 
 revision: str = "d3b8f6a1c250"
 down_revision: str | None = "b6f31a08cd47"
@@ -38,6 +44,12 @@ def upgrade() -> None:
     op.add_column(
         "accounts", sa.Column("balance_refresh_requested_at", sa.DateTime(), nullable=True)
     )
+    # ⚠️ SECURITY SURFACE (a narrowing). `accounts` was granted to the chat role
+    # wholesale, so the new bookkeeping column would have been readable by the
+    # agent's SQL tool by default — the same trap enrollments hit in b6f31a08cd47.
+    # EXPOSED_TABLES now enumerates accounts too; re-apply so the revoke-then-grant
+    # actually narrows existing databases.
+    apply_chat_rls(op.get_bind(), settings.CHAT_DB_PASSWORD or None)
 
 
 def downgrade() -> None:

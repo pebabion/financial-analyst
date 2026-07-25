@@ -75,7 +75,23 @@ _ENROLLMENT_PREDICATE = f"""
 # exposure opt-in: a new column stays invisible to the SQL tool until someone
 # adds it here, and the agent's prompt/grant drift-lock says so out loud.
 EXPOSED_TABLES: dict[str, set[str] | None] = {
-    "accounts": None,
+    # Also enumerated, for the same reason as enrollments: accounts carries
+    # sync bookkeeping (balance_refresh_requested_at — when we last *asked*
+    # Stripe for a balance) that is ours, not the user's financial data. The
+    # agent has no question it could answer with it.
+    "accounts": {
+        "id",
+        "enrollment_id",
+        "institution_id",
+        "institution_name",
+        "name",
+        "type",
+        "subtype",
+        "currency",
+        "last_four",
+        "status",
+        "synced_at",
+    },
     "balances": None,
     "transactions": None,
     "enrollments": {
