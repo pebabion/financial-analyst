@@ -3,6 +3,20 @@
 Clerk Billing puts the active plan in the session token's ``pla`` claim using
 the form ``scope:slug`` (e.g. ``u:pro`` for a user-level Pro plan). We read it
 straight from the verified payload — the Python SDK has no ``has()`` helper.
+
+**Free trials are covered by the same claim.** Clerk grants a trialing user
+access to the plan's paid features, so ``pla`` carries ``u:pro`` throughout the
+trial and every capability below answers the same for trialing and paying
+users. That is deliberate: nothing server-side needs to tell them apart. The
+distinction is a UI concern (Clerk's ``useSubscription()`` exposes the
+``trialing`` status).
+
+Capabilities are named per product decision rather than collapsed into one
+``has_pro()`` call, so a future divergence (say, metered chat on the free tier)
+changes one function instead of hunting down call sites.
+
+This module is mirrored by ``agent/agent_graph/entitlements.py`` for the agent
+service — keep the two in sync; ``agent/tests`` drift-locks them.
 """
 
 # Clerk plan slug (user scope) for the paid tier.
@@ -14,5 +28,16 @@ def _plans(claims: dict) -> set[str]:
 
 
 def has_pro(claims: dict) -> bool:
-    """Whether the user is on the paid Pro plan (required to link a bank)."""
+    """Whether the user is on the paid Pro plan, trial included."""
     return PRO_PLAN in _plans(claims)
+
+
+def can_use_chat(claims: dict) -> bool:
+    """Whether the user may talk to the finance agent.
+
+    The chat agent is the expensive capability and the paid tier's centre of
+    gravity, so it is Pro-or-trial only. Enforced in the agent service's
+    ``@auth.authenticate`` (``agent/agent_graph/auth.py``), not here — the
+    backend serves no chat route.
+    """
+    return has_pro(claims)
