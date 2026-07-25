@@ -18,6 +18,7 @@ from clerk_backend_api.security.types import AuthenticateRequestOptions
 from langgraph_sdk.auth import Auth
 
 from agent_graph.config import settings
+from agent_graph.entitlements import can_use_chat
 
 logger = logging.getLogger(__name__)
 
@@ -75,8 +76,21 @@ def verify_clerk_token(headers: dict) -> dict:
 
 @auth.authenticate
 async def authenticate(headers: dict) -> Auth.types.MinimalUserDict:
-    """Clerk user id becomes the verified identity for the run."""
+    """Clerk user id becomes the verified identity for the run.
+
+    The plan check lives here rather than in the graph so that a user without
+    an active Pro plan or trial is turned away before anything expensive
+    happens — no model call, no thread, no web search — and so that every
+    entrypoint the platform exposes is covered by one gate instead of each
+    needing to remember.
+    """
     claims = await asyncio.to_thread(verify_clerk_token, headers)
+    if not can_use_chat(claims):
+        logger.info("Chat denied for %s: no active Pro plan or trial", claims.get("sub"))
+        raise Auth.exceptions.HTTPException(
+            status_code=403,
+            detail="pro_required: the finance assistant requires an active Pro plan or free trial",
+        )
     return {
         "identity": claims["sub"],
         "is_authenticated": True,

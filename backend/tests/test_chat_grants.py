@@ -1,0 +1,88 @@
+"""What the chat role may read — the grant half of the RLS boundary.
+
+Policies decide *which rows* ``chat_readonly`` sees; grants decide *which
+columns*. The policies are covered by the agent's RLS tests; this file covers
+the grants, and specifically the two ways they can silently go wrong:
+
+- a new column on an allowlisted table becoming readable by default, and
+- a tightened allowlist not actually tightening anything on a database that
+  already ran the older DDL.
+"""
+
+import pytest
+from sqlalchemy import text
+
+from app.core.config import settings
+from app.core.rls import CHAT_ROLE, EXPOSED_TABLES, apply_chat_rls
+from tests.conftest import engine
+
+
+def _granted_columns(conn, table: str) -> set[str]:
+    rows = conn.execute(
+        text(
+            "SELECT column_name FROM information_schema.column_privileges "
+            "WHERE table_name = :t AND grantee = :g AND privilege_type = 'SELECT'"
+        ),
+        {"t": table, "g": CHAT_ROLE},
+    )
+    return {r[0] for r in rows}
+
+
+def _all_columns(conn, table: str) -> set[str]:
+    rows = conn.execute(
+        text("SELECT column_name FROM information_schema.columns WHERE table_name = :t"),
+        {"t": table},
+    )
+    return {r[0] for r in rows}
+
+
+@pytest.fixture
+def conn(db):
+    """A connection with the RLS DDL already applied (see conftest's db fixture)."""
+    with engine.begin() as connection:
+        yield connection
+
+
+def test_enrollments_is_restricted_to_its_allowlisted_columns(conn):
+    assert _granted_columns(conn, "enrollments") == EXPOSED_TABLES["enrollments"]
+
+
+def test_enrollments_is_enumerated_rather_than_granted_wholesale(conn):
+    """The property that makes exposure opt-in: because the entry is a set and
+    not ``None``, a column added to this table later is invisible to the SQL
+    tool until someone deliberately adds it here."""
+    assert isinstance(EXPOSED_TABLES["enrollments"], set)
+
+
+@pytest.mark.parametrize("table", ["accounts", "balances", "transactions"])
+def test_finance_tables_are_granted_in_full(conn, table):
+    assert EXPOSED_TABLES[table] is None
+    assert _granted_columns(conn, table) == _all_columns(conn, table)
+
+
+@pytest.mark.parametrize("table", ["users", "llm_calls"])
+def test_sensitive_tables_are_never_granted(conn, table):
+    assert table not in EXPOSED_TABLES
+    assert _granted_columns(conn, table) == set()
+
+
+def test_reapplying_narrows_a_previously_wider_grant(conn):
+    """The revoke-before-grant property.
+
+    Simulates a database that ran the older, table-level DDL: re-running
+    apply_chat_rls must *remove* the columns the allowlist no longer names. An
+    additive DDL would leave the wide grant in place and this tightening would
+    never reach production.
+    """
+    conn.execute(text(f"GRANT SELECT ON enrollments TO {CHAT_ROLE}"))
+    assert _granted_columns(conn, "enrollments") == _all_columns(conn, "enrollments")
+
+    apply_chat_rls(conn, settings.CHAT_DB_PASSWORD or None)
+
+    assert _granted_columns(conn, "enrollments") == EXPOSED_TABLES["enrollments"]
+
+
+def test_reapplying_is_idempotent(conn):
+    apply_chat_rls(conn, settings.CHAT_DB_PASSWORD or None)
+    apply_chat_rls(conn, settings.CHAT_DB_PASSWORD or None)
+    assert _granted_columns(conn, "enrollments") == EXPOSED_TABLES["enrollments"]

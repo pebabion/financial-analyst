@@ -8,13 +8,18 @@ from langgraph_sdk.auth import Auth
 
 import agent_graph.auth as auth_module
 from agent_graph.auth import add_owner, authenticate, verify_clerk_token
+from agent_graph.entitlements import PRO_PLAN
 from tests.conftest import TEST_USER_ID
 
 
 @pytest.fixture
 def clerk_claims(monkeypatch):
-    """Replace the Clerk signature check; tests control the verified claims."""
-    claims = {"sub": TEST_USER_ID, "pla": ""}
+    """Replace the Clerk signature check; tests control the verified claims.
+
+    Defaults to Pro, since chat now requires it — mutate ``claims["pla"]``
+    to run a test as a free user.
+    """
+    claims = {"sub": TEST_USER_ID, "pla": PRO_PLAN}
     monkeypatch.setattr(auth_module, "verify_clerk_token", lambda headers: claims)
     return claims
 
@@ -84,14 +89,65 @@ class TestVerifyClerkToken:
 
 
 class TestAuthenticate:
+    HEADERS = {b"authorization": b"Bearer tok"}
+
     async def test_returns_identity(self, clerk_claims):
-        user = await authenticate({b"authorization": b"Bearer tok"})
+        user = await authenticate(self.HEADERS)
         assert user["identity"] == TEST_USER_ID
         assert user["is_authenticated"] is True
 
     async def test_missing_header_is_401(self):
         with pytest.raises(Auth.exceptions.HTTPException) as exc:
             await authenticate({})
+        assert exc.value.status_code == 401
+
+
+class TestChatEntitlement:
+    """The plan gate: authenticated but unentitled must not reach the model.
+
+    403 rather than 401 — the identity is valid, the capability is not — so the
+    client can tell "sign in again" from "upgrade".
+    """
+
+    HEADERS = {b"authorization": b"Bearer tok"}
+
+    async def test_pro_user_is_admitted(self, clerk_claims):
+        clerk_claims["pla"] = PRO_PLAN
+        assert (await authenticate(self.HEADERS))["identity"] == TEST_USER_ID
+
+    @pytest.mark.parametrize("pla", ["", "u:free", "o:team"], ids=["empty", "free", "other-plan"])
+    async def test_user_without_pro_is_refused(self, clerk_claims, pla):
+        clerk_claims["pla"] = pla
+
+        with pytest.raises(Auth.exceptions.HTTPException) as exc:
+            await authenticate(self.HEADERS)
+
+        assert exc.value.status_code == 403
+        assert "pro_required" in exc.value.detail
+
+    async def test_missing_plan_claim_is_refused(self, monkeypatch):
+        """A token with no billing claim at all must fail closed."""
+        monkeypatch.setattr(
+            auth_module, "verify_clerk_token", lambda headers: {"sub": TEST_USER_ID}
+        )
+
+        with pytest.raises(Auth.exceptions.HTTPException) as exc:
+            await authenticate(self.HEADERS)
+
+        assert exc.value.status_code == 403
+
+    async def test_gate_runs_after_signature_verification(self, monkeypatch):
+        """An invalid token must 401, never 403 — we must not leak that a
+        capability exists to someone who is not authenticated at all."""
+
+        def reject(headers):
+            raise Auth.exceptions.HTTPException(status_code=401, detail="Invalid token")
+
+        monkeypatch.setattr(auth_module, "verify_clerk_token", reject)
+
+        with pytest.raises(Auth.exceptions.HTTPException) as exc:
+            await authenticate(self.HEADERS)
+
         assert exc.value.status_code == 401
 
 
