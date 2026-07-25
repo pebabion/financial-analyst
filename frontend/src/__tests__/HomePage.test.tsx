@@ -22,7 +22,7 @@ import { HomePage } from "@/pages/HomePage"
 describe("HomePage", () => {
   it("renders the heading", () => {
     render(<HomePage />)
-    expect(screen.getByText("Fullstack Template")).toBeInTheDocument()
+    expect(screen.getByText("Financier")).toBeInTheDocument()
   })
 
   it("shows sign in button when signed out", () => {

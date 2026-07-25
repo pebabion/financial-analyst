@@ -3,12 +3,17 @@ import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { mockEntitlements, resetEntitlements, setFree } from "./entitlementsStub"
 
 let mockUser: { firstName?: string | null } | null = { firstName: "Kelvin" }
 
 // Stable object identity, like the real Clerk hook — a fresh getToken per
 // render would re-trigger every effect that depends on it.
 const mockAuth = { getToken: async () => "test-token" }
+
+vi.mock("@/hooks/useEntitlements", () => ({
+  useEntitlements: () => mockEntitlements,
+}))
 
 vi.mock("@clerk/clerk-react", () => ({
   useUser: () => ({ user: mockUser }),
@@ -158,6 +163,7 @@ describe("activityLabel", () => {
 
 describe("ChatPage", () => {
   beforeEach(() => {
+    resetEntitlements()
     mockUser = { firstName: "Kelvin" }
     mockIsMobile = false
     mockSubmit.mockReset()
@@ -484,5 +490,36 @@ describe("ChatPage", () => {
     await waitFor(() =>
       expect(mockUseStream).toHaveBeenLastCalledWith(expect.objectContaining({ threadId: null })),
     )
+  })
+})
+
+describe("ChatPage plan gating", () => {
+  beforeEach(() => {
+    resetEntitlements()
+    mockUser = { firstName: "Kelvin" }
+    mockUseStream.mockReturnValue(streamStub())
+    mockSearch.mockResolvedValue([])
+  })
+
+  it("shows the paywall instead of the composer to a free user", async () => {
+    setFree()
+    renderPage()
+
+    expect(await screen.findByText(/finance assistant is a Pro feature/i)).toBeInTheDocument()
+    expect(screen.queryByRole("textbox", { name: "Message" })).not.toBeInTheDocument()
+  })
+
+  it("offers the trial to a never-trialed user", async () => {
+    setFree({ canStartTrial: true })
+    renderPage()
+
+    expect(await screen.findByRole("button", { name: "Start free trial" })).toBeInTheDocument()
+  })
+
+  it("does not flash the paywall while the plan is still loading", () => {
+    setFree({ isLoaded: false })
+    renderPage()
+
+    expect(screen.queryByText(/finance assistant is a Pro feature/i)).not.toBeInTheDocument()
   })
 })

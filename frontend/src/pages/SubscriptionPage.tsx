@@ -8,6 +8,7 @@ import { SectionHeading } from "@/components/SectionHeading"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { useEntitlements } from "@/hooks/useEntitlements"
 import { usePageTitle } from "@/hooks/usePageTitle"
 import { cn } from "@/lib/utils"
 
@@ -21,6 +22,7 @@ export function SubscriptionPage() {
   usePageTitle("Subscription")
   const { has, isLoaded } = useAuth()
   const { data: subscription, isLoading, error, revalidate } = useSubscription()
+  const { isTrialing, trialDaysRemaining, trialEndsAt, canStartTrial } = useEntitlements()
 
   const hasPro = isLoaded && has?.({ plan: "pro" })
 
@@ -60,6 +62,34 @@ export function SubscriptionPage() {
 
       {hasPro && subscription ? (
         <div className="flex flex-col gap-6">
+          {/* Trial banner. A trial started without a payment method does not
+              auto-convert — Clerk requires the user to subscribe themselves —
+              so this has to be a call to action, not just a countdown. */}
+          {isTrialing && (
+            <div className="rounded-xl border border-border bg-card p-5 shadow-card">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="type-label">
+                    {trialDaysRemaining === 0
+                      ? "Your free trial ends today"
+                      : `${trialDaysRemaining} ${trialDaysRemaining === 1 ? "day" : "days"} left in your free trial`}
+                  </p>
+                  <p className="mt-1 type-body text-muted-foreground">
+                    Subscribe to keep your bank syncing and your assistant available
+                    {trialEndsAt ? ` after ${trialEndsAt.toLocaleDateString()}` : ""}.
+                  </p>
+                </div>
+                <CheckoutButton
+                  planId={PRO_PLAN_ID}
+                  planPeriod="month"
+                  onSubscriptionComplete={() => revalidate()}
+                >
+                  <Button size="sm">Subscribe now</Button>
+                </CheckoutButton>
+              </div>
+            </div>
+          )}
+
           {/* Current plan */}
           <div className="flex flex-col gap-3">
             <SubLabel>Current plan</SubLabel>
@@ -74,7 +104,11 @@ export function SubscriptionPage() {
                     subscription.status === "active" ? "text-positive" : "text-muted-foreground",
                   )}
                 >
-                  {subscription.status === "active" ? "Active" : subscription.status}
+                  {isTrialing
+                    ? "Free trial"
+                    : subscription.status === "active"
+                      ? "Active"
+                      : subscription.status}
                 </span>
               </div>
               <p className="mt-3 type-body text-muted-foreground">
@@ -133,27 +167,41 @@ export function SubscriptionPage() {
                 Free
               </Badge>
               <p className="mt-3 type-body text-muted-foreground">
-                You're on the free plan. Upgrade to Pro to connect your real bank accounts.
+                Your linked accounts and their history stay readable, but they've stopped syncing
+                and the finance assistant is unavailable.
               </p>
             </div>
           </div>
 
           <div className="flex flex-col gap-3">
-            <SubLabel>Upgrade</SubLabel>
+            <SubLabel>{canStartTrial ? "Free trial" : "Upgrade"}</SubLabel>
             <div className="rounded-xl border border-border bg-card p-5 shadow-card">
               <Badge variant="warning" className="px-2.5 py-0.5 text-sm">
                 Pro
               </Badge>
               <p className="mt-3 type-body text-muted-foreground">
-                Connect your real bank accounts, sync live financial data, and access all features.
+                Connect your banks, keep balances and transactions in sync, and ask the assistant
+                anything about your money.
               </p>
+              <ul className="mt-3 flex flex-col gap-1 type-body text-muted-foreground">
+                <li>• Unlimited bank connections</li>
+                <li>• Daily balance and transaction syncing</li>
+                <li>• The finance assistant, with charts and web research</li>
+              </ul>
               <CheckoutButton
                 planId={PRO_PLAN_ID}
                 planPeriod="month"
                 onSubscriptionComplete={() => revalidate()}
               >
-                <Button className="mt-4">Upgrade to Pro</Button>
+                <Button className="mt-4">
+                  {canStartTrial ? "Start free trial" : "Upgrade to Pro"}
+                </Button>
               </CheckoutButton>
+              {canStartTrial && (
+                <p className="mt-2 type-caption text-muted-foreground">
+                  No charge today. Cancel any time during the trial.
+                </p>
+              )}
             </div>
           </div>
         </div>

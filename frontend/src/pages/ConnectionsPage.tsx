@@ -3,10 +3,12 @@ import { useCallback, useState } from "react"
 import { ErrorState } from "@/components/ErrorState"
 import { InstitutionLogo } from "@/components/InstitutionLogo"
 import { SectionHeading } from "@/components/SectionHeading"
+import { UpgradePrompt } from "@/components/UpgradePrompt"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useApi } from "@/hooks/useApi"
+import { useEntitlements } from "@/hooks/useEntitlements"
 import { usePageTitle } from "@/hooks/usePageTitle"
 import { useStripeLink } from "@/hooks/useStripeLink"
 import { apiFetch } from "@/lib/api"
@@ -26,6 +28,7 @@ export function ConnectionsPage() {
 
   const refresh = useCallback(() => setRefreshKey((k) => k + 1), [])
 
+  const { isPro } = useEntitlements()
   const { open, linking } = useStripeLink(refresh)
 
   const disconnect = useCallback(
@@ -52,11 +55,19 @@ export function ConnectionsPage() {
     <div className="flex flex-col gap-6">
       <SectionHeading
         title="Connections"
-        description="Securely linked bank accounts. Balances and transactions stay in sync automatically."
+        description={
+          isPro
+            ? "Securely linked bank accounts. Balances and transactions stay in sync automatically."
+            : "Your existing connections stay readable. Syncing resumes when you upgrade."
+        }
         action={
-          <Button onClick={() => void open()} disabled={linking}>
-            {linking ? "Connecting…" : "Connect a bank"}
-          </Button>
+          isPro ? (
+            <Button onClick={() => void open()} disabled={linking}>
+              {linking ? "Connecting…" : "Connect a bank"}
+            </Button>
+          ) : (
+            <UpgradePrompt compact title="" description="" onComplete={refresh} />
+          )
         }
       />
 
@@ -75,11 +86,19 @@ export function ConnectionsPage() {
       ) : error ? (
         <ErrorState title="Couldn't load connections" message={error} onRetry={refresh} />
       ) : isEmpty ? (
-        <div className="flex flex-col items-center rounded-xl border border-dashed py-12 text-center">
-          <p className="max-w-sm type-body text-muted-foreground">
-            No bank connections yet. Connect a bank to start syncing your accounts.
-          </p>
-        </div>
+        isPro ? (
+          <div className="flex flex-col items-center rounded-xl border border-dashed py-12 text-center">
+            <p className="max-w-sm type-body text-muted-foreground">
+              No bank connections yet. Connect a bank to start syncing your accounts.
+            </p>
+          </div>
+        ) : (
+          <UpgradePrompt
+            title="Connect your first bank"
+            description="Link an account to see your balances, transactions and net worth in one place, and ask the assistant anything about them."
+            onComplete={refresh}
+          />
+        )
       ) : (
         <div className="enter-fade flex flex-col gap-6">
           {active.length > 0 && (

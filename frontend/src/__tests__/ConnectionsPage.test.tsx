@@ -1,8 +1,13 @@
 import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { mockEntitlements, resetEntitlements, setFree } from "./entitlementsStub"
 
 const mockGetToken = vi.fn().mockResolvedValue("test-token")
+
+vi.mock("@/hooks/useEntitlements", () => ({
+  useEntitlements: () => mockEntitlements,
+}))
 
 vi.mock("@clerk/clerk-react", () => ({
   useAuth: () => ({ getToken: mockGetToken }),
@@ -28,6 +33,7 @@ import { ConnectionsPage } from "@/pages/ConnectionsPage"
 
 describe("ConnectionsPage", () => {
   beforeEach(() => {
+    resetEntitlements()
     mockFetch.mockReset()
   })
 
@@ -190,5 +196,42 @@ describe("connect button linking state", () => {
     render(<ConnectionsPage />)
     await userEvent.click(await screen.findByRole("button", { name: "Connect a bank" }))
     expect(mockOpen).toHaveBeenCalled()
+  })
+})
+
+describe("plan gating", () => {
+  beforeEach(() => {
+    resetEntitlements()
+    mockFetch.mockResolvedValue({ ok: true, status: 200, json: async () => [] })
+  })
+
+  it("offers the trial instead of a connect button to a never-trialed user", async () => {
+    setFree({ canStartTrial: true })
+    render(<ConnectionsPage />)
+
+    expect(await screen.findByRole("button", { name: "Start free trial" })).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Connect a bank" })).not.toBeInTheDocument()
+  })
+
+  it("offers an upgrade to a lapsed user", async () => {
+    setFree({ canStartTrial: false })
+    render(<ConnectionsPage />)
+
+    expect(await screen.findByRole("button", { name: "Upgrade to Pro" })).toBeInTheDocument()
+  })
+
+  it("tells a free user their connections stopped syncing", async () => {
+    setFree()
+    render(<ConnectionsPage />)
+
+    expect(await screen.findByText(/Syncing resumes when you upgrade/i)).toBeInTheDocument()
+  })
+
+  it("never offers linking to a free user, even with no connections yet", async () => {
+    setFree()
+    render(<ConnectionsPage />)
+
+    await screen.findByRole("button", { name: /trial|Upgrade/ })
+    expect(screen.queryByRole("button", { name: "Connect a bank" })).not.toBeInTheDocument()
   })
 })

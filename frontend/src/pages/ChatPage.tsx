@@ -23,9 +23,11 @@ import {
 } from "@/components/chat/StepsTimeline"
 import { TableCard } from "@/components/chat/TableCard"
 import { ThreadRail } from "@/components/chat/ThreadRail"
+import { UpgradePrompt } from "@/components/UpgradePrompt"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import { useIsMobile } from "@/hooks/use-mobile"
+import { useEntitlements } from "@/hooks/useEntitlements"
 import { usePageTitle } from "@/hooks/usePageTitle"
 import {
   createAgentClient,
@@ -142,6 +144,7 @@ export function activityLabel(messages: Message[]): string {
 export function ChatPage() {
   const { user } = useUser()
   const { getToken } = useAuth()
+  const { isPro, isLoaded: entitlementsLoaded } = useEntitlements()
   const client = useMemo(() => createAgentClient(getToken), [getToken])
   // The active thread lives in the URL (?thread=<id>) so a refresh or a
   // shared link reopens the same conversation instead of the home screen.
@@ -233,6 +236,21 @@ export function ChatPage() {
   usePageTitle(
     hasThread ? titleFromText(firstHumanMessage ? messageText(firstHumanMessage) : "") : null,
   )
+
+  // The agent service refuses unentitled users at authentication (403 on every
+  // endpoint, threads included), so there is no usable chat to render — show
+  // the paywall rather than a wall of failed requests. Wait for the plan to
+  // load first, or a Pro user would see the paywall flash on every visit.
+  if (entitlementsLoaded && !isPro) {
+    return (
+      <div className="mx-auto flex w-full max-w-2xl flex-1 items-center px-4">
+        <UpgradePrompt
+          title="Your finance assistant is a Pro feature"
+          description="Ask anything about your accounts — where the money went, what's recurring, what's safe to spend — and get answers grounded in your own transactions."
+        />
+      </div>
+    )
+  }
 
   const composer = (
     <form

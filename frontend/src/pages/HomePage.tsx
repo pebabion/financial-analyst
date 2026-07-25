@@ -8,9 +8,10 @@ export function HomePage() {
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-6 bg-background p-8 text-foreground">
-      <h1 className="type-display">Fullstack Template</h1>
+      <h1 className="type-display">Financier</h1>
       <p className="max-w-md text-center text-muted-foreground">
-        Vite + React + FastAPI + PostgreSQL. Ready to build.
+        Connect your banks and ask anything about your money — where it went, what's recurring,
+        what's safe to spend.
       </p>
 
       {!isLoaded ? (
