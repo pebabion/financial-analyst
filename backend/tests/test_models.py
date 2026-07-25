@@ -25,6 +25,7 @@ def test_enrollment_model():
         "institution_name",
         "created_at",
         "disconnected_at",
+        "transactions_subscribed",
     }
 
 

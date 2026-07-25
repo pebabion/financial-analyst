@@ -9,7 +9,8 @@ access to the plan's paid features, so ``pla`` carries ``u:pro`` throughout the
 trial and every capability below answers the same for trialing and paying
 users. That is deliberate: nothing server-side needs to tell them apart. The
 distinction is a UI concern (Clerk's ``useSubscription()`` exposes the
-``trialing`` status).
+``trialing`` status) — and a billing one, since a trialist who never added a
+payment method must subscribe manually when the trial ends.
 
 Capabilities are named per product decision rather than collapsed into one
 ``has_pro()`` call, so a future divergence (say, metered chat on the free tier)
@@ -23,7 +24,7 @@ service — keep the two in sync; ``agent/tests`` drift-locks them.
 PRO_PLAN = "u:pro"
 
 # Normalized plan values persisted on ``users.plan`` for the code paths that
-# run without a JWT (the daily refresh sweep).
+# run without a JWT (the daily sweep, downgrade reconciliation).
 PLAN_PRO = "pro"
 PLAN_FREE = "free"
 
@@ -35,6 +36,15 @@ def _plans(claims: dict) -> set[str]:
 def has_pro(claims: dict) -> bool:
     """Whether the user is on the paid Pro plan, trial included."""
     return PRO_PLAN in _plans(claims)
+
+
+def can_link_bank(claims: dict) -> bool:
+    """Whether the user may open a new Financial Connections link session.
+
+    Free and expired-trial users keep the banks they already linked; they just
+    cannot add more. Enforced in ``api/stripe_fc.py``.
+    """
+    return has_pro(claims)
 
 
 def can_use_chat(claims: dict) -> bool:
@@ -58,7 +68,7 @@ def is_pro_plan(plan: str | None) -> bool:
 
     NULL means "never synced" — every row predating the column, plus any user
     whose sync failed. It must read as not-Pro so the cost-incurring paths
-    (balance refreshes) fail closed rather than treating unknown users as
-    paying ones.
+    (balance refreshes, transaction subscriptions) fail closed rather than
+    treating unknown users as paying ones.
     """
     return plan == PLAN_PRO
