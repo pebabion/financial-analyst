@@ -25,10 +25,10 @@ Refreshes are asynchronous on Stripe's side; results arrive via the
 import logging
 from datetime import timedelta
 
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
-from app.core.clock import naive_utcnow
+from app.core.clock import naive_utcnow, utcnow
 from app.core.database import SessionLocal
 from app.core.entitlements import PLAN_PRO
 from app.core.stripe_fc import is_configured, stripe_client
@@ -60,6 +60,12 @@ def _due_accounts(
     NULL for anyone never synced, and NULL fails this predicate — matching
     ``entitlements.is_pro_plan``, which is the point: unknown users must not
     cost us money.
+
+    Two clocks, and both must be stale. ``balances.updated_at`` says when an
+    answer last arrived; ``accounts.balance_refresh_requested_at`` says when we
+    last asked. Asking is what costs money and the answer arrives later by
+    webhook, so judging on the answer alone re-bills on every page load while a
+    refresh is in flight — and bills forever if the webhook never lands.
     """
     stale_before = naive_utcnow() - BALANCE_TTL
     query = (
@@ -72,6 +78,11 @@ def _due_accounts(
             User.plan == PLAN_PRO,
             # No balance row at all means never synced — maximally stale.
             or_(Balance.updated_at.is_(None), Balance.updated_at < stale_before),
+            # …but only if we are not already waiting on an answer.
+            or_(
+                Account.balance_refresh_requested_at.is_(None),
+                Account.balance_refresh_requested_at < stale_before,
+            ),
         )
     )
     if user_id is not None:
@@ -81,7 +92,14 @@ def _due_accounts(
     return list(db.execute(query).scalars().all())
 
 
-def _request_refreshes(account_ids: list[str]) -> int:
+def _request_refreshes(db: Session, account_ids: list[str]) -> int:
+    """Ask Stripe to refresh each account, recording that we asked.
+
+    The stamp is written whether or not the call succeeded, and committed
+    before the next account is attempted. A failing account must back off like
+    any other — retrying it on every page load is the same billing storm the
+    stamp exists to prevent — and the daily sweep retries once the TTL lapses.
+    """
     if not account_ids:
         return 0
     client = stripe_client()
@@ -95,6 +113,13 @@ def _request_refreshes(account_ids: list[str]) -> int:
         except Exception:
             # One broken account must not stop the rest.
             logger.exception("Balance refresh request failed for %s", account_id)
+        finally:
+            db.execute(
+                update(Account)
+                .where(Account.id == account_id)
+                .values(balance_refresh_requested_at=utcnow())
+            )
+            db.commit()
     return requested
 
 
@@ -107,8 +132,7 @@ def refresh_balances_if_stale(user_id: str) -> int:
     if not is_configured():
         return 0
     with SessionLocal() as db:
-        due = _due_accounts(db, user_id=user_id)
-    requested = _request_refreshes(due)
+        requested = _request_refreshes(db, _due_accounts(db, user_id=user_id))
     if requested:
         logger.info("Requested %d stale balance refresh(es) for %s", requested, user_id)
     return requested
@@ -119,7 +143,6 @@ def refresh_all_stripe_balances() -> int:
     if not is_configured():
         return 0
     with SessionLocal() as db:
-        due = _due_accounts(db, require_recent_activity=True)
-    requested = _request_refreshes(due)
+        requested = _request_refreshes(db, _due_accounts(db, require_recent_activity=True))
     logger.info("Sweep requested balance refresh for %d Stripe accounts", requested)
     return requested

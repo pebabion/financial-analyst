@@ -31,6 +31,7 @@ def test_enrollment_model():
 def test_account_model():
     assert Account.__tablename__ == "accounts"
     # Verify FK to enrollments
+    assert "balance_refresh_requested_at" in {c.name for c in Account.__table__.columns}
     fks = {fk.target_fullname for fk in Account.__table__.foreign_keys}
     assert "enrollments.id" in fks
 

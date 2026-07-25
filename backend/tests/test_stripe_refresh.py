@@ -52,6 +52,7 @@ def seed(db, user_factory):
         plan="pro",
         last_active_ago=timedelta(minutes=5),
         balance_age=None,
+        requested_ago=None,
         disconnected=False,
         accounts=1,
     ) -> list[str]:
@@ -90,6 +91,9 @@ def seed(db, user_factory):
                     last_four=f"{i:04d}",
                     status="active",
                     synced_at=now,
+                    balance_refresh_requested_at=(
+                        None if requested_ago is None else now - requested_ago
+                    ),
                 )
             )
             if balance_age is not None:
@@ -254,3 +258,68 @@ class TestDashboardReadTriggersRefresh:
         stripe_mock.v1.financial_connections.accounts.refresh.side_effect = RuntimeError("boom")
 
         assert client.get("/api/banking/balances").status_code == 200
+
+
+# ─── In-flight refreshes (billing storm guard) ─────────────────────
+
+
+class TestInFlightRefreshes:
+    """Asking costs money; the answer arrives later by webhook.
+
+    Judging staleness on the answer alone means every page load re-bills while
+    a refresh is in flight — and bills forever if the webhook never lands.
+    """
+
+    def test_repeated_reads_bill_once(self, seed, stripe_mock):
+        seed(balance_age=BALANCE_TTL * 2)
+
+        for _ in range(5):
+            refresh_balances_if_stale(TEST_USER_ID)
+
+        assert stripe_mock.v1.financial_connections.accounts.refresh.call_count == 1
+
+    def test_a_refresh_in_flight_is_not_requested_again(self, seed, stripe_mock):
+        """The webhook has not landed, so the balance is still old — but we
+        already asked, and asking again is what costs."""
+        seed(balance_age=BALANCE_TTL * 2, requested_ago=timedelta(minutes=5))
+
+        assert refresh_balances_if_stale(TEST_USER_ID) == 0
+        stripe_mock.v1.financial_connections.accounts.refresh.assert_not_called()
+
+    def test_a_stuck_account_backs_off_instead_of_billing_forever(self, seed, stripe_mock):
+        """No webhook ever arrives. Without the stamp this account would be
+        permanently stale and bill on every single dashboard load."""
+        seed(balance_age=BALANCE_TTL * 100, requested_ago=timedelta(hours=1))
+
+        for _ in range(10):
+            refresh_balances_if_stale(TEST_USER_ID)
+
+        stripe_mock.v1.financial_connections.accounts.refresh.assert_not_called()
+
+    def test_it_retries_once_the_ttl_lapses(self, seed, stripe_mock):
+        seed(balance_age=BALANCE_TTL * 2, requested_ago=BALANCE_TTL + timedelta(hours=1))
+
+        assert refresh_balances_if_stale(TEST_USER_ID) == 1
+
+    def test_a_failed_request_also_backs_off(self, seed, stripe_mock):
+        """A Stripe error must not turn into a retry-per-page-load loop."""
+        seed(balance_age=BALANCE_TTL * 2)
+        stripe_mock.v1.financial_connections.accounts.refresh.side_effect = RuntimeError("boom")
+
+        for _ in range(5):
+            refresh_balances_if_stale(TEST_USER_ID)
+
+        assert stripe_mock.v1.financial_connections.accounts.refresh.call_count == 1
+
+    def test_the_sweep_respects_it_too(self, seed, stripe_mock):
+        seed(balance_age=BALANCE_TTL * 2, requested_ago=timedelta(minutes=5))
+
+        assert refresh_all_stripe_balances() == 0
+
+    def test_the_stamp_is_recorded(self, db, seed, stripe_mock):
+        ids = seed(balance_age=BALANCE_TTL * 2)
+
+        refresh_balances_if_stale(TEST_USER_ID)
+
+        db.expire_all()
+        assert db.get(Account, ids[0]).balance_refresh_requested_at is not None

@@ -36,6 +36,13 @@ class Account(Base):
     last_four: Mapped[str] = mapped_column(String(4), nullable=False)
     status: Mapped[str] = mapped_column(String, nullable=False)
     synced_at: Mapped[datetime.datetime] = mapped_column(nullable=False)
+    # When we last *asked* Stripe to refresh this account's balance — distinct
+    # from balances.updated_at, which records when an answer came back.
+    # Refreshes are billed per call and answered asynchronously by webhook, so
+    # without this the account still looks stale while a refresh is in flight
+    # and every page load bills another one. Worse, an account whose webhook
+    # never arrives would look stale forever.
+    balance_refresh_requested_at: Mapped[datetime.datetime | None] = mapped_column(nullable=True)
 
 
 class Balance(Base):
