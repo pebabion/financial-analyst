@@ -22,6 +22,11 @@ service — keep the two in sync; ``agent/tests`` drift-locks them.
 # Clerk plan slug (user scope) for the paid tier.
 PRO_PLAN = "u:pro"
 
+# Normalized plan values persisted on ``users.plan`` for the code paths that
+# run without a JWT (the daily refresh sweep).
+PLAN_PRO = "pro"
+PLAN_FREE = "free"
+
 
 def _plans(claims: dict) -> set[str]:
     return {p for p in (claims.get("pla") or "").split(",") if p}
@@ -41,3 +46,19 @@ def can_use_chat(claims: dict) -> bool:
     backend serves no chat route.
     """
     return has_pro(claims)
+
+
+def current_plan(claims: dict) -> str:
+    """The normalized plan to persist on ``users.plan``."""
+    return PLAN_PRO if has_pro(claims) else PLAN_FREE
+
+
+def is_pro_plan(plan: str | None) -> bool:
+    """Read a persisted ``users.plan`` value.
+
+    NULL means "never synced" — every row predating the column, plus any user
+    whose sync failed. It must read as not-Pro so the cost-incurring paths
+    (balance refreshes) fail closed rather than treating unknown users as
+    paying ones.
+    """
+    return plan == PLAN_PRO

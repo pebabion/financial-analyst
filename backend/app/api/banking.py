@@ -1,7 +1,8 @@
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
 from sqlalchemy import desc
 from sqlalchemy.orm import Session
 
+from app.core.auth import CurrentUserId
 from app.core.authorization import AuthorizedAccount, UserAccountIds
 from app.core.database import CurrentDB
 from app.models.banking import Account, Balance, Transaction
@@ -11,6 +12,7 @@ from app.schemas.banking import (
     InstitutionResponse,
     TransactionResponse,
 )
+from app.services.stripe_refresh import refresh_balances_if_stale
 
 router = APIRouter(prefix="/banking", tags=["banking"])
 
@@ -44,10 +46,19 @@ def list_accounts(
 
 @router.get("/balances", response_model=list[BalanceResponse])
 def list_balances(
+    background: BackgroundTasks,
+    user_id: str = CurrentUserId,
     account_ids: list[str] = UserAccountIds,
     db: Session = CurrentDB,
 ):
-    """All balances for the current user's accounts, for at-a-glance totals."""
+    """All balances for the current user's accounts, for at-a-glance totals.
+
+    Serves what we already have, then asks Stripe for anything stale *after*
+    the response is sent. Refreshes are billed per call and land asynchronously
+    via webhook, so there is nothing to gain by making the user wait: this read
+    is what tells us the numbers are worth paying to refresh at all.
+    """
+    background.add_task(refresh_balances_if_stale, user_id)
     balances = db.query(Balance).filter(Balance.account_id.in_(account_ids)).all()
     return [
         BalanceResponse(account_id=b.account_id, available=b.available, ledger=b.ledger)

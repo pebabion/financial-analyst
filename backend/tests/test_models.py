@@ -9,6 +9,9 @@ def test_user_model():
         "email",
         "name",
         "stripe_customer_id",
+        "plan",
+        "plan_synced_at",
+        "last_active_at",
     }
 
 

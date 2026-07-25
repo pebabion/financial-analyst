@@ -1,3 +1,4 @@
+import datetime
 import logging
 
 import httpx
@@ -6,8 +7,10 @@ from clerk_backend_api.security.types import AuthenticateRequestOptions
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
+from app.core.clock import as_naive_utc, naive_utcnow, utcnow
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.entitlements import current_plan
 from app.models.user import User
 
 logger = logging.getLogger(__name__)
@@ -88,36 +91,86 @@ def get_auth_claims(request: Request) -> dict:
 
 CurrentClaims = Depends(get_auth_claims)
 _CurrentUserIdRaw = Depends(get_current_user_id)
+_CurrentClaimsForAuth = Depends(get_auth_claims)
 _CurrentDBForAuth = Depends(get_db)
+
+# How stale `last_active_at` may get before we spend a write on it. Activity is
+# only ever read at day granularity (the 7-day refresh cutoff, the 30-day
+# unsubscribe sweep), so an hourly write is far finer than anything needs and
+# keeps this off the hot path of every request.
+_ACTIVITY_WRITE_INTERVAL = datetime.timedelta(hours=1)
+
+
+def _fetch_clerk_user(user_id: str) -> User:
+    clerk_user = _clerk.users.get(user_id=user_id)
+    email = ""
+    if clerk_user.email_addresses:
+        primary_id = clerk_user.primary_email_address_id
+        primary = next(
+            (e for e in clerk_user.email_addresses if e.id == primary_id),
+            clerk_user.email_addresses[0],
+        )
+        email = primary.email_address
+    name = f"{clerk_user.first_name or ''} {clerk_user.last_name or ''}".strip() or None
+    return User(id=user_id, email=email, name=name)
+
+
+def _sync_plan_and_activity(user: User, claims: dict, db: Session) -> None:
+    """Mirror the verified plan and a coarse activity stamp onto the user row.
+
+    The request path itself never reads these columns — it reads the JWT. They
+    exist for the code that runs without one (``services/stripe_refresh.py``'s
+    sweep), which otherwise has no way to tell a paying user from a churned
+    one, or an active user from an abandoned account still costing us Stripe
+    fees every day.
+    """
+    now = utcnow()
+    plan = current_plan(claims)
+    last_active = as_naive_utc(user.last_active_at)
+    plan_changed = user.plan != plan
+    activity_stale = (
+        last_active is None or naive_utcnow() - last_active >= _ACTIVITY_WRITE_INTERVAL
+    )
+    if not plan_changed and not activity_stale:
+        return
+
+    if plan_changed:
+        logger.info("Plan change for %s: %s -> %s", user.id, user.plan, plan)
+        user.plan = plan
+        user.plan_synced_at = now
+    user.last_active_at = now
+    db.commit()
 
 
 def ensure_user_synced(
     user_id: str = _CurrentUserIdRaw,
+    claims: dict = _CurrentClaimsForAuth,
     db: Session = _CurrentDBForAuth,
 ) -> str:
-    """Ensure the Clerk user exists in our DB. Fetches from Clerk API on first encounter."""
-    existing = db.query(User).filter(User.id == user_id).first()
-    if existing:
-        return user_id
+    """Ensure the Clerk user exists in our DB and mirror their plan/activity.
+
+    Fetches the profile from the Clerk API on first encounter. Neither the
+    profile fetch nor the plan write may fail a request: the identity is
+    already verified, so a degraded sync is preferable to a 500.
+    """
+    user = db.query(User).filter(User.id == user_id).first()
+
+    if user is None:
+        try:
+            user = _fetch_clerk_user(user_id)
+            db.add(user)
+            db.commit()
+            logger.info("Synced new user %s (%s)", user_id, user.email)
+        except Exception:
+            db.rollback()
+            logger.exception("Failed to sync user %s from Clerk", user_id)
+            return user_id
 
     try:
-        clerk_user = _clerk.users.get(user_id=user_id)
-        email = ""
-        if clerk_user.email_addresses:
-            primary_id = clerk_user.primary_email_address_id
-            primary = next(
-                (e for e in clerk_user.email_addresses if e.id == primary_id),
-                clerk_user.email_addresses[0],
-            )
-            email = primary.email_address
-        name = f"{clerk_user.first_name or ''} {clerk_user.last_name or ''}".strip() or None
-        user = User(id=user_id, email=email, name=name)
-        db.add(user)
-        db.commit()
-        logger.info("Synced new user %s (%s)", user_id, email)
+        _sync_plan_and_activity(user, claims, db)
     except Exception:
         db.rollback()
-        logger.exception("Failed to sync user %s from Clerk", user_id)
+        logger.exception("Failed to sync plan/activity for %s", user_id)
 
     return user_id
 
