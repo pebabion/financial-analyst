@@ -2,9 +2,15 @@
 
 import pytest
 
-from app.core.entitlements import can_use_chat, current_plan, has_pro, is_pro_plan
+from app.core.entitlements import (
+    can_link_bank,
+    can_use_chat,
+    current_plan,
+    has_pro,
+    is_pro_plan,
+)
 
-CAPABILITIES = [has_pro, can_use_chat]
+CAPABILITIES = [has_pro, can_link_bank, can_use_chat]
 IDS = [fn.__name__ for fn in CAPABILITIES]
 
 
@@ -54,8 +60,8 @@ def test_is_pro_plan_reads_persisted_values():
 
 def test_null_persisted_plan_is_not_pro():
     """NULL means never-synced (every row predating the column). Reading it as
-    Pro would hand free balance refreshes to users who never paid — the sweep
-    must fail closed."""
+    Pro would hand free refreshes and transaction subscriptions to users who
+    never paid — the sweeps must fail closed."""
     assert is_pro_plan(None) is False
 
 

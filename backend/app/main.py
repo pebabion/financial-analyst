@@ -32,17 +32,32 @@ def seconds_until(target: time, now: datetime) -> float:
     return (candidate - now).total_seconds()
 
 
-async def _daily_balance_refresh_loop() -> None:
-    """In-process replacement for the retired ARQ worker: one API-billed
-    balance refresh per account per day (results arrive via webhook)."""
+def _daily_cost_maintenance() -> None:
+    """The two things that must happen daily to keep Stripe spend bounded."""
+    from app.core.database import SessionLocal
     from app.services.stripe_refresh import refresh_all_stripe_balances
+    from app.services.stripe_subscriptions import unsubscribe_dormant_users
 
+    try:
+        refresh_all_stripe_balances()
+    except Exception:
+        logger.exception("Daily balance refresh failed")
+
+    # Independent of the refresh above: it must still run if that one blew up,
+    # since this is the path that stops charges for users who never come back.
+    try:
+        with SessionLocal() as db:
+            unsubscribe_dormant_users(db)
+    except Exception:
+        logger.exception("Dormant-user unsubscribe sweep failed")
+
+
+async def _daily_balance_refresh_loop() -> None:
+    """In-process replacement for the retired ARQ worker: the balance-refresh
+    sweep plus the dormant-user unsubscribe sweep, once a day."""
     while True:
         await asyncio.sleep(seconds_until(REFRESH_AT_UTC, datetime.now(UTC)))
-        try:
-            await asyncio.to_thread(refresh_all_stripe_balances)
-        except Exception:
-            logger.exception("Daily balance refresh failed")
+        await asyncio.to_thread(_daily_cost_maintenance)
 
 
 @asynccontextmanager
