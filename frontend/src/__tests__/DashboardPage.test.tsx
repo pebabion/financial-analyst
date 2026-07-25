@@ -2,8 +2,13 @@ import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { mockEntitlements, resetEntitlements, setFree } from "./entitlementsStub"
 
 const mockGetToken = vi.fn().mockResolvedValue("test-token")
+
+vi.mock("@/hooks/useEntitlements", () => ({
+  useEntitlements: () => mockEntitlements,
+}))
 
 vi.mock("@clerk/clerk-react", () => ({
   useAuth: () => ({ getToken: mockGetToken }),
@@ -72,6 +77,7 @@ function renderPage() {
 
 describe("DashboardPage", () => {
   beforeEach(() => {
+    resetEntitlements()
     mockFetch.mockReset()
   })
 
@@ -153,5 +159,47 @@ describe("DashboardPage", () => {
     const before = accountCalls()
     await userEvent.click(screen.getByRole("button", { name: /try again/i }))
     await waitFor(() => expect(accountCalls()).toBeGreaterThan(before))
+  })
+})
+
+describe("frozen-data notice", () => {
+  const seedAccounts = () =>
+    mockFetch.mockImplementation((url: string) => {
+      if (url.includes("/transactions")) return jsonRes(mockTransactions)
+      if (url.includes("/banking/balances")) return jsonRes(mockBalances)
+      if (url.includes("/banking/accounts")) return jsonRes(mockAccounts)
+      return jsonRes([])
+    })
+
+  beforeEach(() => {
+    resetEntitlements()
+    mockFetch.mockReset()
+  })
+
+  it("warns a free user that their balances stopped updating", async () => {
+    setFree()
+    seedAccounts()
+    renderPage()
+
+    expect(
+      await screen.findByText(/stopped updating when your Pro access ended/i),
+    ).toBeInTheDocument()
+  })
+
+  it("stays quiet for a Pro user", async () => {
+    seedAccounts()
+    renderPage()
+
+    await screen.findByText("Everyday Checking")
+    expect(screen.queryByText(/stopped updating/i)).not.toBeInTheDocument()
+  })
+
+  it("does not nag a free user who has no accounts to be stale", async () => {
+    setFree()
+    mockFetch.mockImplementation(() => jsonRes([]))
+    renderPage()
+
+    await waitFor(() => expect(screen.getByText(/No accounts yet/i)).toBeInTheDocument())
+    expect(screen.queryByText(/stopped updating/i)).not.toBeInTheDocument()
   })
 })
