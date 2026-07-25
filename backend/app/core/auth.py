@@ -115,7 +115,25 @@ def _fetch_clerk_user(user_id: str) -> User:
     return User(id=user_id, email=email, name=name)
 
 
-def _sync_plan_and_activity(user: User, claims: dict, db: Session) -> bool:
+def _returned_from_dormancy(previous_active: datetime.datetime | None) -> bool:
+    """Whether this request is a user coming back after the sweep gave up on them.
+
+    The dormancy sweep unsubscribes anyone quiet for long enough — paying users
+    included, since a month of silence is churn or dormancy either way. Their
+    plan has not changed, so a plan-change trigger alone would never turn their
+    transaction feed back on and a returning subscriber would silently stop
+    getting data. This is the other half of that sweep.
+    """
+    from app.services.stripe_subscriptions import DORMANT_AFTER
+
+    if previous_active is None:
+        return False  # never seen before: nothing was ever subscribed to restore
+    return naive_utcnow() - previous_active >= DORMANT_AFTER
+
+
+def _sync_plan_and_activity(
+    user: User, claims: dict, db: Session
+) -> tuple[bool, datetime.datetime | None]:
     """Mirror the verified plan and a coarse activity stamp onto the user row.
 
     The request path itself never reads these columns — it reads the JWT. They
@@ -124,7 +142,9 @@ def _sync_plan_and_activity(user: User, claims: dict, db: Session) -> bool:
     paying user from a churned one, or an active user from an abandoned account
     still costing us Stripe fees every day.
 
-    Returns whether the plan changed, so the caller can reconcile Stripe.
+    Returns ``(plan_changed, previous_last_active)`` — both are reconciliation
+    triggers, and the previous stamp is only knowable here, before it is
+    overwritten.
     """
     now = utcnow()
     plan = current_plan(claims)
@@ -132,7 +152,7 @@ def _sync_plan_and_activity(user: User, claims: dict, db: Session) -> bool:
     plan_changed = user.plan != plan
     activity_stale = last_active is None or naive_utcnow() - last_active >= _ACTIVITY_WRITE_INTERVAL
     if not plan_changed and not activity_stale:
-        return False
+        return False, last_active
 
     if plan_changed:
         logger.info("Plan change for %s: %s -> %s", user.id, user.plan, plan)
@@ -140,7 +160,7 @@ def _sync_plan_and_activity(user: User, claims: dict, db: Session) -> bool:
         user.plan_synced_at = now
     user.last_active_at = now
     db.commit()
-    return plan_changed
+    return plan_changed, last_active
 
 
 def ensure_user_synced(
@@ -155,10 +175,11 @@ def ensure_user_synced(
     profile fetch nor the plan write may fail a request: the identity is
     already verified, so a degraded sync is preferable to a 500.
 
-    A plan change schedules Stripe reconciliation as a background task —
-    upgrades resume transaction syncing, downgrades stop the recurring charge.
-    It runs after the response because it is a loop of network calls, and
-    because nothing in the response depends on it.
+    Stripe reconciliation is scheduled as a background task on a plan change
+    (upgrades resume transaction syncing, downgrades stop the recurring charge)
+    and on a return from dormancy (the sweep unsubscribed them while they were
+    away). It runs after the response because it is a loop of network calls,
+    and because nothing in the response depends on it.
     """
     user = db.query(User).filter(User.id == user_id).first()
 
@@ -174,7 +195,8 @@ def ensure_user_synced(
             return user_id
 
     try:
-        if _sync_plan_and_activity(user, claims, db):
+        plan_changed, previous_active = _sync_plan_and_activity(user, claims, db)
+        if plan_changed or _returned_from_dormancy(previous_active):
             background.add_task(_reconcile_stripe_plan, user_id, has_pro(claims))
     except Exception:
         db.rollback()
