@@ -250,9 +250,7 @@ class TestDashboardReadTriggersRefresh:
 
         stripe_mock.v1.financial_connections.accounts.refresh.assert_not_called()
 
-    def test_balances_read_still_serves_when_the_refresh_blows_up(
-        self, client, seed, stripe_mock
-    ):
+    def test_balances_read_still_serves_when_the_refresh_blows_up(self, client, seed, stripe_mock):
         """A Stripe outage must degrade to stale numbers, not a failed page."""
         seed(balance_age=BALANCE_TTL * 2)
         stripe_mock.v1.financial_connections.accounts.refresh.side_effect = RuntimeError("boom")

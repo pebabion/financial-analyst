@@ -128,9 +128,7 @@ def _sync_plan_and_activity(user: User, claims: dict, db: Session) -> None:
     plan = current_plan(claims)
     last_active = as_naive_utc(user.last_active_at)
     plan_changed = user.plan != plan
-    activity_stale = (
-        last_active is None or naive_utcnow() - last_active >= _ACTIVITY_WRITE_INTERVAL
-    )
+    activity_stale = last_active is None or naive_utcnow() - last_active >= _ACTIVITY_WRITE_INTERVAL
     if not plan_changed and not activity_stale:
         return
 
