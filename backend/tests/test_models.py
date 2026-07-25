@@ -9,6 +9,9 @@ def test_user_model():
         "email",
         "name",
         "stripe_customer_id",
+        "plan",
+        "plan_synced_at",
+        "last_active_at",
     }
 
 
@@ -28,6 +31,7 @@ def test_enrollment_model():
 def test_account_model():
     assert Account.__tablename__ == "accounts"
     # Verify FK to enrollments
+    assert "balance_refresh_requested_at" in {c.name for c in Account.__table__.columns}
     fks = {fk.target_fullname for fk in Account.__table__.foreign_keys}
     assert "enrollments.id" in fks
 

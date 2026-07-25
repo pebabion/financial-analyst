@@ -1,12 +1,14 @@
 import datetime
 import os
 import re
+from unittest.mock import MagicMock
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
+import app.services.stripe_refresh as refresh_module
 from app.core.auth import ensure_user_synced, get_auth_claims
 from app.core.config import settings
 from app.core.database import Base, get_db
@@ -59,6 +61,20 @@ def db():
     finally:
         session.close()
         Base.metadata.drop_all(bind=engine)
+
+
+@pytest.fixture(autouse=True)
+def isolate_background_refresh(monkeypatch):
+    """Keep the balances endpoint's background refresh inside the test sandbox.
+
+    ``GET /api/banking/balances`` schedules ``refresh_balances_if_stale`` as a
+    FastAPI background task, and TestClient runs those tasks for real. Without
+    this the task would open the *dev* database (its own SessionLocal, not the
+    overridden request session) and call Stripe with whatever live key is in
+    .env. Modules that assert on refresh behaviour re-patch these themselves.
+    """
+    monkeypatch.setattr(refresh_module, "SessionLocal", TestSession)
+    monkeypatch.setattr(refresh_module, "stripe_client", lambda: MagicMock())
 
 
 @pytest.fixture
