@@ -21,12 +21,10 @@ export const test = base.extend({
       },
     })
 
-    // The composer is intentionally absent for free/expired users. The account
-    // menu proves that authentication and the app shell are both ready without
-    // assuming that this fixture user may start a paid AI run.
-    await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible({
-      timeout: 15000,
-    })
+    // The composer is intentionally absent for free/expired users, and the
+    // account menu is hidden at mobile widths. The landing heading is visible
+    // on every viewport and proves that authentication plus the app shell are ready.
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 15000 })
     await use(page)
   },
 })
