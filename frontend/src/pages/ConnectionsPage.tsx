@@ -4,6 +4,15 @@ import { ErrorState } from "@/components/ErrorState"
 import { InstitutionLogo } from "@/components/InstitutionLogo"
 import { SectionHeading } from "@/components/SectionHeading"
 import { UpgradePrompt } from "@/components/UpgradePrompt"
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -20,6 +29,9 @@ export function ConnectionsPage() {
   usePageTitle("Connections")
   const { getToken } = useAuth()
   const [refreshKey, setRefreshKey] = useState(0)
+  const [pendingDisconnect, setPendingDisconnect] = useState<Enrollment | null>(null)
+  const [disconnecting, setDisconnecting] = useState(false)
+  const [disconnectError, setDisconnectError] = useState<string | null>(null)
   const {
     data: enrollments,
     loading,
@@ -33,15 +45,21 @@ export function ConnectionsPage() {
 
   const disconnect = useCallback(
     async (enrollmentId: string) => {
+      setDisconnecting(true)
+      setDisconnectError(null)
       try {
         const token = await getToken()
         if (!token) throw new Error("Not authenticated")
         await apiFetch(`/connections/${enrollmentId}`, token, {
           method: "DELETE",
         })
+        setPendingDisconnect(null)
         refresh()
       } catch (e) {
         console.error("Failed to disconnect:", e)
+        setDisconnectError("We couldn't disconnect this bank. Please try again.")
+      } finally {
+        setDisconnecting(false)
       }
     },
     [getToken, refresh],
@@ -122,7 +140,14 @@ export function ConnectionsPage() {
                     <span className="size-1.5 rounded-full bg-positive" />
                     Active
                   </Badge>
-                  <Button variant="ghost" size="sm" onClick={() => disconnect(enrollment.id)}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setDisconnectError(null)
+                      setPendingDisconnect(enrollment)
+                    }}
+                  >
                     Disconnect
                   </Button>
                 </div>
@@ -161,6 +186,45 @@ export function ConnectionsPage() {
           )}
         </div>
       )}
+
+      <AlertDialog
+        open={pendingDisconnect !== null}
+        onOpenChange={(open) => {
+          if (!open && !disconnecting) {
+            setPendingDisconnect(null)
+            setDisconnectError(null)
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Disconnect {pendingDisconnect?.institution_name ?? "this bank"}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              This stops future balance and transaction updates. Existing financial history stays
+              stored, but will no longer appear in your accounts or assistant.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {disconnectError && (
+            <p className="mt-3 text-sm text-destructive" role="alert">
+              {disconnectError}
+            </p>
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={disconnecting}>Cancel</AlertDialogCancel>
+            <Button
+              variant="destructive"
+              disabled={!pendingDisconnect || disconnecting}
+              onClick={() => {
+                if (pendingDisconnect) void disconnect(pendingDisconnect.id)
+              }}
+            >
+              {disconnecting ? "Disconnecting…" : "Disconnect bank"}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }
