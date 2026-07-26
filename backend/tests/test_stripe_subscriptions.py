@@ -17,6 +17,7 @@ from app.models.banking import Account, Enrollment
 from app.services.stripe_subscriptions import (
     DORMANT_AFTER,
     reconcile_plan,
+    reconcile_subscription_states,
     resubscribe_transactions,
     unsubscribe_dormant_users,
     unsubscribe_transactions,
@@ -204,6 +205,65 @@ class TestReconcilePlan:
         enroll(subscribed=False)
         reconcile_plan(db, TEST_USER_ID, is_pro=True)
         stripe_mock.v1.financial_connections.accounts.subscribe.assert_called_once()
+
+
+# ─── Durable reconciliation ────────────────────────────────────────
+
+
+class TestReconcileSubscriptionStates:
+    def test_unsubscribes_an_active_free_user(self, db, enroll, stripe_mock):
+        enrollment = enroll(plan="free", subscribed=True)
+
+        assert reconcile_subscription_states(db) == 1
+
+        db.refresh(enrollment)
+        assert enrollment.transactions_subscribed is False
+
+    def test_resubscribes_an_active_pro_user(self, db, enroll, stripe_mock):
+        enrollment = enroll(plan="pro", subscribed=False)
+
+        assert reconcile_subscription_states(db) == 1
+
+        db.refresh(enrollment)
+        assert enrollment.transactions_subscribed is True
+
+    def test_retries_a_failed_unsubscribe_on_the_next_pass(self, db, enroll, stripe_mock):
+        enrollment = enroll(plan="free", subscribed=True)
+        unsubscribe = stripe_mock.v1.financial_connections.accounts.unsubscribe
+        unsubscribe.side_effect = RuntimeError("temporary")
+
+        assert reconcile_subscription_states(db) == 0
+        db.refresh(enrollment)
+        assert enrollment.transactions_subscribed is True
+
+        unsubscribe.side_effect = None
+        assert reconcile_subscription_states(db) == 1
+        db.refresh(enrollment)
+        assert enrollment.transactions_subscribed is False
+
+    def test_retries_a_failed_resubscribe_on_the_next_pass(self, db, enroll, stripe_mock):
+        enrollment = enroll(plan="pro", subscribed=False)
+        subscribe = stripe_mock.v1.financial_connections.accounts.subscribe
+        subscribe.side_effect = RuntimeError("temporary")
+
+        assert reconcile_subscription_states(db) == 0
+        db.refresh(enrollment)
+        assert enrollment.transactions_subscribed is False
+
+        subscribe.side_effect = None
+        assert reconcile_subscription_states(db) == 1
+        db.refresh(enrollment)
+        assert enrollment.transactions_subscribed is True
+
+    def test_dormant_pro_user_stays_unsubscribed(self, db, enroll, stripe_mock):
+        enroll(
+            plan="pro",
+            subscribed=False,
+            last_active_ago=DORMANT_AFTER + timedelta(days=1),
+        )
+
+        assert reconcile_subscription_states(db) == 0
+        stripe_mock.v1.financial_connections.accounts.subscribe.assert_not_called()
 
 
 # ─── Dormancy sweep ────────────────────────────────────────────────

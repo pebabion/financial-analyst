@@ -90,6 +90,10 @@ backend-install:
 backend-dev:
     cd backend && . .venv/bin/activate && uvicorn app.main:app --reload --port 8000
 
+# Start the paid-provider maintenance worker
+backend-worker:
+    cd backend && . .venv/bin/activate && python -m app.maintenance_worker
+
 # Run backend tests
 backend-test:
     cd backend && . .venv/bin/activate && pytest
@@ -139,7 +143,7 @@ install: frontend-install backend-install agent-install
 
 # Start all dev services (db, backend, agent, frontend)
 dev:
-    just db-start && just backend-migrate && (just frontend-dev & just backend-dev & just agent-dev & wait)
+    just db-start && just backend-migrate && (just frontend-dev & just backend-dev & just backend-worker & just agent-dev & wait)
 
 # Build the iOS core package (Command Line Tools are sufficient)
 ios-build:

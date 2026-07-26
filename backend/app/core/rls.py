@@ -17,7 +17,7 @@ Tables without a ``user_id`` column are scoped by walking the FK chain
 (balances/transactions -> accounts -> enrollments) inside the policy's USING
 expression.
 
-The main application and the ARQ worker connect as the table owner, which
+The main application and maintenance worker connect as the table owner, which
 RLS does not restrict, so their behavior is unchanged.
 
 This module is the single source of truth for the DDL: the Alembic migration

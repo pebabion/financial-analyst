@@ -21,10 +21,10 @@ export const test = base.extend({
       },
     })
 
-    // Wait for the app shell to load after sign-in. Use the chat composer as
-    // the readiness signal — it is present on every viewport, whereas the
-    // account menu now lives in the sidebar/drawer (hidden on mobile).
-    await expect(page.getByLabel("Message")).toBeVisible({ timeout: 15000 })
+    // The composer is intentionally absent for free/expired users, and the
+    // account menu is hidden at mobile widths. The landing heading is visible
+    // on every viewport and proves that authentication plus the app shell are ready.
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 15000 })
     await use(page)
   },
 })

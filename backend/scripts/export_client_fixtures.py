@@ -55,8 +55,14 @@ FIXTURES: dict[str, BaseModel] = {
         account_id="acc_test123",
         available=Decimal("1234.56"),
         ledger=Decimal("-0.01"),
+        updated_at=datetime(2026, 7, 18, 10, 30, 0, 123456, tzinfo=UTC),
     ),
-    "balance-nulls.json": BalanceResponse(account_id="acc_test123", available=None, ledger=None),
+    "balance-nulls.json": BalanceResponse(
+        account_id="acc_test123",
+        available=None,
+        ledger=None,
+        updated_at=datetime(2026, 7, 18, 10, 30, 0, tzinfo=UTC),
+    ),
     "transaction.json": TransactionResponse(
         id="txn_test123",
         account_id="acc_test123",

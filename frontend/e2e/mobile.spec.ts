@@ -7,16 +7,14 @@ import { expect, test } from "./fixtures"
  */
 test.describe("Mobile", () => {
   test("chat landing has no horizontal overflow", async ({ page }) => {
-    await expect(page.getByText("What can I help you with today?")).toBeVisible()
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     )
     expect(overflow).toBeLessThanOrEqual(0)
   })
 
-  test("composer is visible and the history drawer opens", async ({ page }) => {
-    await expect(page.getByLabel("Message")).toBeVisible()
-
+  test("history drawer opens even when the composer is gated", async ({ page }) => {
     // The thread rail is hidden on phones — history lives in the drawer.
     await expect(page.getByTestId("thread-rail")).toBeHidden()
     await page.getByRole("button", { name: "Chat history" }).click()

@@ -45,6 +45,7 @@ public struct Balance: Codable, Sendable, Equatable {
   public let accountId: String
   public let available: Money?
   public let ledger: Money?
+  public let updatedAt: Date
 }
 
 public struct Transaction: Codable, Sendable, Equatable, Identifiable {

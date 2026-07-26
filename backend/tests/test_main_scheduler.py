@@ -1,4 +1,4 @@
-"""Units for the in-process daily-refresh scheduler and Stripe money parsing."""
+"""Units for the separate maintenance worker and Stripe money parsing."""
 
 from datetime import UTC, datetime, time
 from unittest.mock import patch
@@ -6,7 +6,7 @@ from unittest.mock import patch
 import stripe
 
 from app.core.stripe_fc import usd_minor_units
-from app.main import REFRESH_AT_UTC, _daily_cost_maintenance, seconds_until
+from app.maintenance_worker import MAINTENANCE_AT_UTC, run_cost_maintenance, seconds_until
 
 
 class TestSecondsUntil:
@@ -23,37 +23,35 @@ class TestSecondsUntil:
         assert seconds_until(time(hour=12, minute=30), now) == 24 * 3600
 
     def test_configured_refresh_time(self):
-        assert time(hour=12, minute=30) == REFRESH_AT_UTC
+        assert time(hour=12, minute=30) == MAINTENANCE_AT_UTC
 
 
-class TestDailyCostMaintenance:
+class TestCostMaintenanceWorker:
     """Both daily sweeps bound Stripe spend, so neither may be skipped."""
 
-    @patch("app.services.stripe_subscriptions.unsubscribe_dormant_users")
-    @patch("app.services.stripe_refresh.refresh_all_stripe_balances")
-    def test_runs_both_sweeps(self, refresh, unsubscribe):
-        _daily_cost_maintenance()
+    @patch("app.maintenance_worker.reconcile_subscription_states")
+    @patch("app.maintenance_worker.refresh_due_balances")
+    def test_runs_both_jobs(self, refresh, reconcile):
+        run_cost_maintenance()
         refresh.assert_called_once()
-        unsubscribe.assert_called_once()
+        reconcile.assert_called_once()
 
-    @patch("app.services.stripe_subscriptions.unsubscribe_dormant_users")
-    @patch("app.services.stripe_refresh.refresh_all_stripe_balances")
-    def test_unsubscribe_still_runs_when_the_refresh_blows_up(self, refresh, unsubscribe):
-        """The refresh merely wastes money if it fails; the unsubscribe sweep
-        is what *stops* money, so it must not be collateral damage."""
+    @patch("app.maintenance_worker.reconcile_subscription_states")
+    @patch("app.maintenance_worker.refresh_due_balances")
+    def test_reconciliation_still_runs_when_refresh_blows_up(self, refresh, reconcile):
         refresh.side_effect = RuntimeError("stripe down")
 
-        _daily_cost_maintenance()
+        run_cost_maintenance()
 
-        unsubscribe.assert_called_once()
+        reconcile.assert_called_once()
 
-    @patch("app.services.stripe_subscriptions.unsubscribe_dormant_users")
-    @patch("app.services.stripe_refresh.refresh_all_stripe_balances")
-    def test_a_failing_sweep_never_kills_the_scheduler(self, refresh, unsubscribe):
+    @patch("app.maintenance_worker.reconcile_subscription_states")
+    @patch("app.maintenance_worker.refresh_due_balances")
+    def test_failing_jobs_never_kill_the_worker(self, refresh, reconcile):
         refresh.side_effect = RuntimeError("boom")
-        unsubscribe.side_effect = RuntimeError("boom")
+        reconcile.side_effect = RuntimeError("boom")
 
-        _daily_cost_maintenance()  # must not raise
+        run_cost_maintenance()  # must not raise
 
 
 class TestUsdMinorUnits:

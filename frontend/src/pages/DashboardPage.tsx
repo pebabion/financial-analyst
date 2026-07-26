@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { useApi } from "@/hooks/useApi"
 import { useEntitlements } from "@/hooks/useEntitlements"
 import { usePageTitle } from "@/hooks/usePageTitle"
-import { formatCurrency } from "@/lib/formatters"
+import { formatCurrency, formatDateTime } from "@/lib/formatters"
 import type { Account, Balance, Transaction } from "@/types/banking"
 
 function plural(n: number, word: string): string {
@@ -176,7 +176,8 @@ export function DashboardPage() {
                   <span className="text-muted-foreground"> ···· {selectedAccount.last_four}</span>
                 </h3>
                 {selectedBalance && (
-                  <div className="flex gap-4 type-caption">
+                  <div className="flex flex-wrap justify-end gap-x-4 gap-y-1 type-caption">
+                    <span>Updated {formatDateTime(selectedBalance.updated_at)}</span>
                     {selectedBalance.available != null && (
                       <span>
                         Available{" "}

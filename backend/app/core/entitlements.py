@@ -51,8 +51,9 @@ def can_use_chat(claims: dict) -> bool:
     """Whether the user may talk to the finance agent.
 
     The chat agent is the expensive capability and the paid tier's centre of
-    gravity, so it is Pro-or-trial only. Enforced in the agent service's
-    ``@auth.authenticate`` (``agent/agent_graph/auth.py``), not here — the
+    gravity, so it is Pro-or-trial only. The agent service authenticates every
+    signed-in user so history remains readable, then enforces this capability
+    only when a run or cron is created (``agent/agent_graph/auth.py``). The
     backend serves no chat route.
     """
     return has_pro(claims)
