@@ -49,6 +49,7 @@ interface ThreadRailProps {
   activeId: string | null
   loading?: boolean
   disabled?: boolean
+  newDisabled?: boolean
   /** "rail": persistent desktop column (hidden <md). "sheet": fills the
    * mobile history drawer. Same content in both — no forked lists. */
   variant?: "rail" | "sheet"
@@ -67,6 +68,7 @@ export function ThreadRail({
   activeId,
   loading,
   disabled,
+  newDisabled,
   variant = "rail",
   onNew,
   onSelect,
@@ -93,7 +95,7 @@ export function ThreadRail({
           aria-label="New chat"
           title="New chat"
           onClick={onNew}
-          disabled={disabled}
+          disabled={disabled || newDisabled}
           className="relative size-7 text-muted-foreground after:absolute after:-inset-2 hover:text-foreground"
         >
           <SquarePen className="size-4" />

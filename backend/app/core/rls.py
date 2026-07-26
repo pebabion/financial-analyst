@@ -17,7 +17,7 @@ Tables without a ``user_id`` column are scoped by walking the FK chain
 (balances/transactions -> accounts -> enrollments) inside the policy's USING
 expression.
 
-The main application and the ARQ worker connect as the table owner, which
+The main application and maintenance worker connect as the table owner, which
 RLS does not restrict, so their behavior is unchanged.
 
 This module is the single source of truth for the DDL: the Alembic migration
@@ -66,22 +66,60 @@ _ENROLLMENT_PREDICATE = f"""
 # security allowlist (the GRANT statements below are derived from it) and the
 # source of truth the agent's prompt schema is tested against
 # (agent drift-lock tests). ``None`` means all columns of the table; a set
-# restricts to those columns. Enrollments became fully grantable when the
-# Teller access_token column was dropped (Stripe FC keeps no per-enrollment
-# secret); the users table remains absent entirely.
+# restricts to those columns. The users table remains absent entirely.
+#
+# Enrollments is column-restricted rather than granted wholesale. The
+# Teller-era `access_token` is long gone, but the table is where operational
+# state accumulates (billing, sync bookkeeping), and a table-level grant hands
+# every future column of it to the agent by default. An explicit list makes
+# exposure opt-in: a new column stays invisible to the SQL tool until someone
+# adds it here, and the agent's prompt/grant drift-lock says so out loud.
 EXPOSED_TABLES: dict[str, set[str] | None] = {
-    "accounts": None,
+    # Also enumerated, for the same reason as enrollments: accounts carries
+    # sync bookkeeping (balance_refresh_requested_at — when we last *asked*
+    # Stripe for a balance) that is ours, not the user's financial data. The
+    # agent has no question it could answer with it.
+    "accounts": {
+        "id",
+        "enrollment_id",
+        "institution_id",
+        "institution_name",
+        "name",
+        "type",
+        "subtype",
+        "currency",
+        "last_four",
+        "status",
+        "synced_at",
+    },
     "balances": None,
     "transactions": None,
-    "enrollments": None,
+    "enrollments": {
+        "id",
+        "user_id",
+        "institution_id",
+        "institution_name",
+        "created_at",
+        "disconnected_at",
+    },
 }
 
 
 def _grant_statements() -> list[str]:
-    """Build GRANT SELECT statements from EXPOSED_TABLES (full-table + per-column)."""
+    """Build REVOKE+GRANT SELECT statements from EXPOSED_TABLES.
+
+    Revoking first is what makes the allowlist authoritative rather than
+    additive: without it, tightening the list would leave the older, wider
+    grant in place on every database that already ran this DDL. A table-level
+    ``REVOKE ALL`` also clears column-level grants, so this fully resets the
+    role's privileges on each run.
+    """
+    tables = sorted(EXPOSED_TABLES)
+    stmts = [f"REVOKE ALL PRIVILEGES ON {', '.join(tables)} FROM {CHAT_ROLE}"]
     full = sorted(t for t, cols in EXPOSED_TABLES.items() if cols is None)
-    stmts = [f"GRANT SELECT ON {', '.join(full)} TO {CHAT_ROLE}"]
-    for table, cols in EXPOSED_TABLES.items():
+    if full:
+        stmts.append(f"GRANT SELECT ON {', '.join(full)} TO {CHAT_ROLE}")
+    for table, cols in sorted(EXPOSED_TABLES.items()):
         if cols is not None:
             stmts.append(f"GRANT SELECT ({', '.join(sorted(cols))}) ON {table} TO {CHAT_ROLE}")
     return stmts
@@ -103,8 +141,9 @@ RLS_STATEMENTS: list[str] = [
     f"ALTER ROLE {CHAT_ROLE} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS INHERIT",
     f"GRANT USAGE ON SCHEMA public TO {CHAT_ROLE}",
     # SELECT grants derived from EXPOSED_TABLES — full-table for accounts/
-    # balances/transactions, column-restricted for enrollments (never
-    # access_token). The users table gets no grant at all.
+    # balances/transactions, column-restricted for enrollments (no billing
+    # state). Revokes first, so the allowlist is authoritative on re-run.
+    # The users and llm_calls tables get no grant at all.
     *_grant_statements(),
     "ALTER TABLE enrollments ENABLE ROW LEVEL SECURITY",
     "ALTER TABLE accounts ENABLE ROW LEVEL SECURITY",

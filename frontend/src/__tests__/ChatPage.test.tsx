@@ -3,12 +3,23 @@ import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { mockEntitlements, resetEntitlements, setFree } from "./entitlementsStub"
 
 let mockUser: { firstName?: string | null } | null = { firstName: "Kelvin" }
 
 // Stable object identity, like the real Clerk hook — a fresh getToken per
 // render would re-trigger every effect that depends on it.
 const mockAuth = { getToken: async () => "test-token" }
+
+// ChatPage reads /banking/accounts to tell "no bank linked" from "not Pro".
+// Default to one linked account so the existing tests describe a usable chat.
+const mockFetch = vi.fn()
+global.fetch = mockFetch
+const ONE_ACCOUNT = { ok: true, status: 200, json: async () => [{ id: "acc_1" }] }
+
+vi.mock("@/hooks/useEntitlements", () => ({
+  useEntitlements: () => mockEntitlements,
+}))
 
 vi.mock("@clerk/clerk-react", () => ({
   useUser: () => ({ user: mockUser }),
@@ -158,6 +169,9 @@ describe("activityLabel", () => {
 
 describe("ChatPage", () => {
   beforeEach(() => {
+    resetEntitlements()
+    mockFetch.mockReset()
+    mockFetch.mockResolvedValue(ONE_ACCOUNT)
     mockUser = { firstName: "Kelvin" }
     mockIsMobile = false
     mockSubmit.mockReset()
@@ -172,7 +186,7 @@ describe("ChatPage", () => {
   it("greets the user by name with a prompt and suggestions", async () => {
     renderPage()
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/, Kelvin$/)
-    expect(screen.getByText("What can I help you with today?")).toBeInTheDocument()
+    expect(await screen.findByText("What can I help you with today?")).toBeInTheDocument()
     expect(
       screen.getByRole("button", { name: "How much did I spend last month?" }),
     ).toBeInTheDocument()
@@ -190,7 +204,7 @@ describe("ChatPage", () => {
 
   it("disables the send button until there is input", async () => {
     renderPage()
-    const send = screen.getByRole("button", { name: "Send" })
+    const send = await screen.findByRole("button", { name: "Send" })
     expect(send).toBeDisabled()
     await userEvent.type(screen.getByLabelText("Message"), "hello")
     expect(send).toBeEnabled()
@@ -198,7 +212,7 @@ describe("ChatPage", () => {
 
   it("submits the message to the agent and clears the input", async () => {
     renderPage()
-    const input = screen.getByLabelText("Message")
+    const input = await screen.findByLabelText("Message")
     await userEvent.type(input, "How much did I spend?")
     await userEvent.click(screen.getByRole("button", { name: "Send" }))
 
@@ -210,7 +224,7 @@ describe("ChatPage", () => {
 
   it("submits on Enter but not on Shift+Enter", async () => {
     renderPage()
-    const input = screen.getByLabelText("Message")
+    const input = await screen.findByLabelText("Message")
 
     await userEvent.type(input, "first{Shift>}{Enter}{/Shift}")
     expect(mockSubmit).not.toHaveBeenCalled()
@@ -222,7 +236,7 @@ describe("ChatPage", () => {
   it("keeps Enter as a newline on mobile — send is the button", async () => {
     mockIsMobile = true
     renderPage()
-    const input = screen.getByLabelText("Message")
+    const input = await screen.findByLabelText("Message")
 
     await userEvent.type(input, "line one{Enter}line two")
     expect(mockSubmit).not.toHaveBeenCalled()
@@ -236,7 +250,9 @@ describe("ChatPage", () => {
 
   it("sends a suggestion when clicked", async () => {
     renderPage()
-    await userEvent.click(screen.getByRole("button", { name: "Summarize my account balances." }))
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Summarize my account balances." }),
+    )
     expect(mockSubmit).toHaveBeenCalledWith({
       messages: [{ type: "human", content: "Summarize my account balances." }],
     })
@@ -458,7 +474,9 @@ describe("ChatPage", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Chat history" }))
     const drawer = await screen.findByTestId("thread-rail-sheet")
-    await userEvent.click(within(drawer).getByRole("button", { name: "New chat" }))
+    const drawerNewChat = within(drawer).getByRole("button", { name: "New chat" })
+    await waitFor(() => expect(drawerNewChat).toBeEnabled())
+    await userEvent.click(drawerNewChat)
 
     await waitFor(() =>
       expect(mockUseStream).toHaveBeenLastCalledWith(expect.objectContaining({ threadId: null })),
@@ -480,9 +498,116 @@ describe("ChatPage", () => {
     mockUseStream.mockReturnValue(streamStub({ messages: TRANSCRIPT }))
     renderPage("/?thread=t1")
 
-    await userEvent.click(screen.getByRole("button", { name: /new chat/i }))
+    const newChat = screen.getByRole("button", { name: /new chat/i })
+    await waitFor(() => expect(newChat).toBeEnabled())
+    await userEvent.click(newChat)
     await waitFor(() =>
       expect(mockUseStream).toHaveBeenLastCalledWith(expect.objectContaining({ threadId: null })),
     )
+  })
+})
+
+describe("ChatPage plan gating", () => {
+  beforeEach(() => {
+    resetEntitlements()
+    mockFetch.mockReset()
+    mockFetch.mockResolvedValue(ONE_ACCOUNT)
+    mockUser = { firstName: "Kelvin" }
+    mockUseStream.mockReturnValue(streamStub())
+    mockSearch.mockResolvedValue([])
+  })
+
+  it("shows the paywall instead of the composer to a free user", async () => {
+    setFree()
+    renderPage()
+
+    expect(await screen.findByText(/finance assistant is a Pro feature/i)).toBeInTheDocument()
+    expect(screen.getAllByText(/previous conversations are still available/i)).not.toHaveLength(0)
+    expect(screen.queryByRole("textbox", { name: "Message" })).not.toBeInTheDocument()
+  })
+
+  it("keeps an expired user's existing transcript readable and deletable", async () => {
+    setFree()
+    mockUseStream.mockReturnValue(streamStub({ messages: TRANSCRIPT }))
+    mockSearch.mockResolvedValue([aThread("t1")])
+    renderPage("/?thread=t1")
+
+    expect(await screen.findByText("You spent $1,506.50 in June.")).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Delete June spending breakdown" })).toBeEnabled()
+    expect(screen.queryByRole("textbox", { name: "Message" })).not.toBeInTheDocument()
+  })
+
+  it("offers the trial to a never-trialed user", async () => {
+    setFree({ canStartTrial: true })
+    renderPage()
+
+    expect(await screen.findByRole("button", { name: "Start free trial" })).toBeInTheDocument()
+  })
+
+  it("blocks the composer while the plan is still loading", () => {
+    setFree({ isLoaded: false })
+    renderPage()
+
+    expect(screen.queryByText(/finance assistant is a Pro feature/i)).not.toBeInTheDocument()
+    expect(screen.getByTestId("chat-access-loading")).toBeInTheDocument()
+    expect(screen.queryByRole("textbox", { name: "Message" })).not.toBeInTheDocument()
+  })
+})
+
+describe("ChatPage bank requirement", () => {
+  beforeEach(() => {
+    resetEntitlements()
+    mockFetch.mockReset()
+    mockUser = { firstName: "Kelvin" }
+    mockUseStream.mockReturnValue(streamStub())
+    mockSearch.mockResolvedValue([])
+  })
+
+  it("asks a Pro user with no linked bank to connect one", async () => {
+    mockFetch.mockResolvedValue({ ok: true, status: 200, json: async () => [] })
+    renderPage()
+
+    expect(await screen.findByText(/Connect a bank to ask a new question/i)).toBeInTheDocument()
+    expect(screen.queryByRole("textbox", { name: "Message" })).not.toBeInTheDocument()
+  })
+
+  it("keeps history readable after the last bank is disconnected", async () => {
+    mockFetch.mockResolvedValue({ ok: true, status: 200, json: async () => [] })
+    mockUseStream.mockReturnValue(streamStub({ messages: TRANSCRIPT }))
+    renderPage("/?thread=t1")
+
+    expect(await screen.findByText("You spent $1,506.50 in June.")).toBeInTheDocument()
+    expect(screen.getByText(/Connect a bank to ask a new question/i)).toBeInTheDocument()
+    expect(screen.queryByRole("textbox", { name: "Message" })).not.toBeInTheDocument()
+  })
+
+  it("offers upgrading, not linking, when the user is not Pro", async () => {
+    /** The two states are different actions and must not be confused. */
+    setFree()
+    mockFetch.mockResolvedValue({ ok: true, status: 200, json: async () => [] })
+    renderPage()
+
+    expect(await screen.findByText(/finance assistant is a Pro feature/i)).toBeInTheDocument()
+    expect(screen.queryByText(/Connect a bank to ask a new question/i)).not.toBeInTheDocument()
+  })
+
+  it("shows the composer once a bank is linked", async () => {
+    mockFetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => [{ id: "acc_1" }],
+    })
+    renderPage()
+
+    expect(await screen.findByRole("textbox", { name: "Message" })).toBeInTheDocument()
+  })
+
+  it("blocks the composer while accounts are still loading", () => {
+    mockFetch.mockReturnValue(new Promise(() => {}))
+    renderPage()
+
+    expect(screen.queryByText(/Connect a bank to ask a new question/i)).not.toBeInTheDocument()
+    expect(screen.getByTestId("chat-access-loading")).toBeInTheDocument()
+    expect(screen.queryByRole("textbox", { name: "Message" })).not.toBeInTheDocument()
   })
 })

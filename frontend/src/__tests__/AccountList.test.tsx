@@ -96,13 +96,33 @@ describe("AccountList", () => {
 
   it("shows balances: available for cash, amount owed for credit", () => {
     const balances: Record<string, Balance> = {
-      acc_1: { account_id: "acc_1", available: "1200.50", ledger: "1250.00" },
+      acc_1: {
+        account_id: "acc_1",
+        available: "1200.50",
+        ledger: "1250.00",
+        updated_at: "2026-03-02T14:30:00Z",
+      },
       // No available -> falls back to the ledger figure.
-      acc_2: { account_id: "acc_2", available: null, ledger: "80.00" },
+      acc_2: {
+        account_id: "acc_2",
+        available: null,
+        ledger: "80.00",
+        updated_at: "2026-03-02T14:30:00Z",
+      },
       // Credit card -> shows the ledger (amount owed), not available credit.
-      acc_3: { account_id: "acc_3", available: "9000.00", ledger: "2416.00" },
+      acc_3: {
+        account_id: "acc_3",
+        available: "9000.00",
+        ledger: "2416.00",
+        updated_at: "2026-03-02T14:30:00Z",
+      },
       // Ledger missing too -> no figure rendered.
-      acc_4: { account_id: "acc_4", available: null, ledger: null },
+      acc_4: {
+        account_id: "acc_4",
+        available: null,
+        ledger: null,
+        updated_at: "2026-03-02T14:30:00Z",
+      },
     }
     render(
       <AccountList accounts={accounts} selectedId={null} onSelect={() => {}} balances={balances} />,

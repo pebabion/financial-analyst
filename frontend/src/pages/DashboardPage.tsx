@@ -4,11 +4,13 @@ import { AccountList } from "@/components/AccountList"
 import { ErrorState } from "@/components/ErrorState"
 import { SectionHeading } from "@/components/SectionHeading"
 import { TransactionList } from "@/components/TransactionList"
+import { UpgradePrompt } from "@/components/UpgradePrompt"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useApi } from "@/hooks/useApi"
+import { useEntitlements } from "@/hooks/useEntitlements"
 import { usePageTitle } from "@/hooks/usePageTitle"
-import { formatCurrency } from "@/lib/formatters"
+import { formatCurrency, formatDateTime } from "@/lib/formatters"
 import type { Account, Balance, Transaction } from "@/types/banking"
 
 function plural(n: number, word: string): string {
@@ -18,6 +20,7 @@ function plural(n: number, word: string): string {
 export function DashboardPage() {
   usePageTitle("Accounts")
   const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null)
+  const { isPro, isLoaded: entitlementsLoaded } = useEntitlements()
 
   const {
     data: accounts,
@@ -91,6 +94,18 @@ export function DashboardPage() {
         description="Balances and transactions across your linked banks."
       />
 
+      {/* Free accounts keep their data but stop syncing, so the numbers below
+          are a snapshot. Saying so is the honest thing to do with financial
+          figures — and it is the most convincing upgrade prompt we have. */}
+      {entitlementsLoaded && !isPro && accounts && accounts.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 shadow-card">
+          <p className="type-body text-muted-foreground">
+            These balances stopped updating when your Pro access ended. Upgrade to resume syncing.
+          </p>
+          <UpgradePrompt compact title="" description="" />
+        </div>
+      )}
+
       {accountsLoading ? (
         <div className="flex flex-col gap-6">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -161,7 +176,8 @@ export function DashboardPage() {
                   <span className="text-muted-foreground"> ···· {selectedAccount.last_four}</span>
                 </h3>
                 {selectedBalance && (
-                  <div className="flex gap-4 type-caption">
+                  <div className="flex flex-wrap justify-end gap-x-4 gap-y-1 type-caption">
+                    <span>Updated {formatDateTime(selectedBalance.updated_at)}</span>
                     {selectedBalance.available != null && (
                       <span>
                         Available{" "}

@@ -86,10 +86,13 @@ def complete_link_session(db: Session, user_id: str, session_id: str) -> Enrollm
         account.status = fc.status or "active"
         account.synced_at = now
         # Subscribe → Stripe auto-refreshes transactions (~daily) and fires
-        # refreshed_transactions webhooks; balances refresh on our daily cron.
+        # refreshed_transactions webhooks; balances refresh lazily on read.
+        # Billed per institution per month, so services/stripe_subscriptions.py
+        # turns this back off when the user stops paying or goes quiet.
         client.v1.financial_connections.accounts.subscribe(
             fc.id, params={"features": ["transactions"]}
         )
+        enrollment.transactions_subscribed = True
         try:
             _upsert_balance(db, fc)
         except Exception:
