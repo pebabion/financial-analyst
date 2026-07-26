@@ -93,13 +93,15 @@ def _resolve_accounts(
     db: Session,
     stored_accounts: list[Account],
     provider_accounts: list[object],
+    *,
+    allow_relaxed: bool = True,
 ) -> dict[str, Account]:
     """Resolve provider attempts to stable accounts without guessing.
 
     Existing provider ids are authoritative. Remaining accounts first match on
-    exact metadata, then on category + non-empty last four + normalized name
-    only when that key is unique on both sides. Ambiguity aborts the operation
-    rather than silently creating or selecting the wrong financial account.
+    exact metadata. Explicit reconnects may then use category + non-empty last
+    four + normalized name, only when that key is unique on both sides.
+    Ambiguity aborts rather than selecting the wrong financial account.
     """
     stored_by_id = {account.id: account for account in stored_accounts}
     resolved: dict[str, Account] = {}
@@ -157,7 +159,8 @@ def _resolve_accounts(
             used_account_ids.add(account.id)
 
     match_unique(_provider_account_key, _stored_account_key)
-    match_unique(_provider_strong_key, _stored_strong_key)
+    if allow_relaxed:
+        match_unique(_provider_strong_key, _stored_strong_key)
     return resolved
 
 
@@ -223,7 +226,15 @@ def _find_exact_active_duplicate(
         if not stored:
             continue
         try:
-            resolved = _resolve_accounts(db, stored, provider_accounts)
+            # Without an explicit reconnect target, user intent cannot help us
+            # disambiguate coincidentally similar accounts. Active duplicate
+            # suppression therefore stays exact/provider-id only.
+            resolved = _resolve_accounts(
+                db,
+                stored,
+                provider_accounts,
+                allow_relaxed=False,
+            )
         except ValueError:
             continue
         if len(resolved) == len(provider_accounts) == len(stored):

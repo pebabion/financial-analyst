@@ -255,6 +255,30 @@ class TestCompleteLink:
         assert db.query(Enrollment).count() == 2
         assert db.query(Account).count() == 2
 
+    def test_relaxed_matching_requires_explicit_reconnect_intent(self, client, db, me, stripe_mock):
+        first = client.post(
+            "/api/stripe/link-session/complete",
+            json={"session_id": "fcsess_new"},
+        )
+        changed = _fc_account(
+            id="fca_similar",
+            name="Chase Checking®",
+            subcategory="savings",
+        )
+        stripe_mock.v1.financial_connections.sessions.retrieve.return_value = SimpleNamespace(
+            id="fcsess_similar",
+            accounts=SimpleNamespace(data=[changed]),
+        )
+
+        response = client.post(
+            "/api/stripe/link-session/complete",
+            json={"session_id": "fcsess_similar"},
+        )
+
+        assert response.status_code == 201
+        assert response.json()["id"] != first.json()["id"]
+        assert db.query(Enrollment).count() == 2
+
     def test_empty_session_is_a_400(self, client, me, stripe_mock):
         stripe_mock.v1.financial_connections.sessions.retrieve.return_value = SimpleNamespace(
             id="fcsess_empty", accounts=SimpleNamespace(data=[])
