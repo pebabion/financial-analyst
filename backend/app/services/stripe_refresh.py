@@ -29,7 +29,7 @@ from app.core.clock import naive_utcnow, utcnow
 from app.core.database import SessionLocal
 from app.core.entitlements import PLAN_PRO
 from app.core.stripe_fc import is_configured, stripe_client
-from app.models.banking import Account, Balance, Enrollment
+from app.models.banking import Account, Balance, Enrollment, ProviderAccount
 from app.models.user import User
 
 logger = logging.getLogger(__name__)
@@ -125,8 +125,17 @@ def _request_refreshes(db: Session, account_ids: list[str]) -> int:
             continue
 
         try:
+            provider_account_id = db.execute(
+                select(ProviderAccount.id).where(
+                    ProviderAccount.account_id == account_id,
+                    ProviderAccount.is_current.is_(True),
+                )
+            ).scalar_one_or_none()
+            if provider_account_id is None:
+                logger.warning("No current provider link for logical account %s", account_id)
+                continue
             client.v1.financial_connections.accounts.refresh(
-                account_id, params={"features": ["balance"]}
+                provider_account_id, params={"features": ["balance"]}
             )
             requested += 1
         except Exception:

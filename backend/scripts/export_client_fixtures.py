@@ -88,6 +88,8 @@ FIXTURES: dict[str, BaseModel] = {
         institution_name="Chase",
         created_at=datetime(2026, 7, 18, 10, 30, 0, 123456, tzinfo=UTC),
         disconnected_at=None,
+        state="active",
+        recovery_action=None,
     ),
     # Naive datetime — what a plain DB timestamp serializes to (no tz suffix).
     "enrollment-naive-datetime.json": EnrollmentResponse(
@@ -95,6 +97,8 @@ FIXTURES: dict[str, BaseModel] = {
         institution_name="Wells Fargo",
         created_at=datetime(2026, 7, 18, 10, 30, 0),
         disconnected_at=datetime(2026, 7, 19, 8, 0, 0),
+        state="disconnected",
+        recovery_action="reconnect",
     ),
     "user.json": UserResponse(id="user_test123", email="kelvin@example.com", name="Kelvin"),
     "user-null-name.json": UserResponse(id="user_test456", email="k@example.com", name=None),

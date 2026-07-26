@@ -85,6 +85,7 @@ import Testing
     calendar.timeZone = TimeZone(identifier: "UTC")!
     #expect(calendar.component(.hour, from: enrollment.createdAt) == 10)
     #expect(enrollment.disconnectedAt == nil)
+    #expect(enrollment.state == .active)
   }
 
   @Test func parsesDateVariants() {

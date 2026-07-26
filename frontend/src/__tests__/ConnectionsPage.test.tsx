@@ -16,7 +16,7 @@ vi.mock("@clerk/clerk-react", () => ({
 let mockLinking = false
 const mockOpen = vi.fn()
 vi.mock("@/hooks/useStripeLink", () => ({
-  useStripeLink: () => ({ open: mockOpen, linking: mockLinking }),
+  useStripeLink: () => ({ open: mockOpen, linking: mockLinking, linkError: null }),
 }))
 
 vi.mock("react-router-dom", () => ({
@@ -35,6 +35,7 @@ describe("ConnectionsPage", () => {
   beforeEach(() => {
     resetEntitlements()
     mockFetch.mockReset()
+    mockOpen.mockReset()
   })
 
   it("renders empty state", async () => {
@@ -109,6 +110,86 @@ describe("ConnectionsPage", () => {
       expect(screen.getByText("Disconnected")).toBeInTheDocument()
     })
     expect(screen.getByText("Bank of America")).toBeInTheDocument()
+  })
+
+  it("reconnects the selected durable connection instead of creating an unrelated one", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: () =>
+        Promise.resolve([
+          {
+            id: "enr_amex",
+            institution_name: "American Express",
+            created_at: "2026-01-01T00:00:00",
+            disconnected_at: "2026-02-01T00:00:00",
+            state: "disconnected",
+            recovery_action: "reconnect",
+          },
+        ]),
+    })
+    render(<ConnectionsPage />)
+
+    await userEvent.click(await screen.findByRole("button", { name: "Connect again" }))
+
+    expect(mockOpen).toHaveBeenCalledWith("enr_amex")
+  })
+
+  it("offers relinking when a connection needs renewed authentication", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: () =>
+        Promise.resolve([
+          {
+            id: "enr_chase",
+            institution_name: "Chase",
+            created_at: "2026-01-01T00:00:00",
+            disconnected_at: null,
+            state: "needs_attention",
+            recovery_action: "relink",
+          },
+        ]),
+    })
+    render(<ConnectionsPage />)
+
+    await userEvent.click(await screen.findByRole("button", { name: "Reconnect" }))
+
+    expect(screen.getByText("Authentication needs to be renewed")).toBeInTheDocument()
+    expect(mockOpen).toHaveBeenCalledWith("enr_chase")
+  })
+
+  it("disables both recovery actions while Stripe linking is in progress", async () => {
+    mockLinking = true
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: () =>
+        Promise.resolve([
+          {
+            id: "enr_chase",
+            institution_name: "Chase",
+            created_at: "2026-01-01T00:00:00",
+            disconnected_at: null,
+            state: "needs_attention",
+            recovery_action: "relink",
+          },
+          {
+            id: "enr_amex",
+            institution_name: "American Express",
+            created_at: "2026-01-01T00:00:00",
+            disconnected_at: "2026-02-01T00:00:00",
+            state: "disconnected",
+            recovery_action: "reconnect",
+          },
+        ]),
+    })
+    render(<ConnectionsPage />)
+
+    const recoveryButtons = await screen.findAllByRole("button", { name: "Reconnecting…" })
+    expect(recoveryButtons).toHaveLength(2)
+    expect(recoveryButtons.every((button) => button.hasAttribute("disabled"))).toBe(true)
+    mockLinking = false
   })
 
   it("shows a single connect button in the header", async () => {

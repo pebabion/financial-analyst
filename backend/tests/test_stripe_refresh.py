@@ -9,7 +9,7 @@ import pytest
 
 import app.services.stripe_refresh as refresh_module
 from app.core.config import settings
-from app.models.banking import Account, Balance, Enrollment
+from app.models.banking import Account, Balance, Enrollment, ProviderAccount
 from app.services.stripe_refresh import ACTIVE_WITHIN, BALANCE_TTL, refresh_due_balances
 from tests.conftest import TEST_USER_ID, TestSession
 
@@ -67,8 +67,9 @@ def seed(db, user_factory):
 
         ids = []
         for i in range(accounts):
-            account_id = f"fca_{counter['n']}_{i}"
-            ids.append(account_id)
+            provider_id = f"fca_{counter['n']}_{i}"
+            account_id = f"acc_{counter['n']}_{i}"
+            ids.append(provider_id)
             db.add(
                 Account(
                     id=account_id,
@@ -85,6 +86,15 @@ def seed(db, user_factory):
                     balance_refresh_requested_at=(
                         None if requested_ago is None else now - requested_ago
                     ),
+                )
+            )
+            db.flush()
+            db.add(
+                ProviderAccount(
+                    id=provider_id,
+                    account_id=account_id,
+                    status="active",
+                    is_current=True,
                 )
             )
             if balance_age is not None:
@@ -222,15 +232,19 @@ class TestAtomicClaims:
         assert stripe_mock.v1.financial_connections.accounts.refresh.call_count == 1
 
     def test_the_claim_is_persisted_before_the_provider_call(self, db, seed, stripe_mock):
-        ids = seed(balance_age=BALANCE_TTL * 2)
+        seed(balance_age=BALANCE_TTL * 2)
+        logical_account_id = db.query(Account.id).scalar()
 
         def assert_claim_then_fail(*args, **kwargs):
             with TestSession() as independent:
-                assert independent.get(Account, ids[0]).balance_refresh_requested_at is not None
+                assert (
+                    independent.get(Account, logical_account_id).balance_refresh_requested_at
+                    is not None
+                )
             raise RuntimeError("provider failed")
 
         stripe_mock.v1.financial_connections.accounts.refresh.side_effect = assert_claim_then_fail
         refresh_due_balances()
 
         db.expire_all()
-        assert db.get(Account, ids[0]).balance_refresh_requested_at is not None
+        assert db.get(Account, logical_account_id).balance_refresh_requested_at is not None

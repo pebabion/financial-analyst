@@ -2,7 +2,7 @@
 
 import datetime
 
-from sqlalchemy import Boolean, ForeignKey, Numeric, String, Text, text
+from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Index, Numeric, String, Text, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -28,6 +28,10 @@ class Enrollment(Base):
     transactions_subscribed: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=text("true"), default=True
     )
+    # Stable Stripe authorization behind the current provider links. This is
+    # available on the Financial Connections preview API and lets an inactive
+    # connection relink in place instead of collecting replacement accounts.
+    provider_authorization_id: Mapped[str | None] = mapped_column(String, nullable=True)
 
 
 class Account(Base):
@@ -53,6 +57,59 @@ class Account(Base):
     balance_refresh_requested_at: Mapped[datetime.datetime | None] = mapped_column(nullable=True)
 
 
+class ProviderAccount(Base):
+    """Replaceable Stripe identity for one stable logical account.
+
+    ``Account.id`` belongs to our app and remains stable across reconnects.
+    Stripe may mint a new ``fca_`` id each time the user authenticates, so
+    provider-facing operations and webhooks resolve through this table.
+    """
+
+    __tablename__ = "provider_accounts"
+    __table_args__ = (
+        Index(
+            "uq_provider_accounts_current_account",
+            "account_id",
+            unique=True,
+            postgresql_where=text("is_current"),
+            sqlite_where=text("is_current = 1"),
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    account_id: Mapped[str] = mapped_column(String, ForeignKey("accounts.id"), nullable=False)
+    status: Mapped[str] = mapped_column(String, nullable=False)
+    is_current: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("true"), default=True
+    )
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        nullable=False, default=lambda: datetime.datetime.now(datetime.UTC)
+    )
+
+
+class FinancialConnectionSession(Base):
+    """Audit record tying a Stripe session to an app connection and intent."""
+
+    __tablename__ = "financial_connection_sessions"
+    __table_args__ = (
+        CheckConstraint(
+            "mode IN ('initial', 'reconnect', 'relink')",
+            name="ck_financial_connection_sessions_mode",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    user_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    enrollment_id: Mapped[str | None] = mapped_column(
+        String, ForeignKey("enrollments.id"), nullable=True
+    )
+    mode: Mapped[str] = mapped_column(String, nullable=False)
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        nullable=False, default=lambda: datetime.datetime.now(datetime.UTC)
+    )
+    completed_at: Mapped[datetime.datetime | None] = mapped_column(nullable=True)
+
+
 class Balance(Base):
     __tablename__ = "balances"
 
@@ -68,6 +125,12 @@ class Transaction(Base):
     id: Mapped[str] = mapped_column(String, primary_key=True)
     account_id: Mapped[str] = mapped_column(
         String, ForeignKey("accounts.id"), nullable=False, index=True
+    )
+    provider_account_id: Mapped[str] = mapped_column(
+        String,
+        ForeignKey("provider_accounts.id"),
+        nullable=False,
+        index=True,
     )
     date: Mapped[datetime.date] = mapped_column(nullable=False, index=True)
     description: Mapped[str] = mapped_column(Text, nullable=False)

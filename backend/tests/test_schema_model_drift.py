@@ -27,7 +27,7 @@ PAIRS = [
     (TransactionResponse, Transaction, set()),
     (BalanceResponse, Balance, set()),
     (AccountResponse, Account, {"institution"}),
-    (EnrollmentResponse, Enrollment, set()),
+    (EnrollmentResponse, Enrollment, {"state", "recovery_action"}),
 ]
 
 IDS = [schema.__name__ for schema, _, _ in PAIRS]

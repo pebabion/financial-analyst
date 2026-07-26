@@ -87,6 +87,16 @@ def test_upgrade_head_is_idempotent_from_head(migration_engine):
     command.upgrade(cfg, "head")  # no-op re-run must not raise
 
 
+def test_stable_link_migration_can_roll_back_and_reapply(migration_engine):
+    """The reconnect cutover has an operational escape hatch without leaving
+    grants or schema drift behind."""
+    cfg = _alembic_config()
+    command.upgrade(cfg, "head")
+    command.downgrade(cfg, "a4e7c2b91d38")
+    command.upgrade(cfg, "head")
+    assert _drift(migration_engine) == []
+
+
 def test_cutover_migrates_populated_legacy_rows(migration_engine):
     """Run the Stripe-native cutover over a DB holding real Teller-era rows."""
     cfg = _alembic_config()
@@ -164,3 +174,18 @@ def test_cutover_migrates_populated_legacy_rows(migration_engine):
         assert conn.execute(text("SELECT count(*) FROM transactions")).scalar() == 1
         assert conn.execute(text("SELECT count(*) FROM enrollments")).scalar() == 1
         assert conn.execute(text("SELECT count(*) FROM users")).scalar() == 1
+        assert (
+            conn.execute(
+                text("SELECT provider_account_id FROM transactions WHERE id = 'txn_legacy'")
+            ).scalar()
+            == "acc_legacy"
+        )
+        assert (
+            conn.execute(
+                text(
+                    "SELECT account_id FROM provider_accounts "
+                    "WHERE id = 'acc_legacy' AND is_current"
+                )
+            ).scalar()
+            == "acc_legacy"
+        )

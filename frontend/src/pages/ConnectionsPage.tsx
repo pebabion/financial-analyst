@@ -41,7 +41,7 @@ export function ConnectionsPage() {
   const refresh = useCallback(() => setRefreshKey((k) => k + 1), [])
 
   const { isPro, isLoaded: entitlementsLoaded } = useEntitlements()
-  const { open, linking } = useStripeLink(refresh)
+  const { open, linking, linkError } = useStripeLink(refresh)
 
   const disconnect = useCallback(
     async (enrollmentId: string) => {
@@ -65,9 +65,12 @@ export function ConnectionsPage() {
     [getToken, refresh],
   )
 
-  const active = enrollments?.filter((e) => !e.disconnected_at) ?? []
-  const disconnected = enrollments?.filter((e) => e.disconnected_at) ?? []
-  const isEmpty = active.length === 0 && disconnected.length === 0
+  const resolvedState = (enrollment: Enrollment) =>
+    enrollment.state ?? (enrollment.disconnected_at ? "disconnected" : "active")
+  const active = enrollments?.filter((e) => resolvedState(e) === "active") ?? []
+  const needsAttention = enrollments?.filter((e) => resolvedState(e) === "needs_attention") ?? []
+  const disconnected = enrollments?.filter((e) => resolvedState(e) === "disconnected") ?? []
+  const isEmpty = active.length === 0 && needsAttention.length === 0 && disconnected.length === 0
 
   return (
     <div className="flex flex-col gap-6">
@@ -155,6 +158,42 @@ export function ConnectionsPage() {
             </div>
           )}
 
+          {needsAttention.length > 0 && (
+            <div className="flex flex-col gap-3">
+              <h3 className="type-caption font-semibold uppercase tracking-wider">
+                Needs attention
+              </h3>
+              <div className="overflow-hidden rounded-xl border bg-card shadow-card">
+                {needsAttention.map((enrollment, i) => (
+                  <div
+                    key={enrollment.id}
+                    className={cn("flex items-center gap-3 px-4 py-3", i > 0 && "border-t")}
+                  >
+                    <InstitutionLogo name={enrollment.institution_name} />
+                    <div className="min-w-0 flex-1">
+                      <div className="type-label">{enrollment.institution_name}</div>
+                      <div className="type-caption">Authentication needs to be renewed</div>
+                    </div>
+                    <Badge variant="warning">
+                      <span className="size-1.5 rounded-full bg-warning" />
+                      Needs attention
+                    </Badge>
+                    {isPro && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={linking}
+                        onClick={() => void open(enrollment.id)}
+                      >
+                        {linking ? "Reconnecting…" : "Reconnect"}
+                      </Button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {disconnected.length > 0 && (
             <div className="flex flex-col gap-3">
               <h3 className="type-caption font-semibold uppercase tracking-wider">Disconnected</h3>
@@ -179,12 +218,28 @@ export function ConnectionsPage() {
                         Disconnected {formatDate(enrollment.disconnected_at!)}
                       </div>
                     </div>
+                    {isPro && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={linking}
+                        onClick={() => void open(enrollment.id)}
+                      >
+                        {linking ? "Reconnecting…" : "Connect again"}
+                      </Button>
+                    )}
                   </div>
                 ))}
               </div>
             </div>
           )}
         </div>
+      )}
+
+      {linkError && (
+        <p className="text-sm text-destructive" role="alert">
+          {linkError}
+        </p>
       )}
 
       <AlertDialog

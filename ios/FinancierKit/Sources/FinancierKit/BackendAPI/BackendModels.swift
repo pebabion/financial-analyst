@@ -75,16 +75,71 @@ public struct Transaction: Codable, Sendable, Equatable, Identifiable {
 }
 
 public struct Enrollment: Codable, Sendable, Equatable, Identifiable {
+  public enum State: String, Codable, Sendable {
+    case active
+    case needsAttention = "needs_attention"
+    case disconnected
+  }
+
+  public enum RecoveryAction: String, Codable, Sendable {
+    case relink
+    case reconnect
+  }
+
   public let id: String
   public let institutionName: String
   public let createdAt: Date
   public let disconnectedAt: Date?
+  public let state: State
+  public let recoveryAction: RecoveryAction?
 
-  public init(id: String, institutionName: String, createdAt: Date, disconnectedAt: Date?) {
+  private enum CodingKeys: String, CodingKey {
+    case id
+    case institutionName
+    case createdAt
+    case disconnectedAt
+    case state
+    case recoveryAction
+  }
+
+  public init(
+    id: String,
+    institutionName: String,
+    createdAt: Date,
+    disconnectedAt: Date?,
+    state: State = .active,
+    recoveryAction: RecoveryAction? = nil
+  ) {
     self.id = id
     self.institutionName = institutionName
     self.createdAt = createdAt
     self.disconnectedAt = disconnectedAt
+    self.state = state
+    self.recoveryAction = recoveryAction
+  }
+
+  public init(from decoder: Decoder) throws {
+    let values = try decoder.container(keyedBy: CodingKeys.self)
+    id = try values.decode(String.self, forKey: .id)
+    institutionName = try values.decode(String.self, forKey: .institutionName)
+    createdAt = try values.decode(Date.self, forKey: .createdAt)
+    disconnectedAt = try values.decodeIfPresent(Date.self, forKey: .disconnectedAt)
+    state =
+      try values.decodeIfPresent(State.self, forKey: .state)
+      ?? (disconnectedAt == nil ? .active : .disconnected)
+    recoveryAction =
+      try values.decodeIfPresent(RecoveryAction.self, forKey: .recoveryAction)
+      ?? (state == .disconnected ? .reconnect : nil)
+  }
+
+  public func encode(to encoder: Encoder) throws {
+    var values = encoder.container(keyedBy: CodingKeys.self)
+    try values.encode(id, forKey: .id)
+    try values.encode(institutionName, forKey: .institutionName)
+    try values.encode(createdAt, forKey: .createdAt)
+    try values.encodeIfPresent(disconnectedAt, forKey: .disconnectedAt)
+    try values.encode(state, forKey: .state)
+    try values.encodeIfPresent(recoveryAction, forKey: .recoveryAction)
   }
 }
 

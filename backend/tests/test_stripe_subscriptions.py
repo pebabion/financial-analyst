@@ -13,7 +13,7 @@ import pytest
 
 import app.services.stripe_subscriptions as subs_module
 from app.core.config import settings
-from app.models.banking import Account, Enrollment
+from app.models.banking import Account, Enrollment, ProviderAccount
 from app.services.stripe_subscriptions import (
     DORMANT_AFTER,
     reconcile_plan,
@@ -71,9 +71,11 @@ def enroll(db, user_factory):
         db.add(enrollment)
         db.flush()
         for i in range(accounts):
+            provider_id = f"fca_{counter['n']}_{i}"
+            account_id = f"acc_{counter['n']}_{i}"
             db.add(
                 Account(
-                    id=f"fca_{counter['n']}_{i}",
+                    id=account_id,
                     enrollment_id=enrollment.id,
                     institution_id="inst",
                     institution_name="Bank",
@@ -84,6 +86,15 @@ def enroll(db, user_factory):
                     last_four=f"{i:04d}",
                     status="active",
                     synced_at=now,
+                )
+            )
+            db.flush()
+            db.add(
+                ProviderAccount(
+                    id=provider_id,
+                    account_id=account_id,
+                    status="active",
+                    is_current=True,
                 )
             )
         db.commit()

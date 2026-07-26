@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from app.core.clock import as_naive_utc, naive_utcnow
 from app.core.entitlements import is_pro_plan
 from app.core.stripe_fc import is_configured, stripe_client
-from app.models.banking import Account, Enrollment
+from app.models.banking import Account, Enrollment, ProviderAccount
 from app.models.user import User
 
 logger = logging.getLogger(__name__)
@@ -72,7 +72,14 @@ def _apply(db: Session, user_id: str, *, subscribe: bool) -> int:
     changed = 0
     for enrollment in enrollments:
         account_ids = list(
-            db.execute(select(Account.id).where(Account.enrollment_id == enrollment.id))
+            db.execute(
+                select(ProviderAccount.id)
+                .join(Account, ProviderAccount.account_id == Account.id)
+                .where(
+                    Account.enrollment_id == enrollment.id,
+                    ProviderAccount.is_current.is_(True),
+                )
+            )
             .scalars()
             .all()
         )
