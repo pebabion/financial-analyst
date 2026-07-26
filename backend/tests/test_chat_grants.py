@@ -87,6 +87,16 @@ def test_sync_bookkeeping_is_not_readable_by_the_agent(conn):
     assert "balance_refresh_requested_at" not in _granted_columns(conn, "accounts")
 
 
+def test_supersession_bookkeeping_is_not_readable_by_the_agent(conn):
+    operational = {
+        "superseded_by_account_id",
+        "superseded_at",
+        "supersession_reason",
+    }
+    assert operational <= _all_columns(conn, "accounts")
+    assert operational.isdisjoint(_granted_columns(conn, "accounts"))
+
+
 @pytest.mark.parametrize("table", ["users", "llm_calls"])
 def test_sensitive_tables_are_never_granted(conn, table):
     assert table not in EXPOSED_TABLES

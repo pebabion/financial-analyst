@@ -107,6 +107,10 @@ def complete_link(
     try:
         enrollment = complete_link_session(db, user.id, body.session_id)
     except ValueError as exc:
+        # Some validations happen after rows have been loaded or staged. Keep a
+        # rejected reconnect from leaking partial state into the next request
+        # that reuses this database session.
+        db.rollback()
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     state = connection_state(db, enrollment)
     return EnrollmentResponse(

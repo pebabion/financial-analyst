@@ -197,7 +197,10 @@ def _load_stripe_exposure(db) -> dict[str, StripeExposure]:
         )
         .join(Account, Account.enrollment_id == Enrollment.id)
         .join(User, Enrollment.user_id == User.id)
-        .where(Enrollment.disconnected_at.is_(None))
+        .where(
+            Enrollment.disconnected_at.is_(None),
+            Account.superseded_by_account_id.is_(None),
+        )
         .group_by(Enrollment.user_id)
     ).all()
     return {

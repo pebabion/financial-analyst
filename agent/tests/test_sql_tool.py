@@ -80,6 +80,16 @@ class TestSqlTool:
         result = _run(_tool(test_db_url), "SELECT id FROM accounts")
         assert result["rows"] == [[mine.id]]
 
+    def test_rls_hides_superseded_account_tombstones(self, db, seed_finances, test_db_url):
+        duplicate = seed_finances(transactions=[("Duplicate", -10, None)])
+        canonical = seed_finances()
+        duplicate.superseded_by_account_id = canonical.id
+        db.commit()
+
+        tool = _tool(test_db_url)
+        assert _run(tool, "SELECT id FROM accounts ORDER BY id")["rows"] == [[canonical.id]]
+        assert _run(tool, "SELECT description FROM transactions")["rows"] == []
+
     def test_no_secret_columns_exist_to_leak(self, seed_finances, test_db_url):
         """Post-Teller there is no per-enrollment secret at all — the old
         access_token column is gone, so enrollments are fully grantable."""

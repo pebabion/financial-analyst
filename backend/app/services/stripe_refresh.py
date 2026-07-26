@@ -73,6 +73,7 @@ def _due_accounts(
         .outerjoin(Balance, Balance.account_id == Account.id)
         .where(
             Enrollment.disconnected_at.is_(None),
+            Account.superseded_by_account_id.is_(None),
             User.plan == PLAN_PRO,
             # No balance row at all means never synced — maximally stale.
             or_(Balance.updated_at.is_(None), Balance.updated_at < stale_before),
