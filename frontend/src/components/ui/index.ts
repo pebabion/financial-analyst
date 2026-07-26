@@ -1,5 +1,6 @@
 // Public API of the UI component library. Import from "@/components/ui"
 // rather than reaching into individual files.
+export * from "./alert-dialog"
 export * from "./badge"
 export * from "./button"
 export * from "./card"

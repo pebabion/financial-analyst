@@ -138,7 +138,7 @@ describe("ConnectionsPage", () => {
     expect(screen.getByRole("button", { name: /try again/i })).toBeInTheDocument()
   })
 
-  it("calls disconnect endpoint", async () => {
+  it("asks for confirmation before calling the disconnect endpoint", async () => {
     const user = userEvent.setup()
 
     // Initial load
@@ -170,7 +170,13 @@ describe("ConnectionsPage", () => {
       json: () => Promise.resolve([]),
     })
 
-    await user.click(screen.getByText(/disconnect/i))
+    await user.click(screen.getByRole("button", { name: "Disconnect" }))
+
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument()
+    expect(screen.getByText("Disconnect Chase?")).toBeInTheDocument()
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+
+    await user.click(screen.getByRole("button", { name: "Disconnect bank" }))
 
     await waitFor(() => {
       expect(mockFetch).toHaveBeenCalledWith(
@@ -178,6 +184,34 @@ describe("ConnectionsPage", () => {
         expect.objectContaining({ method: "DELETE" }),
       )
     })
+  })
+
+  it("does not disconnect when confirmation is canceled", async () => {
+    const user = userEvent.setup()
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: () =>
+        Promise.resolve([
+          {
+            id: "enr_1",
+            institution_name: "Chase",
+            created_at: "2026-03-01T00:00:00",
+            disconnected_at: null,
+          },
+        ]),
+    })
+
+    render(<ConnectionsPage />)
+    await screen.findByText("Chase")
+
+    await user.click(screen.getByRole("button", { name: "Disconnect" }))
+    await user.click(screen.getByRole("button", { name: "Cancel" }))
+
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
+    })
+    expect(mockFetch).toHaveBeenCalledTimes(1)
   })
 })
 
