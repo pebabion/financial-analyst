@@ -1,5 +1,5 @@
 import { useClerk, useUser } from "@clerk/clerk-react"
-import { ChevronsUpDown, LogOut, Settings, Sparkles, SunMoon } from "lucide-react"
+import { ChevronsUpDown, Crown, LogOut, Settings, SunMoon } from "lucide-react"
 import { useNavigate } from "react-router-dom"
 import {
   DropdownMenu,
@@ -78,7 +78,7 @@ export function UserMenu({ variant = "floating" }: UserMenuProps) {
             Settings
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => navigate("/settings/subscription")}>
-            <Sparkles />
+            <Crown />
             Subscription
           </DropdownMenuItem>
           <DropdownMenuSub>

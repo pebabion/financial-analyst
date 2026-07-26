@@ -1,5 +1,5 @@
 import { useClerk } from "@clerk/clerk-react"
-import { ArrowLeft, CreditCard, Link2, LogOut, Sparkles, SunMoon } from "lucide-react"
+import { ArrowLeft, CreditCard, Crown, Link2, LogOut, SunMoon } from "lucide-react"
 import type { ComponentType } from "react"
 import { Link, NavLink, Outlet } from "react-router-dom"
 import { cn } from "@/lib/utils"
@@ -24,7 +24,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
   },
   {
     label: "Billing",
-    items: [{ to: "/settings/subscription", label: "Subscription", icon: Sparkles }],
+    items: [{ to: "/settings/subscription", label: "Subscription", icon: Crown }],
   },
 ]
 
