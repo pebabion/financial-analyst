@@ -42,4 +42,6 @@ export interface Enrollment {
   institution_name: string
   created_at: string
   disconnected_at: string | null
+  state: "active" | "needs_attention" | "disconnected"
+  recovery_action: "relink" | "reconnect" | null
 }

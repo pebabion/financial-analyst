@@ -21,7 +21,13 @@ sys.path.insert(0, str(_BACKEND_DIR))
 
 from app.core.database import Base  # noqa: E402
 from app.core.rls import apply_chat_rls  # noqa: E402
-from app.models.banking import Account, Balance, Enrollment, Transaction  # noqa: E402
+from app.models.banking import (  # noqa: E402
+    Account,
+    Balance,
+    Enrollment,
+    ProviderAccount,
+    Transaction,
+)
 from app.models.user import User  # noqa: E402
 
 from agent_graph.config import settings  # noqa: E402
@@ -123,12 +129,22 @@ def seed_finances(db):
         db.flush()
         db.add(account)
         db.flush()
+        db.add(
+            ProviderAccount(
+                id=account.id,
+                account_id=account.id,
+                status=account.status,
+                is_current=True,
+            )
+        )
+        db.flush()
         db.add(Balance(account_id=account.id, available=1000.00, ledger=1050.00, updated_at=_now()))
         for i, (desc, amount, category) in enumerate(transactions):
             db.add(
                 Transaction(
                     id=f"txn_{n}_{i}",
                     account_id=account.id,
+                    provider_account_id=account.id,
                     date=datetime.date(2026, 6, 1 + i),
                     description=desc,
                     amount=amount,

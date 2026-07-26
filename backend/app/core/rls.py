@@ -93,7 +93,17 @@ EXPOSED_TABLES: dict[str, set[str] | None] = {
         "synced_at",
     },
     "balances": None,
-    "transactions": None,
+    "transactions": {
+        "id",
+        "account_id",
+        "date",
+        "description",
+        "amount",
+        "status",
+        "category",
+        "details",
+        "synced_at",
+    },
     "enrollments": {
         "id",
         "user_id",
@@ -140,9 +150,9 @@ RLS_STATEMENTS: list[str] = [
     # Applied on every run so an older NOLOGIN version of the role is upgraded.
     f"ALTER ROLE {CHAT_ROLE} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS INHERIT",
     f"GRANT USAGE ON SCHEMA public TO {CHAT_ROLE}",
-    # SELECT grants derived from EXPOSED_TABLES — full-table for accounts/
-    # balances/transactions, column-restricted for enrollments (no billing
-    # state). Revokes first, so the allowlist is authoritative on re-run.
+    # SELECT grants derived from EXPOSED_TABLES — full-table only where marked
+    # and otherwise column-restricted (no provider or billing state). Revokes
+    # first, so the allowlist is authoritative on re-run.
     # The users and llm_calls tables get no grant at all.
     *_grant_statements(),
     "ALTER TABLE enrollments ENABLE ROW LEVEL SECURITY",

@@ -64,13 +64,18 @@ def test_billing_state_is_not_readable_by_the_agent(conn):
     assert "transactions_subscribed" not in _granted_columns(conn, "enrollments")
 
 
-@pytest.mark.parametrize("table", ["balances", "transactions"])
+@pytest.mark.parametrize("table", ["balances"])
 def test_finance_tables_are_granted_in_full(conn, table):
     assert EXPOSED_TABLES[table] is None
     assert _granted_columns(conn, table) == _all_columns(conn, table)
 
 
-@pytest.mark.parametrize("table", ["accounts", "enrollments"])
+def test_transaction_provider_identity_is_not_exposed_to_chat(conn):
+    assert EXPOSED_TABLES["transactions"] is not None
+    assert "provider_account_id" not in EXPOSED_TABLES["transactions"]
+
+
+@pytest.mark.parametrize("table", ["accounts", "enrollments", "transactions"])
 def test_enumerated_tables_grant_exactly_their_allowlist(conn, table):
     assert _granted_columns(conn, table) == EXPOSED_TABLES[table]
 

@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.models.banking import Enrollment
+from app.models.banking import Enrollment, ProviderAccount
 from tests.conftest import TEST_USER_ID
 
 
@@ -36,6 +36,23 @@ def test_list_connections_after_create(client: TestClient, db: Session):
     assert len(data) == 1
     assert data[0]["id"] == "enr_test1"
     assert data[0]["institution_name"] == "Test Bank"
+    assert data[0]["state"] == "active"
+    assert data[0]["recovery_action"] is None
+
+
+def test_list_connections_marks_inactive_provider_link_for_relink(
+    client: TestClient, db: Session, account_factory
+):
+    enrollment = _create_enrollment(db)
+    account = account_factory(enrollment, id="acc_inactive", status="inactive")
+    link = db.get(ProviderAccount, account.id)
+    link.status = "inactive"
+    db.commit()
+
+    (connection,) = client.get("/api/connections").json()
+
+    assert connection["state"] == "needs_attention"
+    assert connection["recovery_action"] == "relink"
 
 
 def test_list_connections_excludes_other_users(client: TestClient, db: Session):
@@ -101,13 +118,16 @@ class TestDeleteDisconnectsStripeSide:
         db.refresh(enrollment)
         assert enrollment.disconnected_at is not None
 
-    def test_no_stripe_calls_when_unconfigured(self, client, db, monkeypatch):
+    def test_no_stripe_calls_when_unconfigured(self, client, db, account_factory, monkeypatch):
         import app.api.connections as connections
 
         monkeypatch.setattr(connections, "is_configured", lambda: False)
         stripe = MagicMock()
         monkeypatch.setattr(connections, "stripe_client", lambda: stripe)
-        _create_enrollment(db)
+        enrollment = _create_enrollment(db)
+        account = account_factory(enrollment, id="fca_local")
 
         assert client.delete("/api/connections/enr_test1").status_code == 204
         stripe.v1.financial_connections.accounts.disconnect.assert_not_called()
+        db.refresh(account)
+        assert account.status == "disconnected"

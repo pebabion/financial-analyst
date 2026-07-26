@@ -3,8 +3,8 @@
 Two-step: the frontend requests a session (client_secret feeds Stripe.js
 ``collectFinancialConnectionsAccounts``), then posts the session id back so
 we persist the linked accounts and subscribe them to transaction refreshes.
-Teller endpoints in api/connections.py stay alive until cutover (#104) —
-the iOS app still links through them.
+Passing an enrollment id creates a recovery session for that stable app
+connection; omitting it starts an unrelated new connection.
 """
 
 import logging
@@ -19,7 +19,12 @@ from app.core.database import CurrentDB
 from app.core.entitlements import can_link_bank
 from app.core.stripe_fc import is_configured
 from app.schemas.banking import EnrollmentResponse
-from app.services.stripe_fc import complete_link_session, create_link_session
+from app.services.stripe_fc import (
+    complete_link_session,
+    connection_state,
+    create_link_session,
+    recovery_action,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +38,10 @@ class LinkSessionResponse(BaseModel):
 
 class CompleteLinkRequest(BaseModel):
     session_id: str
+
+
+class CreateLinkRequest(BaseModel):
+    enrollment_id: str | None = None
 
 
 def _require_configured() -> None:
@@ -64,6 +73,7 @@ def _require_link_entitlement(claims: dict) -> None:
 
 @router.post("/link-session", response_model=LinkSessionResponse)
 def link_session(
+    body: CreateLinkRequest | None = None,
     claims: dict = CurrentClaims,
     user_id: str = CurrentUserId,
     db: Session = CurrentDB,
@@ -72,7 +82,15 @@ def link_session(
     _require_configured()
     _require_link_entitlement(claims)
     user = get_active_user(user_id, db)
-    return LinkSessionResponse(**create_link_session(db, user))
+    try:
+        session = create_link_session(
+            db,
+            user,
+            enrollment_id=body.enrollment_id if body else None,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return LinkSessionResponse(**session)
 
 
 @router.post("/link-session/complete", response_model=EnrollmentResponse, status_code=201)
@@ -90,9 +108,12 @@ def complete_link(
         enrollment = complete_link_session(db, user.id, body.session_id)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    state = connection_state(db, enrollment)
     return EnrollmentResponse(
         id=enrollment.id,
         institution_name=enrollment.institution_name,
         created_at=enrollment.created_at,
         disconnected_at=enrollment.disconnected_at,
+        state=state,
+        recovery_action=recovery_action(state),
     )

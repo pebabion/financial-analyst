@@ -1,76 +1,98 @@
-"""Stripe Financial Connections: link sessions and account persistence.
+"""Stripe Financial Connections sessions and stable app-side connections.
 
-Flow: create a session for the user's Stripe Customer → frontend collects
-accounts with Stripe.js → we persist the session's accounts as an Enrollment
-(provider='stripe') + Account rows and subscribe each account to transaction
-refreshes (Stripe then auto-refreshes ~daily and notifies via webhook — see
-issue #101; no polling).
+Stripe sessions and ``fca_`` account ids are provider attempts, not durable
+financial identities. An Enrollment and its Accounts belong to this app and
+survive reauthentication; replaceable provider ids live in ProviderAccount.
 """
 
 import logging
+from collections import defaultdict, deque
 from datetime import UTC, datetime
+from typing import Literal
+from uuid import uuid4
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.stripe_fc import stripe_client, usd_minor_units
-from app.models.banking import Account, Balance, Enrollment
+from app.core.stripe_fc import stripe_client, stripe_relink_client, usd_minor_units
+from app.models.banking import (
+    Account,
+    Balance,
+    Enrollment,
+    FinancialConnectionSession,
+    ProviderAccount,
+)
 from app.models.user import User
 
 logger = logging.getLogger(__name__)
 
-# Stripe amounts are integer minor units (cents); our columns are dollars.
 CENTS = 100
+ConnectionState = Literal["active", "needs_attention", "disconnected"]
+SessionMode = Literal["initial", "reconnect", "relink"]
 
 
 def _normalized(value: object | None) -> str:
-    """Provider text normalized for logical-account comparisons."""
     return str(value or "").strip().casefold()
 
 
 def _provider_account_key(account: object) -> tuple[str, ...]:
-    """Stable-enough identity for one account across separate Stripe sessions.
-
-    Stripe creates new ``fca_`` object IDs when the same bank accounts are
-    collected again. The user-visible account facts remain the same, so compare
-    the complete set using institution, display name, kind, and last four.
-    Keeping every field in the key avoids collapsing two legitimately distinct
-    accounts merely because they share an institution or last four digits.
-    """
+    """Identity facts that remain stable when Stripe changes display labels."""
+    last_four = _normalized(getattr(account, "last4", None))
     return (
-        _normalized(getattr(account, "institution_name", None)),
-        _normalized(
-            getattr(account, "display_name", None)
-            or getattr(account, "subcategory", None)
-            or "Account"
-        ),
         _normalized(getattr(account, "category", None) or "other"),
         _normalized(getattr(account, "subcategory", None) or "other"),
-        _normalized(getattr(account, "last4", None)),
+        last_four
+        or _normalized(
+            getattr(account, "display_name", None)
+            or getattr(account, "subcategory", None)
+            or "account"
+        ),
     )
 
 
 def _stored_account_key(account: Account) -> tuple[str, ...]:
     return (
-        _normalized(account.institution_name),
-        _normalized(account.name),
         _normalized(account.type),
         _normalized(account.subtype),
-        _normalized(account.last_four),
+        _normalized(account.last_four) or _normalized(account.name),
     )
+
+
+def connection_state(db: Session, enrollment: Enrollment) -> ConnectionState:
+    """Aggregate the current provider links into one user-facing state."""
+    if enrollment.disconnected_at is not None:
+        return "disconnected"
+    statuses = list(
+        db.execute(
+            select(ProviderAccount.status)
+            .join(Account, ProviderAccount.account_id == Account.id)
+            .where(
+                Account.enrollment_id == enrollment.id,
+                ProviderAccount.is_current.is_(True),
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if any(status == "inactive" for status in statuses):
+        return "needs_attention"
+    if statuses and all(status == "disconnected" for status in statuses):
+        return "disconnected"
+    return "active"
+
+
+def recovery_action(state: ConnectionState) -> Literal["relink", "reconnect"] | None:
+    if state == "needs_attention":
+        return "relink"
+    if state == "disconnected":
+        return "reconnect"
+    return None
 
 
 def _find_exact_active_duplicate(
     db: Session, user_id: str, provider_accounts: list[object]
 ) -> Enrollment | None:
-    """Return the existing enrollment when a new session collected the same set.
-
-    Matching the whole multiset is deliberate: institution-only matching would
-    prevent a user from adding a genuinely new account at the same bank, while
-    set matching would lose multiplicity in the rare case of identical labels.
-    Inactive accounts are not reused because reconnecting them is a repair, not
-    an accidental duplicate link.
-    """
+    incoming_institution = _normalized(provider_accounts[0].institution_name)
     incoming = sorted(_provider_account_key(account) for account in provider_accounts)
     candidates = db.execute(
         select(Enrollment).where(
@@ -79,12 +101,22 @@ def _find_exact_active_duplicate(
         )
     ).scalars()
     for enrollment in candidates:
+        if _normalized(enrollment.institution_name) != incoming_institution:
+            continue
         stored = list(
-            db.execute(select(Account).where(Account.enrollment_id == enrollment.id))
+            db.execute(
+                select(Account)
+                .join(ProviderAccount, ProviderAccount.account_id == Account.id)
+                .where(
+                    Account.enrollment_id == enrollment.id,
+                    ProviderAccount.is_current.is_(True),
+                    ProviderAccount.status == "active",
+                )
+            )
             .scalars()
             .all()
         )
-        if not stored or any(account.status != "active" for account in stored):
+        if not stored:
             continue
         if sorted(_stored_account_key(account) for account in stored) == incoming:
             return enrollment
@@ -92,7 +124,6 @@ def _find_exact_active_duplicate(
 
 
 def ensure_stripe_customer(db: Session, user: User) -> str:
-    """The user's Stripe Customer id, creating the Customer on first use."""
     if user.stripe_customer_id:
         return user.stripe_customer_id
     customer = stripe_client().v1.customers.create(
@@ -103,42 +134,164 @@ def ensure_stripe_customer(db: Session, user: User) -> str:
     return customer.id
 
 
-def create_link_session(db: Session, user: User) -> dict:
-    """A Financial Connections session for the frontend's collect flow."""
+def _authorization_for_enrollment(db: Session, enrollment: Enrollment) -> str | None:
+    if enrollment.provider_authorization_id:
+        return enrollment.provider_authorization_id
+    provider_id = db.execute(
+        select(ProviderAccount.id)
+        .join(Account, ProviderAccount.account_id == Account.id)
+        .where(
+            Account.enrollment_id == enrollment.id,
+            ProviderAccount.is_current.is_(True),
+        )
+        .limit(1)
+    ).scalar_one_or_none()
+    if provider_id is None:
+        return None
+    try:
+        provider_account = stripe_relink_client().v1.financial_connections.accounts.retrieve(
+            provider_id
+        )
+        authorization = _provider_authorization(provider_account)
+    except Exception:
+        logger.warning("Could not retrieve relink authorization for %s", provider_id, exc_info=True)
+        return None
+    if authorization is not None:
+        enrollment.provider_authorization_id = authorization
+        db.commit()
+    return authorization
+
+
+def create_link_session(
+    db: Session,
+    user: User,
+    *,
+    enrollment_id: str | None = None,
+) -> dict:
+    """Create an initial, reconnect, or true relink Stripe session."""
     customer_id = ensure_stripe_customer(db, user)
-    session = stripe_client().v1.financial_connections.sessions.create(
-        params={
-            "account_holder": {"type": "customer", "customer": customer_id},
-            "permissions": ["balances", "transactions"],
-            "prefetch": ["balances"],
-        }
+    target: Enrollment | None = None
+    mode: SessionMode = "initial"
+    params: dict = {
+        "account_holder": {"type": "customer", "customer": customer_id},
+        "permissions": ["balances", "transactions"],
+        "prefetch": ["balances"],
+    }
+    client = stripe_client()
+
+    if enrollment_id is not None:
+        target = db.execute(
+            select(Enrollment).where(
+                Enrollment.id == enrollment_id,
+                Enrollment.user_id == user.id,
+            )
+        ).scalar_one_or_none()
+        if target is None:
+            raise ValueError("Connection not found")
+        state = connection_state(db, target)
+        if state == "active":
+            raise ValueError("This connection is already active")
+        if state == "needs_attention":
+            authorization = _authorization_for_enrollment(db, target)
+            if authorization:
+                mode = "relink"
+                params["relink_options"] = {"authorization": authorization}
+                client = stripe_relink_client()
+            else:
+                # Provider preview data can be temporarily unavailable. A
+                # normal reauthentication still repairs the app connection.
+                mode = "reconnect"
+        else:
+            mode = "reconnect"
+
+    provider_session = client.v1.financial_connections.sessions.create(params=params)
+    db.add(
+        FinancialConnectionSession(
+            id=provider_session.id,
+            user_id=user.id,
+            enrollment_id=target.id if target else None,
+            mode=mode,
+        )
     )
-    return {"id": session.id, "client_secret": session.client_secret}
+    db.commit()
+    return {"id": provider_session.id, "client_secret": provider_session.client_secret}
+
+
+def _new_enrollment(user_id: str, institution: str) -> Enrollment:
+    return Enrollment(
+        id=f"enr_{uuid4().hex}",
+        user_id=user_id,
+        institution_id=institution.lower().replace(" ", "_"),
+        institution_name=institution,
+    )
+
+
+def _new_account(enrollment: Enrollment) -> Account:
+    return Account(id=f"acc_{uuid4().hex}", enrollment_id=enrollment.id)
+
+
+def _provider_authorization(fc_account: object) -> str | None:
+    authorization = getattr(fc_account, "authorization", None)
+    return authorization if isinstance(authorization, str) and authorization else None
+
+
+def _retrieve_authorization(provider_account_id: str) -> str | None:
+    try:
+        account = stripe_relink_client().v1.financial_connections.accounts.retrieve(
+            provider_account_id
+        )
+        return _provider_authorization(account)
+    except Exception:
+        logger.warning(
+            "Could not retrieve authorization for %s",
+            provider_account_id,
+            exc_info=True,
+        )
+        return None
 
 
 def complete_link_session(db: Session, user_id: str, session_id: str) -> Enrollment:
-    """Persist a completed session's accounts and subscribe them to refreshes.
+    """Complete a session while keeping app connection/account ids stable."""
+    session_row = db.get(FinancialConnectionSession, session_id)
+    if session_row is not None:
+        if session_row.user_id != user_id:
+            raise ValueError("Link session does not belong to this user")
+        if session_row.completed_at is not None and session_row.enrollment_id:
+            completed = db.get(Enrollment, session_row.enrollment_id)
+            if completed is not None:
+                return completed
 
-    Idempotent: re-completing the same session updates rather than duplicates.
-    """
-    client = stripe_client()
-    session = client.v1.financial_connections.sessions.retrieve(session_id)
-    fc_accounts = list(session.accounts.data)
+    client = (
+        stripe_relink_client()
+        if session_row is not None and session_row.mode == "relink"
+        else stripe_client()
+    )
+    provider_session = client.v1.financial_connections.sessions.retrieve(session_id)
+    fc_accounts = list(provider_session.accounts.data)
     if not fc_accounts:
         raise ValueError("No accounts were linked in this session")
 
-    # Serialize completions for one user so two browser callbacks cannot both
-    # pass the duplicate check before either has committed its enrollment.
     db.execute(select(User.id).where(User.id == user_id).with_for_update()).scalar_one_or_none()
 
-    enrollment = db.get(Enrollment, session_id)
-    if enrollment is None:
+    if session_row is None:
+        # Backward compatibility for a session minted immediately before this
+        # version deployed. New sessions are always recorded at creation.
+        session_row = FinancialConnectionSession(
+            id=session_id,
+            user_id=user_id,
+            mode="initial",
+        )
+        db.add(session_row)
+
+    enrollment = (
+        db.get(Enrollment, session_row.enrollment_id) if session_row.enrollment_id else None
+    )
+    if enrollment is None and session_row.mode == "initial":
         duplicate = _find_exact_active_duplicate(db, user_id, fc_accounts)
         if duplicate is not None:
-            # Crucially, return before subscribing the newly-created Stripe
-            # account objects. They remain unused, so an accidental reconnect
-            # creates neither a duplicate app connection nor another recurring
-            # sync charge.
+            session_row.enrollment_id = duplicate.id
+            session_row.completed_at = datetime.now(UTC)
+            db.commit()
             logger.info(
                 "Ignoring duplicate Stripe link session %s; matches enrollment %s",
                 session_id,
@@ -149,51 +302,109 @@ def complete_link_session(db: Session, user_id: str, session_id: str) -> Enrollm
     now = datetime.now(UTC)
     institution = fc_accounts[0].institution_name or "Bank"
     if enrollment is None:
-        enrollment = Enrollment(
-            id=session_id,
-            user_id=user_id,
-            institution_id=institution.lower().replace(" ", "_"),
-            institution_name=institution,
-        )
+        enrollment = _new_enrollment(user_id, institution)
         db.add(enrollment)
         db.flush()
+    elif _normalized(enrollment.institution_name) != _normalized(institution):
+        raise ValueError("Reconnected institution does not match this connection")
 
+    stored_accounts = list(
+        db.execute(select(Account).where(Account.enrollment_id == enrollment.id)).scalars().all()
+    )
+    accounts_by_key: dict[tuple[str, ...], deque[Account]] = defaultdict(deque)
+    for stored_account in stored_accounts:
+        accounts_by_key[_stored_account_key(stored_account)].append(stored_account)
+    incoming_keys = {_provider_account_key(fc) for fc in fc_accounts}
+    if (
+        stored_accounts
+        and session_row.mode in ("reconnect", "relink")
+        and not incoming_keys.intersection(accounts_by_key)
+    ):
+        raise ValueError("Reconnected accounts do not match this connection")
+
+    current_links = list(
+        db.execute(
+            select(ProviderAccount)
+            .join(Account, ProviderAccount.account_id == Account.id)
+            .where(
+                Account.enrollment_id == enrollment.id,
+                ProviderAccount.is_current.is_(True),
+            )
+        )
+        .scalars()
+        .all()
+    )
+    was_current = {link.id for link in current_links}
+    for link in current_links:
+        link.is_current = False
+    db.flush()
+
+    current_logical_ids: set[str] = set()
     for fc in fc_accounts:
-        account = db.get(Account, fc.id)
+        key = _provider_account_key(fc)
+        matching_accounts = accounts_by_key.get(key)
+        account = matching_accounts.popleft() if matching_accounts else None
         if account is None:
-            account = Account(id=fc.id, enrollment_id=enrollment.id)
+            account = _new_account(enrollment)
             db.add(account)
+
         account.institution_id = enrollment.institution_id
         account.institution_name = fc.institution_name or institution
         account.name = fc.display_name or fc.subcategory or "Account"
-        account.type = fc.category or "other"  # cash | credit | investment | other
+        account.type = fc.category or "other"
         account.subtype = fc.subcategory or "other"
         account.currency = "USD"
         account.last_four = fc.last4 or ""
         account.status = fc.status or "active"
         account.synced_at = now
-        # Subscribe → Stripe auto-refreshes transactions (~daily) and fires
-        # refreshed_transactions webhooks; balances refresh lazily on read.
-        # Billed per institution per month, so services/stripe_subscriptions.py
-        # turns this back off when the user stops paying or goes quiet.
-        client.v1.financial_connections.accounts.subscribe(
-            fc.id, params={"features": ["transactions"]}
-        )
-        enrollment.transactions_subscribed = True
+        current_logical_ids.add(account.id)
+
+        provider_link = db.get(ProviderAccount, fc.id)
+        if provider_link is None:
+            provider_link = ProviderAccount(
+                id=fc.id,
+                account_id=account.id,
+                status=fc.status or "active",
+                is_current=True,
+            )
+            db.add(provider_link)
+        elif provider_link.account_id != account.id:
+            raise ValueError("Provider account is already linked to another account")
+        else:
+            provider_link.status = fc.status or "active"
+            provider_link.is_current = True
+
+        if fc.id not in was_current:
+            stripe_client().v1.financial_connections.accounts.subscribe(
+                fc.id, params={"features": ["transactions"]}
+            )
         try:
-            _upsert_balance(db, fc)
+            _upsert_balance(db, account.id, fc)
         except Exception:
-            # The prefetched balance is a nicety — the daily cron/webhook will
-            # populate it; never fail the link over a parse hiccup.
             logger.exception("Prefetched balance parse failed for %s", fc.id)
+
+    for account in stored_accounts:
+        if account.id not in current_logical_ids:
+            account.status = "disconnected"
+
+    authorization = next(
+        (value for value in (_provider_authorization(fc) for fc in fc_accounts) if value),
+        None,
+    )
+    enrollment.provider_authorization_id = authorization or _retrieve_authorization(
+        fc_accounts[0].id
+    )
+    enrollment.disconnected_at = None
+    enrollment.transactions_subscribed = True
+    session_row.enrollment_id = enrollment.id
+    session_row.completed_at = now
 
     db.commit()
     db.refresh(enrollment)
     return enrollment
 
 
-def _upsert_balance(db: Session, fc_account) -> None:
-    """Store the session-prefetched balance, converting cents → dollars."""
+def _upsert_balance(db: Session, account_id: str, fc_account: object) -> None:
     balance = getattr(fc_account, "balance", None)
     if balance is None:
         return
@@ -201,9 +412,9 @@ def _upsert_balance(db: Session, fc_account) -> None:
     available_cents = usd_minor_units(getattr(cash, "available", None)) if cash else None
     ledger_cents = usd_minor_units(getattr(balance, "current", None))
 
-    row = db.get(Balance, fc_account.id)
+    row = db.get(Balance, account_id)
     if row is None:
-        row = Balance(account_id=fc_account.id)
+        row = Balance(account_id=account_id)
         db.add(row)
     row.available = available_cents / CENTS if available_cents is not None else None
     row.ledger = ledger_cents / CENTS if ledger_cents is not None else None

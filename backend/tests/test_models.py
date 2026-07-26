@@ -26,6 +26,7 @@ def test_enrollment_model():
         "created_at",
         "disconnected_at",
         "transactions_subscribed",
+        "provider_authorization_id",
     }
 
 

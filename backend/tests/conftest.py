@@ -12,7 +12,7 @@ from app.core.config import settings
 from app.core.database import Base, get_db
 from app.core.rls import apply_chat_rls
 from app.main import app
-from app.models.banking import Account, Balance, Enrollment, Transaction
+from app.models.banking import Account, Balance, Enrollment, ProviderAccount, Transaction
 from app.models.user import User
 
 TEST_USER_ID = "user_test123"
@@ -185,6 +185,15 @@ def account_factory(db: Session):
         )
         db.add(account)
         db.flush()
+        db.add(
+            ProviderAccount(
+                id=acc_id,
+                account_id=acc_id,
+                status=status,
+                is_current=True,
+            )
+        )
+        db.flush()
         if with_balance:
             db.add(Balance(account_id=acc_id, available=1000.00, ledger=1050.00, updated_at=_now()))
         if with_transaction:
@@ -195,6 +204,7 @@ def account_factory(db: Session):
                 Transaction(
                     id=f"txn_{acc_id}",
                     account_id=acc_id,
+                    provider_account_id=acc_id,
                     date=datetime.date(2026, 3, 1),
                     description="COFFEE SHOP",
                     amount=-4.50,

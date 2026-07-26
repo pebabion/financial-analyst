@@ -60,8 +60,17 @@ public struct BackendClient: Sendable {
 
   /// Mint a Financial Connections session. Its `clientSecret` drives the
   /// native `FinancialConnectionsSheet`; 403 if Live is requested without Pro.
-  public func createLinkSession() async throws -> LinkSession {
-    let payload = try await data(for: makeRequest("POST", "stripe/link-session"))
+  public func createLinkSession(enrollmentID: String? = nil) async throws -> LinkSession {
+    let request: URLRequest
+    if let enrollmentID {
+      request = try await encodedRequest(
+        "POST",
+        "stripe/link-session",
+        body: CreateLinkBody(enrollmentId: enrollmentID))
+    } else {
+      request = try await makeRequest("POST", "stripe/link-session")
+    }
+    let payload = try await data(for: request)
     return try JSONCoding.decoder().decode(LinkSession.self, from: payload)
   }
 
@@ -75,6 +84,16 @@ public struct BackendClient: Sendable {
   // MARK: - Plumbing
 
   private struct CompleteLinkBody: Encodable { let sessionId: String }
+  private struct CreateLinkBody: Encodable { let enrollmentId: String }
+
+  private func encodedRequest(
+    _ method: String, _ path: String, body: some Encodable
+  ) async throws -> URLRequest {
+    var request = try await makeRequest(method, path)
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = try JSONCoding.encoder().encode(body)
+    return request
+  }
 
   private func get<T: Decodable>(_ path: String, query: [URLQueryItem] = []) async throws -> T {
     let payload = try await data(for: makeRequest("GET", path, query: query))
@@ -84,9 +103,7 @@ public struct BackendClient: Sendable {
   private func send<T: Decodable>(
     _ method: String, _ path: String, body: some Encodable
   ) async throws -> T {
-    var request = try await makeRequest(method, path)
-    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    request.httpBody = try JSONCoding.encoder().encode(body)
+    let request = try await encodedRequest(method, path, body: body)
     let payload = try await data(for: request)
     return try JSONCoding.decoder().decode(T.self, from: payload)
   }

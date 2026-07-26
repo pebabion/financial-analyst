@@ -39,8 +39,9 @@ final class ConnectionsViewModel {
 
   private let backend: BackendClient
 
-  var active: [Enrollment] { enrollments.filter { $0.disconnectedAt == nil } }
-  var disconnected: [Enrollment] { enrollments.filter { $0.disconnectedAt != nil } }
+  var active: [Enrollment] { enrollments.filter { $0.state == .active } }
+  var needsAttention: [Enrollment] { enrollments.filter { $0.state == .needsAttention } }
+  var disconnected: [Enrollment] { enrollments.filter { $0.state == .disconnected } }
 
   init(backend: BackendClient) {
     self.backend = backend
@@ -70,10 +71,10 @@ final class ConnectionsViewModel {
   /// Mint a session and hand its client secret to the sheet. Demo/Live and the
   /// Pro gate are enforced server-side, so the client passes no environment — a
   /// 403 means Live was requested without Pro. Mirrors web `useStripeLink.open`.
-  func beginLinking() async {
+  func beginLinking(enrollment: Enrollment? = nil) async {
     guard pendingLink == nil, !linking else { return }
     do {
-      let session = try await backend.createLinkSession()
+      let session = try await backend.createLinkSession(enrollmentID: enrollment?.id)
       pendingLink = PendingLink(id: session.id, clientSecret: session.clientSecret)
     } catch APIError.http(403, _) {
       actionError = "Live banks need Pro. Switch to Demo, or upgrade on the web."

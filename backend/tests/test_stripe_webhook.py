@@ -12,11 +12,12 @@ import pytest
 
 import app.services.stripe_sync as stripe_sync
 from app.core.config import settings
-from app.models.banking import Account, Balance, Enrollment, Transaction
+from app.models.banking import Account, Balance, Enrollment, ProviderAccount, Transaction
 from tests.conftest import TEST_USER_ID
 
 SECRET = "whsec_test_secret"
-ACCOUNT_ID = "fca_hook1"
+ACCOUNT_ID = "acc_hook1"
+PROVIDER_ACCOUNT_ID = "fca_hook1"
 
 
 def _signed_headers(payload: bytes, secret: str = SECRET) -> dict:
@@ -25,7 +26,7 @@ def _signed_headers(payload: bytes, secret: str = SECRET) -> dict:
     return {"Stripe-Signature": f"t={timestamp},v1={mac.hexdigest()}"}
 
 
-def _event(event_type: str, account_id: str = ACCOUNT_ID) -> bytes:
+def _event(event_type: str, account_id: str = PROVIDER_ACCOUNT_ID) -> bytes:
     return json.dumps(
         {
             "id": "evt_1",
@@ -70,7 +71,7 @@ def stripe_mock(monkeypatch):
         data=[_fc_txn("fctxn_1", amount=-1250)], has_more=False
     )
     client.v1.financial_connections.accounts.retrieve.return_value = SimpleNamespace(
-        id=ACCOUNT_ID,
+        id=PROVIDER_ACCOUNT_ID,
         balance=SimpleNamespace(
             cash=SimpleNamespace(available={"usd": 200000}), current={"usd": 210000}
         ),
@@ -104,6 +105,15 @@ def stripe_account(db, user_factory):
     db.add(enrollment)
     db.flush()
     db.add(account)
+    db.flush()
+    db.add(
+        ProviderAccount(
+            id=PROVIDER_ACCOUNT_ID,
+            account_id=account.id,
+            status="active",
+            is_current=True,
+        )
+    )
     db.commit()
     return account
 
@@ -166,6 +176,89 @@ class TestRefreshedTransactions:
         assert resp.status_code == 200
         stripe_mock.v1.financial_connections.transactions.list.assert_not_called()
 
+    def test_superseded_provider_events_are_ignored(self, client, db, stripe_account, stripe_mock):
+        old_link = db.get(ProviderAccount, PROVIDER_ACCOUNT_ID)
+        old_link.is_current = False
+        db.add(
+            ProviderAccount(
+                id="fca_current",
+                account_id=stripe_account.id,
+                status="active",
+                is_current=True,
+            )
+        )
+        db.commit()
+
+        response = _post(
+            client,
+            _event(
+                "financial_connections.account.refreshed_transactions",
+                account_id=PROVIDER_ACCOUNT_ID,
+            ),
+        )
+
+        assert response.status_code == 200
+        stripe_mock.v1.financial_connections.transactions.list.assert_not_called()
+
+    def test_new_provider_snapshot_removes_overlap_but_keeps_unique_old_history(
+        self, client, db, stripe_account, stripe_mock
+    ):
+        old_link = db.get(ProviderAccount, PROVIDER_ACCOUNT_ID)
+        old_link.is_current = False
+        db.add(
+            ProviderAccount(
+                id="fca_current",
+                account_id=stripe_account.id,
+                status="active",
+                is_current=True,
+            )
+        )
+        db.add_all(
+            [
+                Transaction(
+                    id="fctxn_old_duplicate",
+                    account_id=stripe_account.id,
+                    provider_account_id=PROVIDER_ACCOUNT_ID,
+                    date=datetime(2026, 7, 19, tzinfo=UTC).date(),
+                    description="  Rocket   Rides ",
+                    amount=-12.50,
+                    status="posted",
+                    category=None,
+                    details=None,
+                    synced_at=datetime.now(UTC),
+                ),
+                Transaction(
+                    id="fctxn_old_unique",
+                    account_id=stripe_account.id,
+                    provider_account_id=PROVIDER_ACCOUNT_ID,
+                    date=datetime(2025, 1, 1, tzinfo=UTC).date(),
+                    description="OLD UNIQUE HISTORY",
+                    amount=-90,
+                    status="posted",
+                    category=None,
+                    details=None,
+                    synced_at=datetime.now(UTC),
+                ),
+            ]
+        )
+        db.commit()
+        stripe_mock.v1.financial_connections.transactions.list.return_value = SimpleNamespace(
+            data=[_fc_txn("fctxn_current_copy", amount=-1250)],
+            has_more=False,
+        )
+
+        _post(
+            client,
+            _event(
+                "financial_connections.account.refreshed_transactions",
+                account_id="fca_current",
+            ),
+        )
+
+        assert db.get(Transaction, "fctxn_old_duplicate") is None
+        assert db.get(Transaction, "fctxn_old_unique") is not None
+        assert db.get(Transaction, "fctxn_current_copy") is not None
+
 
 class TestBalanceAndConnectionEvents:
     def test_refreshed_balance_updates_row(self, client, db, stripe_account, stripe_mock):
@@ -205,7 +298,7 @@ class TestBalanceAndConnectionEvents:
         self, client, db, stripe_account, stripe_mock
     ):
         sibling = Account(
-            id="fca_hook2",
+            id="acc_hook2",
             enrollment_id=stripe_account.enrollment_id,
             institution_id="chase",
             institution_name="Chase",
@@ -218,6 +311,15 @@ class TestBalanceAndConnectionEvents:
             synced_at=datetime(2026, 7, 1, tzinfo=UTC),
         )
         db.add(sibling)
+        db.flush()
+        db.add(
+            ProviderAccount(
+                id="fca_hook2",
+                account_id=sibling.id,
+                status="active",
+                is_current=True,
+            )
+        )
         db.commit()
 
         _post(client, _event("financial_connections.account.disconnected"))
@@ -227,7 +329,7 @@ class TestBalanceAndConnectionEvents:
 
         _post(
             client,
-            _event("financial_connections.account.disconnected", account_id=sibling.id),
+            _event("financial_connections.account.disconnected", account_id="fca_hook2"),
         )
         db.refresh(enrollment)
         assert enrollment.disconnected_at is not None
