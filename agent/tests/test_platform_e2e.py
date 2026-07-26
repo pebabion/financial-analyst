@@ -96,17 +96,16 @@ class TestThreadLifecycle:
 
 
 class TestChatEntitlement:
-    """The paywall, composed with the real platform rather than unit-mocked.
+    """Expired users keep history access but cannot incur new model spend."""
 
-    The gate lives in the authenticator, so it must cover every entrypoint —
-    not just the run endpoint someone remembered to guard.
-    """
+    def test_free_user_can_create_read_search_and_delete_a_thread(self, free_user):
+        created = free_user.post("/threads", json={})
+        assert created.status_code in (200, 201)
+        tid = created.json()["thread_id"]
 
-    def test_free_user_cannot_create_a_thread(self, free_user):
-        assert free_user.post("/threads", json={}).status_code == 403
-
-    def test_free_user_cannot_search_threads(self, free_user):
-        assert free_user.post("/threads/search", json={}).status_code == 403
+        assert free_user.get(f"/threads/{tid}").status_code == 200
+        assert tid in [t["thread_id"] for t in _search(free_user)]
+        assert free_user.delete(f"/threads/{tid}").status_code in (200, 204)
 
     def test_free_user_cannot_start_a_run(self, free_user):
         """The expensive one: rejection must land before any model call."""
@@ -121,7 +120,25 @@ class TestChatEntitlement:
 
     def test_the_refusal_names_the_reason(self, free_user):
         """The client renders an upgrade prompt off this, not a generic error."""
-        resp = free_user.post("/threads", json={})
+        resp = free_user.post(
+            "/runs",
+            json={
+                "assistant_id": "finance",
+                "input": {"messages": [{"role": "user", "content": "hi"}]},
+            },
+        )
+        assert "pro_required" in resp.text
+
+    def test_free_user_cannot_create_a_scheduled_run(self, free_user):
+        resp = free_user.post(
+            "/runs/crons",
+            json={
+                "assistant_id": "finance",
+                "schedule": "0 9 * * *",
+                "input": {"messages": [{"role": "user", "content": "daily summary"}]},
+            },
+        )
+        assert resp.status_code == 403
         assert "pro_required" in resp.text
 
     def test_pro_user_is_unaffected(self, user_a):

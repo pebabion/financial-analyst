@@ -186,7 +186,7 @@ describe("ChatPage", () => {
   it("greets the user by name with a prompt and suggestions", async () => {
     renderPage()
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/, Kelvin$/)
-    expect(screen.getByText("What can I help you with today?")).toBeInTheDocument()
+    expect(await screen.findByText("What can I help you with today?")).toBeInTheDocument()
     expect(
       screen.getByRole("button", { name: "How much did I spend last month?" }),
     ).toBeInTheDocument()
@@ -204,7 +204,7 @@ describe("ChatPage", () => {
 
   it("disables the send button until there is input", async () => {
     renderPage()
-    const send = screen.getByRole("button", { name: "Send" })
+    const send = await screen.findByRole("button", { name: "Send" })
     expect(send).toBeDisabled()
     await userEvent.type(screen.getByLabelText("Message"), "hello")
     expect(send).toBeEnabled()
@@ -212,7 +212,7 @@ describe("ChatPage", () => {
 
   it("submits the message to the agent and clears the input", async () => {
     renderPage()
-    const input = screen.getByLabelText("Message")
+    const input = await screen.findByLabelText("Message")
     await userEvent.type(input, "How much did I spend?")
     await userEvent.click(screen.getByRole("button", { name: "Send" }))
 
@@ -224,7 +224,7 @@ describe("ChatPage", () => {
 
   it("submits on Enter but not on Shift+Enter", async () => {
     renderPage()
-    const input = screen.getByLabelText("Message")
+    const input = await screen.findByLabelText("Message")
 
     await userEvent.type(input, "first{Shift>}{Enter}{/Shift}")
     expect(mockSubmit).not.toHaveBeenCalled()
@@ -236,7 +236,7 @@ describe("ChatPage", () => {
   it("keeps Enter as a newline on mobile — send is the button", async () => {
     mockIsMobile = true
     renderPage()
-    const input = screen.getByLabelText("Message")
+    const input = await screen.findByLabelText("Message")
 
     await userEvent.type(input, "line one{Enter}line two")
     expect(mockSubmit).not.toHaveBeenCalled()
@@ -250,7 +250,9 @@ describe("ChatPage", () => {
 
   it("sends a suggestion when clicked", async () => {
     renderPage()
-    await userEvent.click(screen.getByRole("button", { name: "Summarize my account balances." }))
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Summarize my account balances." }),
+    )
     expect(mockSubmit).toHaveBeenCalledWith({
       messages: [{ type: "human", content: "Summarize my account balances." }],
     })
@@ -472,7 +474,9 @@ describe("ChatPage", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Chat history" }))
     const drawer = await screen.findByTestId("thread-rail-sheet")
-    await userEvent.click(within(drawer).getByRole("button", { name: "New chat" }))
+    const drawerNewChat = within(drawer).getByRole("button", { name: "New chat" })
+    await waitFor(() => expect(drawerNewChat).toBeEnabled())
+    await userEvent.click(drawerNewChat)
 
     await waitFor(() =>
       expect(mockUseStream).toHaveBeenLastCalledWith(expect.objectContaining({ threadId: null })),
@@ -494,7 +498,9 @@ describe("ChatPage", () => {
     mockUseStream.mockReturnValue(streamStub({ messages: TRANSCRIPT }))
     renderPage("/?thread=t1")
 
-    await userEvent.click(screen.getByRole("button", { name: /new chat/i }))
+    const newChat = screen.getByRole("button", { name: /new chat/i })
+    await waitFor(() => expect(newChat).toBeEnabled())
+    await userEvent.click(newChat)
     await waitFor(() =>
       expect(mockUseStream).toHaveBeenLastCalledWith(expect.objectContaining({ threadId: null })),
     )
@@ -516,6 +522,18 @@ describe("ChatPage plan gating", () => {
     renderPage()
 
     expect(await screen.findByText(/finance assistant is a Pro feature/i)).toBeInTheDocument()
+    expect(screen.getAllByText(/previous conversations are still available/i)).not.toHaveLength(0)
+    expect(screen.queryByRole("textbox", { name: "Message" })).not.toBeInTheDocument()
+  })
+
+  it("keeps an expired user's existing transcript readable and deletable", async () => {
+    setFree()
+    mockUseStream.mockReturnValue(streamStub({ messages: TRANSCRIPT }))
+    mockSearch.mockResolvedValue([aThread("t1")])
+    renderPage("/?thread=t1")
+
+    expect(await screen.findByText("You spent $1,506.50 in June.")).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Delete June spending breakdown" })).toBeEnabled()
     expect(screen.queryByRole("textbox", { name: "Message" })).not.toBeInTheDocument()
   })
 
@@ -526,11 +544,13 @@ describe("ChatPage plan gating", () => {
     expect(await screen.findByRole("button", { name: "Start free trial" })).toBeInTheDocument()
   })
 
-  it("does not flash the paywall while the plan is still loading", () => {
+  it("blocks the composer while the plan is still loading", () => {
     setFree({ isLoaded: false })
     renderPage()
 
     expect(screen.queryByText(/finance assistant is a Pro feature/i)).not.toBeInTheDocument()
+    expect(screen.getByTestId("chat-access-loading")).toBeInTheDocument()
+    expect(screen.queryByRole("textbox", { name: "Message" })).not.toBeInTheDocument()
   })
 })
 
@@ -547,7 +567,17 @@ describe("ChatPage bank requirement", () => {
     mockFetch.mockResolvedValue({ ok: true, status: 200, json: async () => [] })
     renderPage()
 
-    expect(await screen.findByText(/Connect a bank to get started/i)).toBeInTheDocument()
+    expect(await screen.findByText(/Connect a bank to ask a new question/i)).toBeInTheDocument()
+    expect(screen.queryByRole("textbox", { name: "Message" })).not.toBeInTheDocument()
+  })
+
+  it("keeps history readable after the last bank is disconnected", async () => {
+    mockFetch.mockResolvedValue({ ok: true, status: 200, json: async () => [] })
+    mockUseStream.mockReturnValue(streamStub({ messages: TRANSCRIPT }))
+    renderPage("/?thread=t1")
+
+    expect(await screen.findByText("You spent $1,506.50 in June.")).toBeInTheDocument()
+    expect(screen.getByText(/Connect a bank to ask a new question/i)).toBeInTheDocument()
     expect(screen.queryByRole("textbox", { name: "Message" })).not.toBeInTheDocument()
   })
 
@@ -558,7 +588,7 @@ describe("ChatPage bank requirement", () => {
     renderPage()
 
     expect(await screen.findByText(/finance assistant is a Pro feature/i)).toBeInTheDocument()
-    expect(screen.queryByText(/Connect a bank to get started/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Connect a bank to ask a new question/i)).not.toBeInTheDocument()
   })
 
   it("shows the composer once a bank is linked", async () => {
@@ -572,10 +602,12 @@ describe("ChatPage bank requirement", () => {
     expect(await screen.findByRole("textbox", { name: "Message" })).toBeInTheDocument()
   })
 
-  it("does not flash the connect prompt while accounts are still loading", () => {
+  it("blocks the composer while accounts are still loading", () => {
     mockFetch.mockReturnValue(new Promise(() => {}))
     renderPage()
 
-    expect(screen.queryByText(/Connect a bank to get started/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Connect a bank to ask a new question/i)).not.toBeInTheDocument()
+    expect(screen.getByTestId("chat-access-loading")).toBeInTheDocument()
+    expect(screen.queryByRole("textbox", { name: "Message" })).not.toBeInTheDocument()
   })
 })

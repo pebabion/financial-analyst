@@ -31,13 +31,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 
+from app.core.clock import naive_utcnow
 from app.core.database import SessionLocal
 from app.core.entitlements import PLAN_PRO
 from app.models.banking import Account, Enrollment
 from app.models.llm_call import LLMCall
 from app.models.user import User
+from app.services.stripe_refresh import ACTIVE_WITHIN
 
 # ── Rate cards ──────────────────────────────────────────────────────
 # USD per million tokens, matched by longest model-name prefix. Anthropic
@@ -179,14 +181,18 @@ class StripeExposure:
 def _load_stripe_exposure(db) -> dict[str, StripeExposure]:
     """Live accounts/institutions per user, and how many still cost us money."""
     is_pro = User.plan == PLAN_PRO
+    is_refresh_active = and_(
+        is_pro,
+        User.last_active_at >= naive_utcnow() - ACTIVE_WITHIN,
+    )
     subscribed = Enrollment.transactions_subscribed.is_(True)
     rows = db.execute(
         select(
             Enrollment.user_id,
             func.count(Account.id),
             func.count(func.distinct(Enrollment.institution_id)),
-            # Balances bill per call and we only ever call for Pro users.
-            func.count(Account.id).filter(is_pro),
+            # The worker only refreshes recently-active Pro users.
+            func.count(Account.id).filter(is_refresh_active),
             func.count(func.distinct(Enrollment.institution_id)).filter(subscribed),
         )
         .join(Account, Account.enrollment_id == Enrollment.id)

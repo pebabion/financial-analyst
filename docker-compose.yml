@@ -29,6 +29,37 @@ services:
         condition: service_healthy
       redis:
         condition: service_started
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  # Paid Stripe operations run independently from dashboard/API reads.
+  # Atomic balance claims prevent duplicate paid calls across overlapping workers.
+  maintenance-worker:
+    build:
+      context: ./backend
+    # The healthy backend has already applied migrations through the image
+    # entrypoint. Bypass that entrypoint here to avoid two concurrent Alembic runs.
+    entrypoint: []
+    command: ["python", "-m", "app.maintenance_worker"]
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD}@db:5432/app
+    depends_on:
+      db:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
 
   # LangGraph Server hosting the finance chat agent (threads, streaming,
   # checkpointing are platform features). Needs LANGSMITH_API_KEY in .env

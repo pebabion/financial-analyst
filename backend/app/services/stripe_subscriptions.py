@@ -17,7 +17,8 @@ from datetime import timedelta
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.core.clock import naive_utcnow
+from app.core.clock import as_naive_utc, naive_utcnow
+from app.core.entitlements import is_pro_plan
 from app.core.stripe_fc import is_configured, stripe_client
 from app.models.banking import Account, Enrollment
 from app.models.user import User
@@ -107,6 +108,41 @@ def reconcile_plan(db: Session, user_id: str, *, is_pro: bool) -> int:
     return (
         resubscribe_transactions(db, user_id) if is_pro else unsubscribe_transactions(db, user_id)
     )
+
+
+def reconcile_subscription_states(db: Session) -> int:
+    """Worker safety net: converge every live enrollment to its desired state.
+
+    Request-time reconciliation provides a fast response to an upgrade,
+    downgrade, or return from dormancy, but provider calls can fail. Persisting
+    the plan transition means that one-shot hook will not fire again on the next
+    request. This daily pass derives the desired state from durable user data
+    and retries any enrollment whose flag still disagrees:
+
+    * recently-active Pro/trial users should be subscribed;
+    * free, unknown-plan, and dormant users should be unsubscribed.
+    """
+    if not is_configured():
+        return 0
+
+    users = db.execute(
+        select(User.id, User.plan, User.last_active_at)
+        .join(Enrollment, Enrollment.user_id == User.id)
+        .where(Enrollment.disconnected_at.is_(None))
+        .distinct()
+    ).all()
+    now = naive_utcnow()
+    total = 0
+    for user_id, plan, last_active_at in users:
+        last_active = as_naive_utc(last_active_at)
+        should_subscribe = (
+            is_pro_plan(plan) and last_active is not None and now - last_active < DORMANT_AFTER
+        )
+        total += reconcile_plan(db, user_id, is_pro=should_subscribe)
+
+    if total:
+        logger.info("Reconciled %d transaction-subscription enrollment(s)", total)
+    return total
 
 
 def unsubscribe_dormant_users(db: Session) -> int:

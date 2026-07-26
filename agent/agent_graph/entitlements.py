@@ -29,9 +29,7 @@ def can_use_chat(claims: dict) -> bool:
     """Whether the user may talk to the finance agent.
 
     The agent is the expensive capability — a single analytical turn runs many
-    model calls plus web search — so it is Pro-or-trial only. Enforced at
-    authentication (``auth.py``) rather than in the graph, so the rejection
-    lands before any model call is billed and covers every entrypoint the
-    platform exposes: runs, threads, search, crons.
+    model calls plus web search — so starting runs or crons is Pro-or-trial
+    only. Reading owner-scoped history remains available after expiry.
     """
     return has_pro(claims)

@@ -26,6 +26,7 @@ import { ThreadRail } from "@/components/chat/ThreadRail"
 import { UpgradePrompt } from "@/components/UpgradePrompt"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
+import { Skeleton } from "@/components/ui/skeleton"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { useApi } from "@/hooks/useApi"
 import { useEntitlements } from "@/hooks/useEntitlements"
@@ -147,11 +148,15 @@ export function ChatPage() {
   const { getToken } = useAuth()
   const { isPro, isLoaded: entitlementsLoaded } = useEntitlements()
   // The agent needs data to answer from; the server enforces this too.
-  const { data: accounts, loading: accountsLoading } = useApi<{ id: string }[]>(
-    isPro ? "/banking/accounts" : null,
-  )
+  const {
+    data: accounts,
+    loading: accountsLoading,
+    error: accountsError,
+    refetch: refetchAccounts,
+  } = useApi<{ id: string }[]>(isPro ? "/banking/accounts" : null)
   const accountsLoaded = isPro && !accountsLoading && accounts !== null
   const hasAccounts = (accounts?.length ?? 0) > 0
+  const canStartRun = entitlementsLoaded && isPro && accountsLoaded && hasAccounts
   const client = useMemo(() => createAgentClient(getToken), [getToken])
   // The active thread lives in the URL (?thread=<id>) so a refresh or a
   // shared link reopens the same conversation instead of the home screen.
@@ -208,14 +213,14 @@ export function ChatPage() {
 
   function send(text: string) {
     const content = text.trim()
-    if (!content || stream.isLoading) return
+    if (!canStartRun || !content || stream.isLoading) return
     setInput("")
     stickToBottom.current = true
     stream.submit({ messages: [{ type: "human", content }] })
   }
 
   function newChat() {
-    if (stream.isLoading) return
+    if (!canStartRun || stream.isLoading) return
     setSearchParams({})
   }
 
@@ -243,46 +248,6 @@ export function ChatPage() {
   usePageTitle(
     hasThread ? titleFromText(firstHumanMessage ? messageText(firstHumanMessage) : "") : null,
   )
-
-  // The agent service refuses unentitled users at authentication (403 on every
-  // endpoint, threads included), so there is no usable chat to render — show
-  // the paywall rather than a wall of failed requests. Wait for the plan to
-  // load first, or a Pro user would see the paywall flash on every visit.
-  if (entitlementsLoaded && !isPro) {
-    return (
-      <div className="mx-auto flex w-full max-w-2xl flex-1 items-center px-4">
-        <UpgradePrompt
-          title="Your finance assistant is a Pro feature"
-          description="Ask anything about your accounts — where the money went, what's recurring, what's safe to spend — and get answers grounded in your own transactions."
-        />
-      </div>
-    )
-  }
-
-  // Pro, but nothing to talk about yet. The agent refuses runs without a
-  // linked bank (403 bank_required) — a cost guard, since an empty account
-  // can otherwise burn model and search budget. Distinct from the paywall
-  // above: the action here is "link a bank", not "pay us".
-  if (accountsLoaded && !hasAccounts) {
-    return (
-      <div className="mx-auto flex w-full max-w-2xl flex-1 items-center px-4">
-        <div className="flex w-full flex-col items-center rounded-xl border border-dashed px-6 py-12 text-center">
-          <h3 className="type-title">Connect a bank to get started</h3>
-          <p className="mt-2 max-w-sm type-body text-muted-foreground">
-            The assistant answers from your own accounts and transactions, so it needs a bank
-            connected before it can tell you anything.
-          </p>
-          <Button
-            nativeButton={false}
-            className="mt-5"
-            render={<Link to="/settings/connections" />}
-          >
-            Connect a bank
-          </Button>
-        </div>
-      </div>
-    )
-  }
 
   const composer = (
     <form
@@ -332,11 +297,63 @@ export function ChatPage() {
     </form>
   )
 
+  // History is always readable for authenticated owners. Only the composer is
+  // gated, because submitting a new run is the operation that incurs model and
+  // search cost. A loading gate also prevents a usable composer from flashing
+  // before the plan/account decision is known.
+  const runGate = !entitlementsLoaded ? (
+    <div
+      className="flex flex-col gap-3 rounded-xl border border-dashed px-6 py-8"
+      data-testid="chat-access-loading"
+    >
+      <Skeleton className="h-5 w-48" />
+      <Skeleton className="h-4 w-full max-w-md" />
+      <Skeleton className="h-9 w-32" />
+    </div>
+  ) : !isPro ? (
+    <UpgradePrompt
+      title="Your finance assistant is a Pro feature"
+      description="Your conversation history stays available. Upgrade to ask new questions grounded in your accounts and transactions."
+    />
+  ) : accountsError ? (
+    <div className="flex flex-col items-center rounded-xl border border-dashed px-6 py-8 text-center">
+      <h3 className="type-title">Couldn't verify your bank connection</h3>
+      <p className="mt-2 max-w-sm type-body text-muted-foreground">
+        Your history is still available. Try the account check again before asking a new question.
+      </p>
+      <Button variant="outline" className="mt-5" onClick={() => void refetchAccounts()}>
+        Try again
+      </Button>
+    </div>
+  ) : !accountsLoaded ? (
+    <div
+      className="flex flex-col gap-3 rounded-xl border border-dashed px-6 py-8"
+      data-testid="chat-access-loading"
+    >
+      <Skeleton className="h-5 w-48" />
+      <Skeleton className="h-4 w-full max-w-md" />
+      <Skeleton className="h-9 w-32" />
+    </div>
+  ) : !hasAccounts ? (
+    <div className="flex flex-col items-center rounded-xl border border-dashed px-6 py-8 text-center">
+      <h3 className="type-title">Connect a bank to ask a new question</h3>
+      <p className="mt-2 max-w-sm type-body text-muted-foreground">
+        Your conversation history stays available. The assistant needs financial data before it can
+        start another run.
+      </p>
+      <Button nativeButton={false} className="mt-5" render={<Link to="/settings/connections" />}>
+        Connect a bank
+      </Button>
+    </div>
+  ) : null
+  const composerOrGate = runGate ?? composer
+
   const railProps = {
     threads,
     activeId: threadId,
     loading: threadsLoading,
     disabled: stream.isLoading,
+    newDisabled: !canStartRun,
     onNew: newChat,
     onSelect: (id: string) => setSearchParams({ thread: id }),
     onDelete: (id: string) => void removeThread(id),
@@ -389,24 +406,28 @@ export function ChatPage() {
               {greeting}, {firstName}
             </h1>
             <p className="mt-2 type-title font-normal text-muted-foreground">
-              What can I help you with today?
+              {canStartRun
+                ? "What can I help you with today?"
+                : "Your previous conversations are still available."}
             </p>
           </div>
           <div className="w-full max-w-2xl">
-            {composer}
-            <div className="mt-4 flex flex-wrap justify-center gap-2">
-              {SUGGESTIONS.map((s) => (
-                <Button
-                  key={s}
-                  variant="outline"
-                  size="sm"
-                  className="rounded-full"
-                  onClick={() => send(s)}
-                >
-                  {s}
-                </Button>
-              ))}
-            </div>
+            {composerOrGate}
+            {canStartRun && (
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                {SUGGESTIONS.map((s) => (
+                  <Button
+                    key={s}
+                    variant="outline"
+                    size="sm"
+                    className="rounded-full"
+                    onClick={() => send(s)}
+                  >
+                    {s}
+                  </Button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       ) : (
@@ -462,7 +483,7 @@ export function ChatPage() {
             </div>
           </div>
           <div className="sticky bottom-0 bg-gradient-to-t from-background via-background to-transparent pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-            <div className="mx-auto w-full max-w-3xl">{composer}</div>
+            <div className="mx-auto w-full max-w-3xl">{composerOrGate}</div>
           </div>
         </div>
       )}

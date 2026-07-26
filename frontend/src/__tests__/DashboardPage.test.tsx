@@ -45,8 +45,18 @@ const mockAccounts = [
 ]
 
 const mockBalances = [
-  { account_id: "acc_1", available: "1200.50", ledger: "1250.00" },
-  { account_id: "acc_2", available: "9000.00", ledger: "2416.00" },
+  {
+    account_id: "acc_1",
+    available: "1200.50",
+    ledger: "1250.00",
+    updated_at: "2026-03-02T14:30:00Z",
+  },
+  {
+    account_id: "acc_2",
+    available: "9000.00",
+    ledger: "2416.00",
+    updated_at: "2026-03-02T14:30:00Z",
+  },
 ]
 
 const mockTransactions = [
@@ -115,6 +125,7 @@ describe("DashboardPage", () => {
       expect(screen.getByText("Coffee Shop")).toBeInTheDocument()
     })
     expect(screen.getByText(/Available/)).toBeInTheDocument()
+    expect(screen.getByText(/Updated/)).toHaveTextContent("3/2/2026")
   })
 
   it("shows an empty state with a connect link when there are no accounts", async () => {

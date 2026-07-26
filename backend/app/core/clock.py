@@ -29,3 +29,10 @@ def as_naive_utc(value: datetime.datetime | None) -> datetime.datetime | None:
     if value is None or value.tzinfo is None:
         return value
     return value.astimezone(datetime.UTC).replace(tzinfo=None)
+
+
+def as_utc(value: datetime.datetime) -> datetime.datetime:
+    """Normalize a database timestamp to aware UTC for a wire response."""
+    if value.tzinfo is None:
+        return value.replace(tzinfo=datetime.UTC)
+    return value.astimezone(datetime.UTC)

@@ -32,6 +32,7 @@ class BalanceResponse(BaseModel):
     account_id: str
     available: Decimal | None
     ledger: Decimal | None
+    updated_at: datetime
 
 
 class TransactionResponse(BaseModel):

@@ -6,6 +6,7 @@ from — a silent error there is expensive in a way a broken dev script is not.
 """
 
 import sys
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from cost_report import (  # noqa: E402
     StripeExposure,
     Usage,
     _accumulate,
+    _load_stripe_exposure,
     _rate_for,
     _row_cost,
     _split_tokens,
@@ -135,3 +137,33 @@ def test_partially_billable_user_is_priced_on_the_billable_part_only():
 
 def test_stripe_exposure_is_zero_without_accounts():
     assert StripeExposure().monthly_cost(RATES) == Decimal(0)
+
+
+def test_report_counts_only_recently_active_pro_accounts_as_refreshable(
+    db, user_factory, enrollment_factory, account_factory
+):
+    now = datetime.now(UTC)
+    active = user_factory("active_pro")
+    active.plan = "pro"
+    active.last_active_at = now
+    active_enrollment = enrollment_factory(user_id=active.id, id="enr_active")
+    account_factory(active_enrollment, id="acc_active")
+
+    dormant = user_factory("dormant_pro")
+    dormant.plan = "pro"
+    dormant.last_active_at = now - timedelta(days=30)
+    dormant_enrollment = enrollment_factory(user_id=dormant.id, id="enr_dormant")
+    account_factory(dormant_enrollment, id="acc_dormant")
+
+    free = user_factory("active_free")
+    free.plan = "free"
+    free.last_active_at = now
+    free_enrollment = enrollment_factory(user_id=free.id, id="enr_free")
+    account_factory(free_enrollment, id="acc_free")
+    db.commit()
+
+    exposure = _load_stripe_exposure(db)
+
+    assert exposure[active.id].refreshable_accounts == 1
+    assert exposure[dormant.id].refreshable_accounts == 0
+    assert exposure[free.id].refreshable_accounts == 0

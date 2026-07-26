@@ -1,5 +1,6 @@
 {
   "account_id": "acc_test123",
   "available": "1234.56",
-  "ledger": "-0.01"
+  "ledger": "-0.01",
+  "updated_at": "2026-07-18T10:30:00.123456Z"
 }

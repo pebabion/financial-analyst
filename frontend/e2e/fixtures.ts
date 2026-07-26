@@ -21,10 +21,12 @@ export const test = base.extend({
       },
     })
 
-    // Wait for the app shell to load after sign-in. Use the chat composer as
-    // the readiness signal — it is present on every viewport, whereas the
-    // account menu now lives in the sidebar/drawer (hidden on mobile).
-    await expect(page.getByLabel("Message")).toBeVisible({ timeout: 15000 })
+    // The composer is intentionally absent for free/expired users. The account
+    // menu proves that authentication and the app shell are both ready without
+    // assuming that this fixture user may start a paid AI run.
+    await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible({
+      timeout: 15000,
+    })
     await use(page)
   },
 })
