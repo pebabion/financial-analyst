@@ -8,7 +8,9 @@ the agent/RLS layer is provider-agnostic.
 
 import logging
 from datetime import UTC, datetime
+from typing import Literal
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.stripe_fc import stripe_client, usd_minor_units
@@ -104,13 +106,34 @@ def sync_balance(db: Session, account_id: str) -> None:
     db.commit()
 
 
-def set_connection_state(db: Session, account_id: str, disconnected: bool) -> None:
-    """Mark the account's enrollment (dis)connected — webhook-driven health."""
+def set_connection_state(
+    db: Session,
+    account_id: str,
+    state: Literal["deactivated", "disconnected", "reactivated"],
+) -> None:
+    """Apply provider health without confusing inactivity with user intent.
+
+    Stripe ``deactivated`` means the authorization needs attention and may be
+    relinked. ``disconnected`` is terminal. Only the latter may move the app
+    enrollment into its Disconnected section.
+    """
     account = db.get(Account, account_id)
     if account is None:
         return
     enrollment = db.get(Enrollment, account.enrollment_id)
     if enrollment is None:
         return
-    enrollment.disconnected_at = datetime.now(UTC) if disconnected else None
+
+    if state == "deactivated":
+        account.status = "inactive"
+    elif state == "reactivated":
+        account.status = "active"
+    else:
+        account.status = "disconnected"
+        db.flush()
+        sibling_statuses = db.execute(
+            select(Account.status).where(Account.enrollment_id == enrollment.id)
+        ).scalars()
+        if all(status == "disconnected" for status in sibling_statuses):
+            enrollment.disconnected_at = datetime.now(UTC)
     db.commit()

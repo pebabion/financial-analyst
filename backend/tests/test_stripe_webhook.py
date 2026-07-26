@@ -174,17 +174,63 @@ class TestBalanceAndConnectionEvents:
         assert float(balance.available) == 2000.00
         assert float(balance.ledger) == 2100.00
 
-    def test_disconnect_and_reactivate_flip_enrollment_state(
+    def test_deactivation_tracks_account_health_without_disconnecting_enrollment(
+        self, client, db, stripe_account, stripe_mock
+    ):
+        _post(client, _event("financial_connections.account.deactivated"))
+        enrollment = db.get(Enrollment, "fcsess_hook")
+        db.refresh(stripe_account)
+        db.refresh(enrollment)
+        assert stripe_account.status == "inactive"
+        assert enrollment.disconnected_at is None
+
+        _post(client, _event("financial_connections.account.reactivated"))
+        db.refresh(stripe_account)
+        db.refresh(enrollment)
+        assert stripe_account.status == "active"
+        assert enrollment.disconnected_at is None
+
+    def test_terminal_disconnect_marks_account_and_enrollment(
         self, client, db, stripe_account, stripe_mock
     ):
         _post(client, _event("financial_connections.account.disconnected"))
+
         enrollment = db.get(Enrollment, "fcsess_hook")
+        db.refresh(stripe_account)
         db.refresh(enrollment)
+        assert stripe_account.status == "disconnected"
         assert enrollment.disconnected_at is not None
 
-        _post(client, _event("financial_connections.account.reactivated"))
+    def test_one_disconnected_account_does_not_hide_connected_siblings(
+        self, client, db, stripe_account, stripe_mock
+    ):
+        sibling = Account(
+            id="fca_hook2",
+            enrollment_id=stripe_account.enrollment_id,
+            institution_id="chase",
+            institution_name="Chase",
+            name="Savings",
+            type="cash",
+            subtype="savings",
+            currency="USD",
+            last_four="9999",
+            status="active",
+            synced_at=datetime(2026, 7, 1, tzinfo=UTC),
+        )
+        db.add(sibling)
+        db.commit()
+
+        _post(client, _event("financial_connections.account.disconnected"))
+        enrollment = db.get(Enrollment, "fcsess_hook")
         db.refresh(enrollment)
         assert enrollment.disconnected_at is None
+
+        _post(
+            client,
+            _event("financial_connections.account.disconnected", account_id=sibling.id),
+        )
+        db.refresh(enrollment)
+        assert enrollment.disconnected_at is not None
 
     def test_processing_errors_are_acknowledged_not_500(self, client, stripe_account, stripe_mock):
         stripe_mock.v1.financial_connections.transactions.list.side_effect = RuntimeError(
