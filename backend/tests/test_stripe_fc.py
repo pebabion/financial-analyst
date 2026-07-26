@@ -180,6 +180,51 @@ class TestCompleteLink:
         assert db.query(Enrollment).count() == 1
         assert db.query(Account).count() == 1
 
+    def test_same_accounts_from_a_new_session_reuse_the_active_enrollment(
+        self, client, db, me, stripe_mock
+    ):
+        """Regression: reconnecting Chase returned new fca_ ids for the same
+        real accounts, creating a duplicate connection and recurring charge."""
+        first = client.post("/api/stripe/link-session/complete", json={"session_id": "fcsess_new"})
+        assert first.status_code == 201
+        stripe_mock.v1.financial_connections.accounts.subscribe.reset_mock()
+
+        stripe_mock.v1.financial_connections.sessions.retrieve.return_value = SimpleNamespace(
+            id="fcsess_duplicate",
+            accounts=SimpleNamespace(data=[_fc_account(id="fca_duplicate")]),
+        )
+        duplicate = client.post(
+            "/api/stripe/link-session/complete",
+            json={"session_id": "fcsess_duplicate"},
+        )
+
+        assert duplicate.status_code == 201
+        assert duplicate.json()["id"] == "fcsess_new"
+        assert db.query(Enrollment).count() == 1
+        assert db.query(Account).count() == 1
+        stripe_mock.v1.financial_connections.accounts.subscribe.assert_not_called()
+
+    def test_a_different_account_at_the_same_bank_is_not_collapsed(
+        self, client, db, me, stripe_mock
+    ):
+        client.post("/api/stripe/link-session/complete", json={"session_id": "fcsess_new"})
+
+        stripe_mock.v1.financial_connections.sessions.retrieve.return_value = SimpleNamespace(
+            id="fcsess_other",
+            accounts=SimpleNamespace(
+                data=[_fc_account(id="fca_other", name="Chase Savings", subcategory="savings")]
+            ),
+        )
+        response = client.post(
+            "/api/stripe/link-session/complete",
+            json={"session_id": "fcsess_other"},
+        )
+
+        assert response.status_code == 201
+        assert response.json()["id"] == "fcsess_other"
+        assert db.query(Enrollment).count() == 2
+        assert db.query(Account).count() == 2
+
     def test_empty_session_is_a_400(self, client, me, stripe_mock):
         stripe_mock.v1.financial_connections.sessions.retrieve.return_value = SimpleNamespace(
             id="fcsess_empty", accounts=SimpleNamespace(data=[])

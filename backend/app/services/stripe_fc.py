@@ -10,6 +10,7 @@ issue #101; no polling).
 import logging
 from datetime import UTC, datetime
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.stripe_fc import stripe_client, usd_minor_units
@@ -20,6 +21,74 @@ logger = logging.getLogger(__name__)
 
 # Stripe amounts are integer minor units (cents); our columns are dollars.
 CENTS = 100
+
+
+def _normalized(value: object | None) -> str:
+    """Provider text normalized for logical-account comparisons."""
+    return str(value or "").strip().casefold()
+
+
+def _provider_account_key(account: object) -> tuple[str, ...]:
+    """Stable-enough identity for one account across separate Stripe sessions.
+
+    Stripe creates new ``fca_`` object IDs when the same bank accounts are
+    collected again. The user-visible account facts remain the same, so compare
+    the complete set using institution, display name, kind, and last four.
+    Keeping every field in the key avoids collapsing two legitimately distinct
+    accounts merely because they share an institution or last four digits.
+    """
+    return (
+        _normalized(getattr(account, "institution_name", None)),
+        _normalized(
+            getattr(account, "display_name", None)
+            or getattr(account, "subcategory", None)
+            or "Account"
+        ),
+        _normalized(getattr(account, "category", None) or "other"),
+        _normalized(getattr(account, "subcategory", None) or "other"),
+        _normalized(getattr(account, "last4", None)),
+    )
+
+
+def _stored_account_key(account: Account) -> tuple[str, ...]:
+    return (
+        _normalized(account.institution_name),
+        _normalized(account.name),
+        _normalized(account.type),
+        _normalized(account.subtype),
+        _normalized(account.last_four),
+    )
+
+
+def _find_exact_active_duplicate(
+    db: Session, user_id: str, provider_accounts: list[object]
+) -> Enrollment | None:
+    """Return the existing enrollment when a new session collected the same set.
+
+    Matching the whole multiset is deliberate: institution-only matching would
+    prevent a user from adding a genuinely new account at the same bank, while
+    set matching would lose multiplicity in the rare case of identical labels.
+    Inactive accounts are not reused because reconnecting them is a repair, not
+    an accidental duplicate link.
+    """
+    incoming = sorted(_provider_account_key(account) for account in provider_accounts)
+    candidates = db.execute(
+        select(Enrollment).where(
+            Enrollment.user_id == user_id,
+            Enrollment.disconnected_at.is_(None),
+        )
+    ).scalars()
+    for enrollment in candidates:
+        stored = list(
+            db.execute(select(Account).where(Account.enrollment_id == enrollment.id))
+            .scalars()
+            .all()
+        )
+        if not stored or any(account.status != "active" for account in stored):
+            continue
+        if sorted(_stored_account_key(account) for account in stored) == incoming:
+            return enrollment
+    return None
 
 
 def ensure_stripe_customer(db: Session, user: User) -> str:
@@ -58,9 +127,27 @@ def complete_link_session(db: Session, user_id: str, session_id: str) -> Enrollm
     if not fc_accounts:
         raise ValueError("No accounts were linked in this session")
 
+    # Serialize completions for one user so two browser callbacks cannot both
+    # pass the duplicate check before either has committed its enrollment.
+    db.execute(select(User.id).where(User.id == user_id).with_for_update()).scalar_one_or_none()
+
+    enrollment = db.get(Enrollment, session_id)
+    if enrollment is None:
+        duplicate = _find_exact_active_duplicate(db, user_id, fc_accounts)
+        if duplicate is not None:
+            # Crucially, return before subscribing the newly-created Stripe
+            # account objects. They remain unused, so an accidental reconnect
+            # creates neither a duplicate app connection nor another recurring
+            # sync charge.
+            logger.info(
+                "Ignoring duplicate Stripe link session %s; matches enrollment %s",
+                session_id,
+                duplicate.id,
+            )
+            return duplicate
+
     now = datetime.now(UTC)
     institution = fc_accounts[0].institution_name or "Bank"
-    enrollment = db.get(Enrollment, session_id)
     if enrollment is None:
         enrollment = Enrollment(
             id=session_id,

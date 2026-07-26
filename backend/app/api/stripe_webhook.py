@@ -47,10 +47,8 @@ async def stripe_webhook(request: Request, db: Session = CurrentDB) -> Response:
             logger.info("Stripe webhook: synced %d transactions for %s", count, account_id)
         elif action == "refreshed_balance":
             sync_balance(db, account_id)
-        elif action in ("disconnected", "deactivated"):
-            set_connection_state(db, account_id, disconnected=True)
-        elif action == "reactivated":
-            set_connection_state(db, account_id, disconnected=False)
+        elif action in ("deactivated", "disconnected", "reactivated"):
+            set_connection_state(db, account_id, action)
         # created / upcoming_deactivation / refreshed_ownership: nothing to do.
     except Exception:
         # Acknowledge anyway: our bug must not trigger Stripe's retry storm.
