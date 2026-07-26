@@ -6,11 +6,13 @@ survive reauthentication; replaceable provider ids live in ProviderAccount.
 """
 
 import logging
-from collections import defaultdict, deque
+from collections import defaultdict
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Literal
 from uuid import uuid4
 
+import stripe
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -35,14 +37,19 @@ def _normalized(value: object | None) -> str:
     return str(value or "").strip().casefold()
 
 
+def _identity_name(value: object | None) -> str:
+    """Ignore presentation punctuation, while retaining meaningful words."""
+    words = "".join(character if character.isalnum() else " " for character in _normalized(value))
+    return " ".join(words.split())
+
+
 def _provider_account_key(account: object) -> tuple[str, ...]:
-    """Identity facts that remain stable when Stripe changes display labels."""
-    last_four = _normalized(getattr(account, "last4", None))
+    """Exact provider metadata used before the conservative fallback."""
     return (
         _normalized(getattr(account, "category", None) or "other"),
         _normalized(getattr(account, "subcategory", None) or "other"),
-        last_four
-        or _normalized(
+        _normalized(getattr(account, "last4", None)),
+        _normalized(
             getattr(account, "display_name", None)
             or getattr(account, "subcategory", None)
             or "account"
@@ -54,8 +61,104 @@ def _stored_account_key(account: Account) -> tuple[str, ...]:
     return (
         _normalized(account.type),
         _normalized(account.subtype),
-        _normalized(account.last_four) or _normalized(account.name),
+        _normalized(account.last_four),
+        _normalized(account.name),
     )
+
+
+def _provider_strong_key(account: object) -> tuple[str, str, str] | None:
+    """A stable fallback only when the masked number is actually present."""
+    last_four = _normalized(getattr(account, "last4", None))
+    if not last_four:
+        return None
+    return (
+        _normalized(getattr(account, "category", None) or "other"),
+        last_four,
+        _identity_name(
+            getattr(account, "display_name", None)
+            or getattr(account, "subcategory", None)
+            or "account"
+        ),
+    )
+
+
+def _stored_strong_key(account: Account) -> tuple[str, str, str] | None:
+    last_four = _normalized(account.last_four)
+    if not last_four:
+        return None
+    return (_normalized(account.type), last_four, _identity_name(account.name))
+
+
+def _resolve_accounts(
+    db: Session,
+    stored_accounts: list[Account],
+    provider_accounts: list[object],
+) -> dict[str, Account]:
+    """Resolve provider attempts to stable accounts without guessing.
+
+    Existing provider ids are authoritative. Remaining accounts first match on
+    exact metadata, then on category + non-empty last four + normalized name
+    only when that key is unique on both sides. Ambiguity aborts the operation
+    rather than silently creating or selecting the wrong financial account.
+    """
+    stored_by_id = {account.id: account for account in stored_accounts}
+    resolved: dict[str, Account] = {}
+    used_account_ids: set[str] = set()
+    incoming_by_id: dict[str, object] = {}
+
+    for provider_account in provider_accounts:
+        provider_id = str(provider_account.id)
+        if provider_id in incoming_by_id:
+            raise ValueError("Stripe returned the same account more than once")
+        incoming_by_id[provider_id] = provider_account
+
+        provider_link = db.get(ProviderAccount, provider_id)
+        if provider_link is None:
+            continue
+        linked_account = db.get(Account, provider_link.account_id)
+        if linked_account is None:
+            raise ValueError("Provider account points to a missing account")
+        canonical_id = linked_account.superseded_by_account_id or linked_account.id
+        account = stored_by_id.get(canonical_id)
+        if account is None:
+            raise ValueError("Provider account is already linked to another connection")
+        if account.id in used_account_ids:
+            raise ValueError("Multiple provider accounts resolve to the same account")
+        resolved[provider_id] = account
+        used_account_ids.add(account.id)
+
+    def match_unique(
+        provider_key: Callable[[object], object | None],
+        stored_key: Callable[[Account], object | None],
+    ) -> None:
+        incoming_groups: dict[object, list[tuple[str, object]]] = defaultdict(list)
+        stored_groups: dict[object, list[Account]] = defaultdict(list)
+        for provider_id, provider_account in incoming_by_id.items():
+            if provider_id not in resolved:
+                key = provider_key(provider_account)
+                if key is not None:
+                    incoming_groups[key].append((provider_id, provider_account))
+        for account in stored_accounts:
+            if account.id not in used_account_ids:
+                key = stored_key(account)
+                if key is not None:
+                    stored_groups[key].append(account)
+
+        for key in incoming_groups.keys() & stored_groups.keys():
+            incoming_group = incoming_groups[key]
+            stored_group = stored_groups[key]
+            if len(incoming_group) != 1 or len(stored_group) != 1:
+                raise ValueError(
+                    "Could not safely distinguish accounts with the same identity details"
+                )
+            provider_id, _ = incoming_group[0]
+            account = stored_group[0]
+            resolved[provider_id] = account
+            used_account_ids.add(account.id)
+
+    match_unique(_provider_account_key, _stored_account_key)
+    match_unique(_provider_strong_key, _stored_strong_key)
+    return resolved
 
 
 def connection_state(db: Session, enrollment: Enrollment) -> ConnectionState:
@@ -68,6 +171,7 @@ def connection_state(db: Session, enrollment: Enrollment) -> ConnectionState:
             .join(Account, ProviderAccount.account_id == Account.id)
             .where(
                 Account.enrollment_id == enrollment.id,
+                Account.superseded_by_account_id.is_(None),
                 ProviderAccount.is_current.is_(True),
             )
         )
@@ -93,7 +197,6 @@ def _find_exact_active_duplicate(
     db: Session, user_id: str, provider_accounts: list[object]
 ) -> Enrollment | None:
     incoming_institution = _normalized(provider_accounts[0].institution_name)
-    incoming = sorted(_provider_account_key(account) for account in provider_accounts)
     candidates = db.execute(
         select(Enrollment).where(
             Enrollment.user_id == user_id,
@@ -109,6 +212,7 @@ def _find_exact_active_duplicate(
                 .join(ProviderAccount, ProviderAccount.account_id == Account.id)
                 .where(
                     Account.enrollment_id == enrollment.id,
+                    Account.superseded_by_account_id.is_(None),
                     ProviderAccount.is_current.is_(True),
                     ProviderAccount.status == "active",
                 )
@@ -118,7 +222,11 @@ def _find_exact_active_duplicate(
         )
         if not stored:
             continue
-        if sorted(_stored_account_key(account) for account in stored) == incoming:
+        try:
+            resolved = _resolve_accounts(db, stored, provider_accounts)
+        except ValueError:
+            continue
+        if len(resolved) == len(provider_accounts) == len(stored):
             return enrollment
     return None
 
@@ -142,6 +250,7 @@ def _authorization_for_enrollment(db: Session, enrollment: Enrollment) -> str | 
         .join(Account, ProviderAccount.account_id == Account.id)
         .where(
             Account.enrollment_id == enrollment.id,
+            Account.superseded_by_account_id.is_(None),
             ProviderAccount.is_current.is_(True),
         )
         .limit(1)
@@ -191,20 +300,29 @@ def create_link_session(
         state = connection_state(db, target)
         if state == "active":
             raise ValueError("This connection is already active")
-        if state == "needs_attention":
-            authorization = _authorization_for_enrollment(db, target)
-            if authorization:
-                mode = "relink"
-                params["relink_options"] = {"authorization": authorization}
-                client = stripe_relink_client()
-            else:
-                # Provider preview data can be temporarily unavailable. A
-                # normal reauthentication still repairs the app connection.
-                mode = "reconnect"
+        authorization = _authorization_for_enrollment(db, target)
+        if authorization:
+            mode = "relink"
+            params["relink_options"] = {"authorization": authorization}
+            client = stripe_relink_client()
         else:
+            # Provider preview data can be temporarily unavailable. A normal
+            # reauthentication still repairs the app connection.
             mode = "reconnect"
 
-    provider_session = client.v1.financial_connections.sessions.create(params=params)
+    try:
+        provider_session = client.v1.financial_connections.sessions.create(params=params)
+    except stripe.StripeError:
+        if mode != "relink":
+            raise
+        logger.warning(
+            "Stripe relink session creation failed for %s; falling back to reconnect",
+            target.id if target else "unknown",
+            exc_info=True,
+        )
+        mode = "reconnect"
+        params.pop("relink_options", None)
+        provider_session = stripe_client().v1.financial_connections.sessions.create(params=params)
     db.add(
         FinancialConnectionSession(
             id=provider_session.id,
@@ -250,6 +368,23 @@ def _retrieve_authorization(provider_account_id: str) -> str | None:
         return None
 
 
+def _relink_authorization(provider_session: object) -> str:
+    """Return the successful relink authorization or reject the session."""
+    result = getattr(provider_session, "relink_result", None)
+    authorization = getattr(result, "authorization", None) if result is not None else None
+    if isinstance(authorization, str) and authorization:
+        return authorization
+    failure_reason = (
+        getattr(result, "failure_reason", None) if result is not None else "missing_result"
+    )
+    logger.warning(
+        "Stripe relink session %s did not succeed: %s",
+        getattr(provider_session, "id", "unknown"),
+        failure_reason or "unknown",
+    )
+    raise ValueError("The bank could not relink this connection; please try again")
+
+
 def complete_link_session(db: Session, user_id: str, session_id: str) -> Enrollment:
     """Complete a session while keeping app connection/account ids stable."""
     session_row = db.get(FinancialConnectionSession, session_id)
@@ -267,6 +402,11 @@ def complete_link_session(db: Session, user_id: str, session_id: str) -> Enrollm
         else stripe_client()
     )
     provider_session = client.v1.financial_connections.sessions.retrieve(session_id)
+    relink_authorization = (
+        _relink_authorization(provider_session)
+        if session_row is not None and session_row.mode == "relink"
+        else None
+    )
     fc_accounts = list(provider_session.accounts.data)
     if not fc_accounts:
         raise ValueError("No accounts were linked in this session")
@@ -309,17 +449,17 @@ def complete_link_session(db: Session, user_id: str, session_id: str) -> Enrollm
         raise ValueError("Reconnected institution does not match this connection")
 
     stored_accounts = list(
-        db.execute(select(Account).where(Account.enrollment_id == enrollment.id)).scalars().all()
+        db.execute(
+            select(Account).where(
+                Account.enrollment_id == enrollment.id,
+                Account.superseded_by_account_id.is_(None),
+            )
+        )
+        .scalars()
+        .all()
     )
-    accounts_by_key: dict[tuple[str, ...], deque[Account]] = defaultdict(deque)
-    for stored_account in stored_accounts:
-        accounts_by_key[_stored_account_key(stored_account)].append(stored_account)
-    incoming_keys = {_provider_account_key(fc) for fc in fc_accounts}
-    if (
-        stored_accounts
-        and session_row.mode in ("reconnect", "relink")
-        and not incoming_keys.intersection(accounts_by_key)
-    ):
+    resolved_accounts = _resolve_accounts(db, stored_accounts, fc_accounts)
+    if stored_accounts and session_row.mode in ("reconnect", "relink") and not resolved_accounts:
         raise ValueError("Reconnected accounts do not match this connection")
 
     current_links = list(
@@ -328,6 +468,7 @@ def complete_link_session(db: Session, user_id: str, session_id: str) -> Enrollm
             .join(Account, ProviderAccount.account_id == Account.id)
             .where(
                 Account.enrollment_id == enrollment.id,
+                Account.superseded_by_account_id.is_(None),
                 ProviderAccount.is_current.is_(True),
             )
         )
@@ -341,9 +482,7 @@ def complete_link_session(db: Session, user_id: str, session_id: str) -> Enrollm
 
     current_logical_ids: set[str] = set()
     for fc in fc_accounts:
-        key = _provider_account_key(fc)
-        matching_accounts = accounts_by_key.get(key)
-        account = matching_accounts.popleft() if matching_accounts else None
+        account = resolved_accounts.get(str(fc.id))
         if account is None:
             account = _new_account(enrollment)
             db.add(account)
@@ -369,7 +508,12 @@ def complete_link_session(db: Session, user_id: str, session_id: str) -> Enrollm
             )
             db.add(provider_link)
         elif provider_link.account_id != account.id:
-            raise ValueError("Provider account is already linked to another account")
+            linked_account = db.get(Account, provider_link.account_id)
+            if linked_account is None or linked_account.superseded_by_account_id != account.id:
+                raise ValueError("Provider account is already linked to another account")
+            provider_link.account_id = account.id
+            provider_link.status = fc.status or "active"
+            provider_link.is_current = True
         else:
             provider_link.status = fc.status or "active"
             provider_link.is_current = True
@@ -387,12 +531,12 @@ def complete_link_session(db: Session, user_id: str, session_id: str) -> Enrollm
         if account.id not in current_logical_ids:
             account.status = "disconnected"
 
-    authorization = next(
+    account_authorization = next(
         (value for value in (_provider_authorization(fc) for fc in fc_accounts) if value),
         None,
     )
-    enrollment.provider_authorization_id = authorization or _retrieve_authorization(
-        fc_accounts[0].id
+    enrollment.provider_authorization_id = (
+        relink_authorization or account_authorization or _retrieve_authorization(fc_accounts[0].id)
     )
     enrollment.disconnected_at = None
     enrollment.transactions_subscribed = True

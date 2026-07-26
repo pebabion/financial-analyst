@@ -5,22 +5,37 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
+from stripe import APIConnectionError
 
 import app.services.stripe_fc as stripe_service
 from app.core.config import settings
-from app.models.banking import Account, Balance, Enrollment, ProviderAccount, Transaction
+from app.models.banking import (
+    Account,
+    Balance,
+    Enrollment,
+    FinancialConnectionSession,
+    ProviderAccount,
+    Transaction,
+)
 from app.models.user import User
 from tests.conftest import TEST_USER_ID
 
 
-def _fc_account(id="fca_1", name="Chase Checking", category="cash", subcategory="checking"):
+def _fc_account(
+    id="fca_1",
+    name="Chase Checking",
+    category="cash",
+    subcategory="checking",
+    last4="4242",
+    institution="Chase",
+):
     return SimpleNamespace(
         id=id,
-        institution_name="Chase",
+        institution_name=institution,
         display_name=name,
         category=category,
         subcategory=subcategory,
-        last4="4242",
+        last4=last4,
         status="active",
         balance=SimpleNamespace(
             cash=SimpleNamespace(available={"usd": 123456}),
@@ -282,6 +297,77 @@ class TestCompleteLink:
         stripe_mock.v1.financial_connections.accounts.subscribe.assert_called_once()
 
 
+class TestAccountResolution:
+    def test_existing_provider_id_is_authoritative(self, client, db, me, stripe_mock):
+        client.post("/api/stripe/link-session/complete", json={"session_id": "fcsess_new"})
+        account = db.query(Account).one()
+        changed_metadata = _fc_account(
+            id="fca_1",
+            name="A Completely Different Label",
+            category="other",
+            subcategory="other",
+            last4="9999",
+        )
+
+        resolved = stripe_service._resolve_accounts(db, [account], [changed_metadata])
+
+        assert resolved == {"fca_1": account}
+
+    def test_duplicate_provider_id_is_rejected(self, db):
+        incoming = _fc_account()
+        with pytest.raises(ValueError, match="same account more than once"):
+            stripe_service._resolve_accounts(db, [], [incoming, incoming])
+
+    def test_relaxed_identity_requires_a_nonempty_last_four(self, client, db, me, stripe_mock):
+        client.post("/api/stripe/link-session/complete", json={"session_id": "fcsess_new"})
+        account = db.query(Account).one()
+        account.last_four = ""
+        incoming = _fc_account(last4="")
+
+        assert stripe_service._stored_strong_key(account) is None
+        assert stripe_service._provider_strong_key(incoming) is None
+
+    def test_provider_id_from_another_connection_is_rejected(
+        self,
+        client,
+        db,
+        me,
+        stripe_mock,
+        enrollment_factory,
+        account_factory,
+    ):
+        client.post("/api/stripe/link-session/complete", json={"session_id": "fcsess_new"})
+        original = db.query(Account).one()
+        other = account_factory(enrollment_factory())
+
+        with pytest.raises(ValueError, match="another connection"):
+            stripe_service._resolve_accounts(
+                db,
+                [original],
+                [_fc_account(id=other.id)],
+            )
+
+    def test_two_provider_ids_cannot_resolve_to_one_account(self, client, db, me, stripe_mock):
+        client.post("/api/stripe/link-session/complete", json={"session_id": "fcsess_new"})
+        account = db.query(Account).one()
+        db.add(
+            ProviderAccount(
+                id="fca_old",
+                account_id=account.id,
+                status="disconnected",
+                is_current=False,
+            )
+        )
+        db.commit()
+
+        with pytest.raises(ValueError, match="same account"):
+            stripe_service._resolve_accounts(
+                db,
+                [account],
+                [_fc_account(id="fca_1"), _fc_account(id="fca_old")],
+            )
+
+
 class TestReconnect:
     def _disconnect_existing(self, client, db):
         response = client.post(
@@ -350,6 +436,156 @@ class TestReconnect:
         assert replacement.is_current is True
         assert db.get(Transaction, "fctxn_old_unique").account_id == account.id
 
+    def test_metadata_drift_does_not_create_a_duplicate_card(self, client, db, me, stripe_mock):
+        """Regression: Amex changed both the display label and subtype during
+        reconnect, but category + unique last4 still identify the same card."""
+        original_accounts = [
+            _fc_account(
+                id="fca_savings_old",
+                name="High Yield Savings Acct",
+                category="cash",
+                subcategory="savings",
+                last4="7050",
+                institution="American Express",
+            ),
+            _fc_account(
+                id="fca_card_old",
+                name="Platinum Card",
+                category="credit",
+                subcategory="credit_card",
+                last4="2004",
+                institution="American Express",
+            ),
+        ]
+        stripe_mock.v1.financial_connections.sessions.retrieve.return_value = SimpleNamespace(
+            id="fcsess_new",
+            accounts=SimpleNamespace(data=original_accounts),
+        )
+        assert (
+            client.post(
+                "/api/stripe/link-session/complete",
+                json={"session_id": "fcsess_new"},
+            ).status_code
+            == 201
+        )
+        enrollment = db.query(Enrollment).one()
+        original_card = db.query(Account).filter(Account.last_four == "2004").one()
+        original_card_id = original_card.id
+        enrollment.disconnected_at = datetime.now(UTC)
+        for account in db.query(Account).all():
+            account.status = "disconnected"
+        for link in db.query(ProviderAccount).all():
+            link.status = "disconnected"
+        db.commit()
+
+        stripe_mock.v1.financial_connections.sessions.create.return_value = SimpleNamespace(
+            id="fcsess_amex_reconnect",
+            client_secret="secret",
+        )
+        stripe_mock.v1.financial_connections.sessions.retrieve.return_value = SimpleNamespace(
+            id="fcsess_amex_reconnect",
+            accounts=SimpleNamespace(
+                data=[
+                    _fc_account(
+                        id="fca_savings_new",
+                        name="High Yield Savings Acct",
+                        category="cash",
+                        subcategory="savings",
+                        last4="7050",
+                        institution="American Express",
+                    ),
+                    _fc_account(
+                        id="fca_card_new",
+                        name="Platinum Card®",
+                        category="credit",
+                        subcategory="line_of_credit",
+                        last4="2004",
+                        institution="American Express",
+                    ),
+                ]
+            ),
+        )
+
+        assert (
+            client.post(
+                "/api/stripe/link-session",
+                json={"enrollment_id": enrollment.id},
+            ).status_code
+            == 200
+        )
+        response = client.post(
+            "/api/stripe/link-session/complete",
+            json={"session_id": "fcsess_amex_reconnect"},
+        )
+
+        assert response.status_code == 201
+        assert db.query(Account).count() == 2
+        card = db.query(Account).filter(Account.last_four == "2004").one()
+        assert card.id == original_card_id
+        assert card.name == "Platinum Card®"
+        assert card.subtype == "line_of_credit"
+        assert db.get(ProviderAccount, "fca_card_new").account_id == original_card_id
+
+    def test_ambiguous_last_four_fails_instead_of_guessing(self, client, db, me, stripe_mock):
+        stripe_mock.v1.financial_connections.sessions.retrieve.return_value = SimpleNamespace(
+            id="fcsess_new",
+            accounts=SimpleNamespace(
+                data=[
+                    _fc_account(
+                        id="fca_card_a",
+                        name="Card",
+                        category="credit",
+                        subcategory="credit_card",
+                    ),
+                    _fc_account(
+                        id="fca_card_b",
+                        name="Card",
+                        category="credit",
+                        subcategory="credit_card",
+                    ),
+                ]
+            ),
+        )
+        client.post("/api/stripe/link-session/complete", json={"session_id": "fcsess_new"})
+        enrollment = db.query(Enrollment).one()
+        enrollment.disconnected_at = datetime.now(UTC)
+        for account in db.query(Account).all():
+            account.status = "disconnected"
+        for link in db.query(ProviderAccount).all():
+            link.status = "disconnected"
+        db.commit()
+
+        stripe_mock.v1.financial_connections.sessions.create.return_value = SimpleNamespace(
+            id="fcsess_ambiguous",
+            client_secret="secret",
+        )
+        stripe_mock.v1.financial_connections.sessions.retrieve.return_value = SimpleNamespace(
+            id="fcsess_ambiguous",
+            accounts=SimpleNamespace(
+                data=[
+                    _fc_account(
+                        id="fca_unknown",
+                        name="Card",
+                        category="credit",
+                        subcategory="line_of_credit",
+                    )
+                ]
+            ),
+        )
+        client.post(
+            "/api/stripe/link-session",
+            json={"enrollment_id": enrollment.id},
+        )
+
+        response = client.post(
+            "/api/stripe/link-session/complete",
+            json={"session_id": "fcsess_ambiguous"},
+        )
+
+        assert response.status_code == 400
+        assert "safely distinguish" in response.json()["detail"]
+        assert db.get(ProviderAccount, "fca_unknown") is None
+
     def test_inactive_connection_uses_stripe_relink_authorization(
         self, client, db, me, stripe_mock, monkeypatch
     ):
@@ -377,6 +613,123 @@ class TestReconnect:
         params = preview_client.v1.financial_connections.sessions.create.call_args.kwargs["params"]
         assert params["relink_options"] == {"authorization": "fcauth_relink"}
         stripe_mock.v1.financial_connections.sessions.create.assert_not_called()
+
+    def test_disconnected_connection_uses_and_validates_true_relink(
+        self, client, db, me, stripe_mock, monkeypatch
+    ):
+        _, enrollment, account, link = self._disconnect_existing(client, db)
+        enrollment.provider_authorization_id = "fcauth_old"
+        db.commit()
+        preview_client = MagicMock()
+        preview_client.v1.financial_connections.sessions.create.return_value = SimpleNamespace(
+            id="fcsess_relink",
+            client_secret="secret",
+        )
+        preview_client.v1.financial_connections.sessions.retrieve.return_value = SimpleNamespace(
+            id="fcsess_relink",
+            relink_result=SimpleNamespace(authorization="fcauth_new"),
+            accounts=SimpleNamespace(data=[_fc_account(id="fca_relinked")]),
+        )
+        monkeypatch.setattr(stripe_service, "stripe_relink_client", lambda: preview_client)
+
+        assert (
+            client.post(
+                "/api/stripe/link-session",
+                json={"enrollment_id": enrollment.id},
+            ).status_code
+            == 200
+        )
+        params = preview_client.v1.financial_connections.sessions.create.call_args.kwargs["params"]
+        assert params["relink_options"] == {"authorization": "fcauth_old"}
+        response = client.post(
+            "/api/stripe/link-session/complete",
+            json={"session_id": "fcsess_relink"},
+        )
+
+        assert response.status_code == 201
+        db.refresh(enrollment)
+        db.refresh(account)
+        db.refresh(link)
+        assert enrollment.provider_authorization_id == "fcauth_new"
+        assert enrollment.disconnected_at is None
+        assert account.status == "active"
+        assert link.is_current is False
+
+    def test_relink_creation_provider_error_falls_back_to_reconnect(
+        self, client, db, me, stripe_mock, monkeypatch
+    ):
+        client.post("/api/stripe/link-session/complete", json={"session_id": "fcsess_new"})
+        enrollment = db.query(Enrollment).one()
+        account = db.query(Account).one()
+        link = db.get(ProviderAccount, "fca_1")
+        enrollment.provider_authorization_id = "fcauth_old"
+        account.status = "inactive"
+        link.status = "inactive"
+        db.commit()
+
+        preview_client = MagicMock()
+        preview_client.v1.financial_connections.sessions.create.side_effect = APIConnectionError(
+            "preview unavailable"
+        )
+        monkeypatch.setattr(stripe_service, "stripe_relink_client", lambda: preview_client)
+        stripe_mock.v1.financial_connections.sessions.create.return_value = SimpleNamespace(
+            id="fcsess_fallback",
+            client_secret="secret",
+        )
+
+        response = client.post(
+            "/api/stripe/link-session",
+            json={"enrollment_id": enrollment.id},
+        )
+
+        assert response.status_code == 200
+        assert response.json()["id"] == "fcsess_fallback"
+        row = db.get(FinancialConnectionSession, "fcsess_fallback")
+        assert row.mode == "reconnect"
+        fallback_params = stripe_mock.v1.financial_connections.sessions.create.call_args.kwargs[
+            "params"
+        ]
+        assert "relink_options" not in fallback_params
+
+    def test_failed_relink_result_keeps_the_old_connection_unchanged(
+        self, client, db, me, stripe_mock, monkeypatch
+    ):
+        _, enrollment, account, link = self._disconnect_existing(client, db)
+        enrollment.provider_authorization_id = "fcauth_old"
+        db.commit()
+        preview_client = MagicMock()
+        preview_client.v1.financial_connections.sessions.create.return_value = SimpleNamespace(
+            id="fcsess_failed_relink",
+            client_secret="secret",
+        )
+        preview_client.v1.financial_connections.sessions.retrieve.return_value = SimpleNamespace(
+            id="fcsess_failed_relink",
+            relink_result=SimpleNamespace(
+                authorization=None,
+                failure_reason="no_account",
+            ),
+            accounts=SimpleNamespace(data=[_fc_account(id="fca_should_not_land")]),
+        )
+        monkeypatch.setattr(stripe_service, "stripe_relink_client", lambda: preview_client)
+        client.post(
+            "/api/stripe/link-session",
+            json={"enrollment_id": enrollment.id},
+        )
+
+        response = client.post(
+            "/api/stripe/link-session/complete",
+            json={"session_id": "fcsess_failed_relink"},
+        )
+
+        assert response.status_code == 400
+        assert "could not relink" in response.json()["detail"]
+        db.refresh(enrollment)
+        db.refresh(account)
+        db.refresh(link)
+        assert enrollment.disconnected_at is not None
+        assert account.status == "disconnected"
+        assert link.is_current is True
+        assert db.get(ProviderAccount, "fca_should_not_land") is None
 
     def test_inactive_connection_recovers_and_caches_authorization(
         self, client, db, me, stripe_mock, monkeypatch

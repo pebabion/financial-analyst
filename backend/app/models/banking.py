@@ -36,6 +36,12 @@ class Enrollment(Base):
 
 class Account(Base):
     __tablename__ = "accounts"
+    __table_args__ = (
+        CheckConstraint(
+            "superseded_by_account_id IS NULL OR superseded_by_account_id <> id",
+            name="ck_accounts_not_self_superseded",
+        ),
+    )
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
     enrollment_id: Mapped[str] = mapped_column(String, ForeignKey("enrollments.id"), nullable=False)
@@ -55,6 +61,16 @@ class Account(Base):
     # and every page load bills another one. Worse, an account whose webhook
     # never arrives would look stale forever.
     balance_refresh_requested_at: Mapped[datetime.datetime | None] = mapped_column(nullable=True)
+    # Duplicate logical accounts remain as audit tombstones instead of being
+    # deleted. Their live data is moved to the canonical account first.
+    superseded_by_account_id: Mapped[str | None] = mapped_column(
+        String,
+        ForeignKey("accounts.id"),
+        nullable=True,
+        index=True,
+    )
+    superseded_at: Mapped[datetime.datetime | None] = mapped_column(nullable=True)
+    supersession_reason: Mapped[str | None] = mapped_column(String, nullable=True)
 
 
 class ProviderAccount(Base):

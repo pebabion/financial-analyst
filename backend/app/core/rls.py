@@ -171,6 +171,8 @@ RLS_STATEMENTS: list[str] = [
     f"""
     CREATE POLICY chat_user_isolation ON accounts FOR SELECT TO {CHAT_ROLE}
     USING (
+        accounts.superseded_by_account_id IS NULL
+        AND
         EXISTS (
             SELECT 1 FROM enrollments
             WHERE enrollments.id = accounts.enrollment_id
@@ -244,9 +246,30 @@ def apply_chat_rls(conn: Connection, login_password: str | None = None) -> None:
 
     ``login_password`` sets the role's password where Postgres requires one
     (prod); leave it ``None`` under local trust/peer auth.
+
+    Historical migrations import this current function. During a replay, the
+    supersession column does not exist until the newest migration, so the
+    policy predicate is replaced with ``TRUE`` until that migration reapplies
+    the final policy.
     """
+    has_supersession = bool(
+        conn.execute(
+            text(
+                "SELECT EXISTS ("
+                "SELECT 1 FROM information_schema.columns "
+                "WHERE table_schema = 'public' "
+                "AND table_name = 'accounts' "
+                "AND column_name = 'superseded_by_account_id'"
+                ")"
+            )
+        ).scalar()
+    )
     for stmt in RLS_STATEMENTS:
-        conn.execute(text(stmt))
+        compatible_stmt = stmt.replace(
+            "accounts.superseded_by_account_id IS NULL",
+            "accounts.superseded_by_account_id IS NULL" if has_supersession else "TRUE",
+        )
+        conn.execute(text(compatible_stmt))
     if login_password:
         # DDL can't bind params; escape the single-quote and inline the literal.
         escaped = login_password.replace("'", "''")

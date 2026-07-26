@@ -28,6 +28,7 @@ def get_user_account_ids(
         .filter(
             Enrollment.user_id == user_id,
             Enrollment.disconnected_at.is_(None),
+            Account.superseded_by_account_id.is_(None),
         )
         .all()
     )
@@ -46,6 +47,7 @@ def authorize_account(
         .filter(
             Account.id == account_id,
             Enrollment.user_id == user_id,
+            Account.superseded_by_account_id.is_(None),
         )
         .first()
     )

@@ -34,7 +34,11 @@ def _provider_context(
     *,
     require_syncable: bool = True,
 ) -> _ProviderContext | None:
-    link = db.get(ProviderAccount, provider_account_id)
+    # Serialize webhook writes with the duplicate-repair transaction, which
+    # moves provider links and their data as one atomic operation.
+    link = db.execute(
+        select(ProviderAccount).where(ProviderAccount.id == provider_account_id).with_for_update()
+    ).scalar_one_or_none()
     if link is None:
         logger.warning("%s for unknown provider account %s", event, provider_account_id)
         return None
