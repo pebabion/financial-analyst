@@ -131,7 +131,7 @@ class TestBuildModel:
 
 
 class TestToolSurface:
-    """Lock the model's tool set to exactly the three we intend.
+    """Lock the model's tool set to exactly the two we intend.
 
     ``create_deep_agent`` injects a full built-in harness (filesystem tools, a
     shell ``execute`` tool, a ``task`` subagent dispatcher). ``graph.py``'s
@@ -170,8 +170,5 @@ class TestToolSurface:
         agent = make_graph(_config())
         agent.invoke({"messages": [HumanMessage(content="hi")]})
 
-        assert captured["tools"] == [
-            "execute_postgres_sql_query",
-            "search_web",
-            "write_todos",
-        ]
+        assert captured["tools"] == ["execute_postgres_sql_query", "search_web"]
+        assert "todos" not in agent.get_output_schema().model_fields

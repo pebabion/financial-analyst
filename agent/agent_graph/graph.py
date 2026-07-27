@@ -10,14 +10,13 @@ persists conversation state per thread and the auth handlers scope every
 thread operation to its owner. No sandbox/shell backend is attached, so the
 agent has no code-execution or host filesystem access.
 
-Tool surface: ``create_deep_agent`` ships a full built-in harness (filesystem
-tools over a virtual ``StateBackend``, an ``execute`` shell tool, and a ``task``
-subagent dispatcher). None of that belongs in a read-only finance SQL agent —
-it is dead weight on every prompt and needless surface for prompt injection.
-The harness profile registered below trims the model's tool set to exactly the
-three we intend: ``execute_postgres_sql_query``, ``search_web``, and
-``write_todos`` (planning). ``test_graph.py`` locks that set so a dependency
-bump or refactor can't silently re-expose the built-ins.
+Tool surface: ``create_deep_agent`` ships a built-in filesystem harness over a
+virtual ``StateBackend`` plus an optional ``task`` subagent dispatcher. None of
+that belongs in a read-only finance SQL agent — it is dead weight on every
+prompt and needless surface for prompt injection. The harness profile registered
+below trims the model's tool set to exactly the two we intend:
+``execute_postgres_sql_query`` and ``search_web``. ``test_graph.py`` locks that
+set so a dependency bump or refactor can't silently re-expose built-ins.
 """
 
 import datetime
@@ -40,9 +39,12 @@ from agent_graph.web_search_tool import build_web_search_tool
 # Built-in filesystem tools deepagents injects by default; a read-only SQL agent
 # has no use for them (they operate on an in-state virtual FS, but still cost
 # tokens and widen the injection surface). `execute` is already stripped by the
-# framework absent a sandbox backend; `task` is dropped by disabling the
-# auto general-purpose subagent below.
-_UNUSED_BUILTIN_TOOLS = frozenset({"ls", "read_file", "write_file", "edit_file", "glob", "grep"})
+# framework absent a sandbox backend; `task` is dropped by disabling the auto
+# general-purpose subagent below. Deep Agents 0.7 no longer adds `write_todos`
+# unless explicitly requested, and this agent deliberately does not opt in.
+_UNUSED_BUILTIN_TOOLS = frozenset(
+    {"ls", "read_file", "write_file", "edit_file", "delete", "glob", "grep"}
+)
 
 # Cap on agent loop steps. deepagents defaults this to 9999 — far too high for
 # a chat turn, where a pathological (or injection-driven) tool loop would burn
@@ -52,7 +54,7 @@ _RECURSION_LIMIT = 60
 
 
 def _register_harness_profile() -> None:
-    """Trim deepagents' default tool harness to our three intended tools.
+    """Trim deepagents' default tool harness to our two intended tools.
 
     Registered once at import, keyed to the configured model. ``excluded_tools``
     removes the filesystem tools from what the model sees; disabling the
@@ -133,11 +135,10 @@ Match your depth to the question:
 - Simple lookups (a balance, one total, a single transaction): answer directly \
 from one or two queries. No planning ceremony.
 - Analytical questions (comparisons, trends, "where does my money go", budget \
-or subscription reviews): plan briefly with write_todos, orient yourself first \
-(a cheap query for the accounts and the data's date range beats assuming), run \
-the queries the analysis genuinely needs, then synthesize — lead with the \
-insight, support it with the numbers, and end with one concrete observation or \
-suggestion when the data supports it.
+or subscription reviews): orient yourself first (a cheap query for the accounts \
+and the data's date range beats assuming), run the queries the analysis genuinely \
+needs, then synthesize — lead with the insight, support it with the numbers, and \
+end with one concrete observation or suggestion when the data supports it.
 
 Analysis playbooks:
 - Period comparison: aggregate each period in SQL (date_trunc), compare posted \
