@@ -10,7 +10,8 @@ const TOOL_META: Record<string, { activity: string; step: string; icon: LucideIc
     step: "Querying your financial data",
     icon: Database,
   },
-  // deepagents harness built-ins
+  // Legacy label: persisted threads from Deep Agents <0.7 may contain this
+  // tool even though new finance-agent runs no longer expose it.
   write_todos: {
     activity: "Planning the analysis…",
     step: "Planning the analysis",
