@@ -10,8 +10,18 @@ import {
   legendText,
   parseChartSpec,
 } from "@/components/chat/ChartBlock"
+import { toolActivityLabel, toolStepLabel } from "@/components/chat/StepsTimeline"
 import { isNumericText, TableCard } from "@/components/chat/TableCard"
 import { groupThreads } from "@/components/chat/ThreadRail"
+
+describe("finance agent tool labels", () => {
+  it("presents both exposed tools with user-facing labels", () => {
+    expect(toolActivityLabel("execute_postgres_sql_query")).toBe("Querying your financial data…")
+    expect(toolStepLabel("execute_postgres_sql_query")).toBe("Querying your financial data")
+    expect(toolActivityLabel("search_web")).toBe("Searching the web…")
+    expect(toolStepLabel("search_web")).toBe("Searching the web")
+  })
+})
 
 describe("isNumericText", () => {
   it("accepts money, counts, deltas, and percentages", () => {
