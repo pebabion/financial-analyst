@@ -57,8 +57,10 @@ export function greetingForHour(hour: number): string {
 
 export interface Turn {
   message: Message
-  /** For assistant turns: the work (thinking + tool calls) behind the answer. */
-  steps?: Step[]
+  /** Work completed before this message, such as a textless tool-calling turn. */
+  stepsBefore?: Step[]
+  /** Work initiated by this message, such as tools introduced by a preamble. */
+  stepsAfter?: Step[]
 }
 
 export interface Transcript {
@@ -78,19 +80,20 @@ export function renderableTurns(messages: Message[]): Transcript {
   let steps: Step[] = []
   // Positional ids: the stream is append-only, so turn/step position is a
   // stable identity for React keys even while a step's text is still growing.
-  const stepId = () => `t${turns.length}.s${steps.length}`
   for (const m of messages) {
     if (m.type === "human" && messageText(m)) {
       steps = []
       turns.push({ message: m })
     } else if (m.type === "ai") {
+      const messageSteps: Step[] = []
+      const messageStepId = () => `t${turns.length}.s${steps.length + messageSteps.length}`
       for (const text of thinkingTexts(m)) {
-        steps.push({ id: stepId(), kind: "thinking", text })
+        messageSteps.push({ id: messageStepId(), kind: "thinking", text })
       }
       for (const call of m.tool_calls ?? []) {
         if (call.name) {
-          steps.push({
-            id: stepId(),
+          messageSteps.push({
+            id: messageStepId(),
             kind: "tool",
             text: toolStepLabel(call.name),
             tool: call.name,
@@ -98,8 +101,18 @@ export function renderableTurns(messages: Message[]): Transcript {
         }
       }
       if (messageText(m)) {
-        turns.push({ message: m, steps })
+        turns.push({
+          message: m,
+          // A textless assistant message did this work before the answer.
+          // Preserve the existing plain "Done" marker for direct answers.
+          stepsBefore: steps.length > 0 || messageSteps.length === 0 ? steps : undefined,
+          // Text and tool calls in the same assistant message are a preamble
+          // followed by the work it introduces, so render that work afterward.
+          stepsAfter: messageSteps.length > 0 ? messageSteps : undefined,
+        })
         steps = []
+      } else {
+        steps.push(...messageSteps)
       }
     }
   }
@@ -237,7 +250,8 @@ export function ChatPage() {
 
   const { turns, pendingSteps } = renderableTurns(stream.messages)
   const awaitingReply =
-    stream.isLoading && (turns.length === 0 || turns.at(-1)?.message.type === "human")
+    stream.isLoading &&
+    (pendingSteps.length > 0 || turns.length === 0 || turns.at(-1)?.message.type === "human")
   const hasThread = threadId !== null || turns.length > 0 || stream.isLoading
   const firstName = user?.firstName ?? "there"
   const greeting = greetingForHour(new Date().getHours())
@@ -441,7 +455,7 @@ export function ChatPage() {
             data-testid="chat-messages"
           >
             <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-              {turns.map(({ message: m, steps }, i) =>
+              {turns.map(({ message: m, stepsBefore, stepsAfter }, i) =>
                 m.type === "human" ? (
                   <div
                     key={m.id ?? i}
@@ -456,7 +470,7 @@ export function ChatPage() {
                     data-role="assistant"
                     className="type-body motion-safe:fade-in motion-safe:animate-in motion-safe:duration-300"
                   >
-                    <StepsTimeline steps={steps ?? []} />
+                    {stepsBefore !== undefined && <StepsTimeline steps={stepsBefore} />}
                     <div className="space-y-2.5 [&_a]:underline [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_li]:ml-4 [&_ol]:list-decimal [&_ul]:list-disc">
                       <ReactMarkdown
                         remarkPlugins={[remarkGfm]}
@@ -465,6 +479,17 @@ export function ChatPage() {
                         {messageText(m)}
                       </ReactMarkdown>
                     </div>
+                    {stepsAfter !== undefined && (
+                      <StepsTimeline
+                        className="mt-2"
+                        steps={stepsAfter}
+                        activity={
+                          stream.isLoading && i === turns.length - 1 && pendingSteps.length === 0
+                            ? activityLabel(stream.messages)
+                            : undefined
+                        }
+                      />
+                    )}
                   </div>
                 ),
               )}
