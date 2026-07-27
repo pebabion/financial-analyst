@@ -550,6 +550,11 @@ describe("ChatPage plan gating", () => {
 
     expect(screen.queryByText(/finance assistant is a Pro feature/i)).not.toBeInTheDocument()
     expect(screen.getByTestId("chat-access-loading")).toBeInTheDocument()
+    expect(screen.getByTestId("chat-intro-loading")).toBeInTheDocument()
+    expect(screen.queryByText("What can I help you with today?")).not.toBeInTheDocument()
+    expect(
+      screen.queryByText(/previous conversations are still available/i),
+    ).not.toBeInTheDocument()
     expect(screen.queryByRole("textbox", { name: "Message" })).not.toBeInTheDocument()
   })
 })
@@ -608,6 +613,11 @@ describe("ChatPage bank requirement", () => {
 
     expect(screen.queryByText(/Connect a bank to ask a new question/i)).not.toBeInTheDocument()
     expect(screen.getByTestId("chat-access-loading")).toBeInTheDocument()
+    expect(screen.getByTestId("chat-intro-loading")).toBeInTheDocument()
+    expect(screen.queryByText("What can I help you with today?")).not.toBeInTheDocument()
+    expect(
+      screen.queryByText(/previous conversations are still available/i),
+    ).not.toBeInTheDocument()
     expect(screen.queryByRole("textbox", { name: "Message" })).not.toBeInTheDocument()
   })
 })

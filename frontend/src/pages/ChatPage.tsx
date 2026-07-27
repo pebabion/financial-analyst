@@ -157,6 +157,7 @@ export function ChatPage() {
   const accountsLoaded = isPro && !accountsLoading && accounts !== null
   const hasAccounts = (accounts?.length ?? 0) > 0
   const canStartRun = entitlementsLoaded && isPro && accountsLoaded && hasAccounts
+  const accessLoading = !entitlementsLoaded || (isPro && !accountsError && !accountsLoaded)
   const client = useMemo(() => createAgentClient(getToken), [getToken])
   // The active thread lives in the URL (?thread=<id>) so a refresh or a
   // shared link reopens the same conversation instead of the home screen.
@@ -301,7 +302,7 @@ export function ChatPage() {
   // gated, because submitting a new run is the operation that incurs model and
   // search cost. A loading gate also prevents a usable composer from flashing
   // before the plan/account decision is known.
-  const runGate = !entitlementsLoaded ? (
+  const runGate = accessLoading ? (
     <div
       className="flex flex-col gap-3 rounded-xl border border-dashed px-6 py-8"
       data-testid="chat-access-loading"
@@ -324,15 +325,6 @@ export function ChatPage() {
       <Button variant="outline" className="mt-5" onClick={() => void refetchAccounts()}>
         Try again
       </Button>
-    </div>
-  ) : !accountsLoaded ? (
-    <div
-      className="flex flex-col gap-3 rounded-xl border border-dashed px-6 py-8"
-      data-testid="chat-access-loading"
-    >
-      <Skeleton className="h-5 w-48" />
-      <Skeleton className="h-4 w-full max-w-md" />
-      <Skeleton className="h-9 w-32" />
     </div>
   ) : !hasAccounts ? (
     <div className="flex flex-col items-center rounded-xl border border-dashed px-6 py-8 text-center">
@@ -405,11 +397,18 @@ export function ChatPage() {
             <h1 className="type-display">
               {greeting}, {firstName}
             </h1>
-            <p className="mt-2 type-title font-normal text-muted-foreground">
-              {canStartRun
-                ? "What can I help you with today?"
-                : "Your previous conversations are still available."}
-            </p>
+            {accessLoading ? (
+              <Skeleton
+                className="mx-auto mt-2 h-7 w-72 max-w-full"
+                data-testid="chat-intro-loading"
+              />
+            ) : (
+              <p className="mt-2 type-title font-normal text-muted-foreground">
+                {canStartRun
+                  ? "What can I help you with today?"
+                  : "Your previous conversations are still available."}
+              </p>
+            )}
           </div>
           <div className="w-full max-w-2xl">
             {composerOrGate}
