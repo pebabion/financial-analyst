@@ -93,6 +93,22 @@ const WORKED_TRANSCRIPT: Message[] = [
   { id: "4", type: "ai", content: "Here's the breakdown." },
 ]
 
+/** A tool-calling turn whose visible text introduces the work it starts. */
+const PREAMBLE_TRANSCRIPT: Message[] = [
+  { id: "1", type: "human", content: "Summarize my spending." },
+  {
+    id: "2",
+    type: "ai",
+    content: [
+      { type: "thinking", thinking: "I should inspect the available date range." },
+      { type: "text", text: "I'll orient myself first, then dig into your spending." },
+    ],
+    tool_calls: [{ name: "execute_postgres_sql_query", args: {}, id: "c1" }],
+  },
+  { id: "3", type: "tool", content: '{"rows": []}', tool_call_id: "c1" },
+  { id: "4", type: "ai", content: "Here's what I found." },
+]
+
 function aThread(id = "t1", updatedAt = new Date().toISOString()) {
   return {
     thread_id: id,
@@ -114,7 +130,7 @@ describe("renderableTurns", () => {
   it("folds thinking and tool calls into the answer's steps", () => {
     const { turns, pendingSteps } = renderableTurns(WORKED_TRANSCRIPT)
     expect(turns).toHaveLength(2)
-    expect(turns[1].steps).toEqual([
+    expect(turns[1].stepsBefore).toEqual([
       { id: "t1.s0", kind: "thinking", text: "I should total June by account." },
       {
         id: "t1.s1",
@@ -129,7 +145,26 @@ describe("renderableTurns", () => {
         tool: "execute_postgres_sql_query",
       },
     ])
+    expect(turns[1].stepsAfter).toBeUndefined()
     expect(pendingSteps).toEqual([])
+  })
+
+  it("places work introduced by a preamble after that preamble", () => {
+    const { turns } = renderableTurns(PREAMBLE_TRANSCRIPT)
+    expect(turns[1].stepsBefore).toBeUndefined()
+    expect(turns[1].stepsAfter).toEqual([
+      {
+        id: "t1.s0",
+        kind: "thinking",
+        text: "I should inspect the available date range.",
+      },
+      {
+        id: "t1.s1",
+        kind: "tool",
+        text: "Querying your financial data",
+        tool: "execute_postgres_sql_query",
+      },
+    ])
   })
 
   it("returns in-flight work as pendingSteps until the answer lands", () => {
@@ -144,7 +179,7 @@ describe("renderableTurns", () => {
       { id: "5", type: "human", content: "and May?" },
       { id: "6", type: "ai", content: "May was quieter." },
     ])
-    expect(turns[3].steps).toEqual([])
+    expect(turns[3].stepsBefore).toEqual([])
   })
 })
 
@@ -290,6 +325,10 @@ describe("ChatPage", () => {
     const thread = screen.getByTestId("chat-messages")
     expect(within(thread).getByText("Here's the breakdown.")).toBeInTheDocument()
     const disclosure = within(thread).getByRole("button", { name: /Done · 2 queries/ })
+    const answer = within(thread).getByText("Here's the breakdown.")
+    expect(
+      disclosure.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
     expect(disclosure).toHaveAttribute("aria-expanded", "false")
     // Steps stay mounted (the collapse animates) but are hidden from
     // assistive tech and visually collapsed until expanded.
@@ -302,6 +341,22 @@ describe("ChatPage", () => {
     expect(body).toHaveAttribute("data-state", "open")
     expect(within(thread).getByText("I should total June by account.")).toBeInTheDocument()
     expect(within(thread).getAllByText("Querying your financial data")).toHaveLength(2)
+  })
+
+  it("renders a preamble before the action group it introduces", async () => {
+    mockUseStream.mockReturnValue(streamStub({ messages: PREAMBLE_TRANSCRIPT }))
+    renderPage()
+
+    const preamble = screen.getByText("I'll orient myself first, then dig into your spending.")
+    const assistantTurn = preamble.closest('[data-role="assistant"]')
+    expect(assistantTurn).not.toBeNull()
+    const disclosure = within(assistantTurn as HTMLElement).getByRole("button", {
+      name: /Done · 1 query/,
+    })
+    expect(
+      preamble.compareDocumentPosition(disclosure) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    await waitFor(() => expect(mockSearch).toHaveBeenCalled())
   })
 
   it("shows plain Done for answers without tool work", async () => {
