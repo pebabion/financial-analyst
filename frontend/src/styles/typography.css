@@ -2,26 +2,50 @@
  * Typography scale — named type styles exposed as Tailwind utilities.
  * Prefer these over ad-hoc `text-xl font-semibold` combinations so headings
  * stay consistent. Usage: <h1 class="type-title">…</h1>
+ *
+ * The scale steps 40 / 30 / 24 / 18 / 16 / 14 / 14 / 12 / 11. Two of those
+ * steps exist to close gaps that made everything read as either a banner or
+ * fine print: `type-headline` (30) for page heroes, and `type-body-lg` (16)
+ * for anything meant to be *read* rather than scanned — chat prose, empty-state
+ * copy. `type-display` is reserved for money figures.
  * ───────────────────────────────────────────────────────────────────────── */
 
+/* Hero money figures — the one number a screen is about. */
 @utility type-display {
-  font-size: 2.25rem; /* 36px */
-  line-height: 2.5rem;
+  font-size: 2.5rem; /* 40px */
+  line-height: 2.75rem;
+  letter-spacing: -0.025em;
+  font-weight: 580;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Page-level hero text (the chat greeting, marketing lines). */
+@utility type-headline {
+  font-size: 1.875rem; /* 30px */
+  line-height: 2.25rem;
   letter-spacing: -0.02em;
-  font-weight: 540;
+  font-weight: 550;
 }
 
 @utility type-title {
   font-size: 1.5rem; /* 24px */
   line-height: 2rem;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
   font-weight: 550;
 }
 
 @utility type-heading {
   font-size: 1.125rem; /* 18px */
   line-height: 1.75rem;
+  letter-spacing: -0.005em;
   font-weight: 560;
+}
+
+/* Reading text — prose the user actually reads, not dense UI. */
+@utility type-body-lg {
+  font-size: 1rem; /* 16px */
+  line-height: 1.625rem;
+  font-weight: 400;
 }
 
 @utility type-body {
@@ -39,6 +63,16 @@
 @utility type-caption {
   font-size: 0.75rem; /* 12px */
   line-height: 1rem;
+  color: var(--muted-foreground);
+}
+
+/* Section labels above a group: rail group headers, stat-card labels. */
+@utility type-eyebrow {
+  font-size: 0.6875rem; /* 11px */
+  line-height: 1rem;
+  letter-spacing: 0.06em;
+  font-weight: 560;
+  text-transform: uppercase;
   color: var(--muted-foreground);
 }
 

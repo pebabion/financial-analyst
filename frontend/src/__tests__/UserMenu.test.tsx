@@ -61,14 +61,8 @@ describe("UserMenu", () => {
     mockSignOut.mockReset()
   })
 
-  it("shows the user identity", () => {
+  it("shows the user identity as a full-width rail row", () => {
     render(<UserMenu />)
-    expect(screen.getByText("Test User")).toBeInTheDocument()
-    expect(screen.getByText("test@example.com")).toBeInTheDocument()
-  })
-
-  it("renders a full-width identity row in the rail variant", () => {
-    render(<UserMenu variant="rail" />)
     // Name/email appear in both the trigger row and the dropdown content.
     expect(screen.getAllByText("Test User").length).toBeGreaterThanOrEqual(2)
     expect(screen.getAllByText("test@example.com").length).toBeGreaterThanOrEqual(2)
@@ -78,8 +72,9 @@ describe("UserMenu", () => {
     mockUser = null
     render(<UserMenu />)
     // Name falls back to "User"; missing email renders nothing extra.
-    expect(screen.getByText("User")).toBeInTheDocument()
+    expect(screen.getAllByText("User").length).toBeGreaterThanOrEqual(1)
     expect(screen.getByRole("img", { name: "User" })).toBeInTheDocument()
+    expect(screen.queryByText("test@example.com")).not.toBeInTheDocument()
   })
 
   it("navigates to Settings and Subscription", async () => {

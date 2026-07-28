@@ -9,10 +9,11 @@ import {
   formatTooltipNumber,
   legendText,
   parseChartSpec,
+  pieSlices,
 } from "@/components/chat/ChartBlock"
 import { toolActivityLabel, toolStepLabel } from "@/components/chat/StepsTimeline"
 import { isNumericText, TableCard } from "@/components/chat/TableCard"
-import { groupThreads } from "@/components/chat/ThreadRail"
+import { groupThreads } from "@/components/chat/ThreadList"
 
 describe("finance agent tool labels", () => {
   it("presents both exposed tools with user-facing labels", () => {
@@ -220,5 +221,35 @@ describe("formatTooltipNumber and legendText", () => {
   it("legend entries reuse axis-label formatting", () => {
     render(legendText("2026-04"))
     expect(screen.getByText("Apr 2026")).toBeInTheDocument()
+  })
+})
+
+describe("pieSlices", () => {
+  const spec = (n: number) => ({
+    type: "pie" as const,
+    xKey: "category",
+    series: [{ key: "total" }],
+    data: Array.from({ length: n }, (_, i) => ({ category: `c${i}`, total: (i + 1) * 10 })),
+  })
+
+  it("passes small specs through untouched", () => {
+    expect(pieSlices(spec(5))).toHaveLength(5)
+  })
+
+  it("folds the surplus into one Other slice rather than dropping rows", () => {
+    // A pie's categories ARE its rows, so truncating would silently lose data
+    // and stop the slices adding up. Only five colour slots are validated, so
+    // the tail collapses into a single labelled slice.
+    const slices = pieSlices(spec(8))
+    expect(slices).toHaveLength(5)
+    expect(slices.at(-1)).toEqual({ category: "Other (4)", total: 10 + 20 + 30 + 40 })
+    // Total is preserved.
+    const total = slices.reduce((sum, r) => sum + Number(r.total), 0)
+    expect(total).toBe(360)
+  })
+
+  it("keeps the largest slices, ranked", () => {
+    const slices = pieSlices(spec(8))
+    expect(slices.slice(0, 4).map((r) => r.category)).toEqual(["c7", "c6", "c5", "c4"])
   })
 })

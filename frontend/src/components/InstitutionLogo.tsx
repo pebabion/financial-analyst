@@ -1,13 +1,5 @@
 import { cn } from "@/lib/utils"
 
-/**
- * Filename marker for artwork that already includes its own background — a
- * solid card or badge rather than a bare glyph. Those bleed to the tile edges;
- * a bare glyph gets padding. `american-express-full.svg` serves "American
- * Express".
- */
-const FULL_BLEED_SUFFIX = "-full"
-
 // Bundled SVGs in src/assets/bank-logos/, keyed by slug (filename without .svg).
 // Drop a new `<slug>.svg` in that folder and it's picked up automatically.
 const logoUrls = import.meta.glob("../assets/bank-logos/*.svg", {
@@ -16,20 +8,11 @@ const logoUrls = import.meta.glob("../assets/bank-logos/*.svg", {
   import: "default",
 }) as Record<string, string>
 
-interface Logo {
-  url: string
-  /** Artwork carries its own background (Amex's card), so it fills the tile. */
-  fullBleed: boolean
-}
-
-const logosBySlug: Record<string, Logo> = {}
+const logosBySlug: Record<string, string> = {}
 for (const [path, url] of Object.entries(logoUrls)) {
-  // ".../american-express-full.svg" -> "american-express", fullBleed
+  // ".../american-express.svg" -> "american-express"
   const file = path.slice(path.lastIndexOf("/") + 1)
-  const name = file.slice(0, -".svg".length)
-  const fullBleed = name.endsWith(FULL_BLEED_SUFFIX)
-  const slug = fullBleed ? name.slice(0, -FULL_BLEED_SUFFIX.length) : name
-  logosBySlug[slug] = { url, fullBleed }
+  logosBySlug[file.slice(0, -".svg".length)] = url
 }
 
 /** "American Express" -> "american-express" */
@@ -67,19 +50,21 @@ interface InstitutionLogoProps {
  * fill, so an `<img>` renders them black and they vanish on a dark background —
  * CSS can't reach inside an image. Masking takes only the shape and colours it
  * from the theme, so the tile reads in both light and dark mode.
+ *
+ * Every mark is drawn `contain`, inside padding. There used to be a "full
+ * bleed" mode for artwork carrying its own background, drawn `cover` and
+ * overscanned — but a mask discards colour, so such artwork resolved to a
+ * single solid shape filling the tile. Amex rendered as a plain white square.
+ * Masking and self-coloured artwork are mutually exclusive; the mask wins.
  */
 export function InstitutionLogo({ name, className }: InstitutionLogoProps) {
-  const logo = logosBySlug[slugify(name)]
+  const url = logosBySlug[slugify(name)]
 
-  if (logo) {
-    const { url, fullBleed } = logo
+  if (url) {
     return (
       <div
         className={cn(
-          "flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-background text-foreground",
-          // A card-shaped mark fills the tile — padding would leave its square
-          // corners floating inside the rounded border. A glyph gets room.
-          fullBleed ? "p-0" : "p-1",
+          "flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-background p-1 text-foreground",
           className,
         )}
       >
@@ -87,16 +72,14 @@ export function InstitutionLogo({ name, className }: InstitutionLogoProps) {
           role="img"
           aria-label={name}
           data-logo-src={url}
-          // The Amex card stops a hair short of its viewBox; the overscan keeps
-          // a transparent hairline off the tile edge.
-          className={cn("size-full bg-current", fullBleed && "scale-105")}
+          className="size-full bg-current"
           style={{
             maskImage: `url(${url})`,
-            maskSize: fullBleed ? "cover" : "contain",
+            maskSize: "contain",
             maskRepeat: "no-repeat",
             maskPosition: "center",
             WebkitMaskImage: `url(${url})`,
-            WebkitMaskSize: fullBleed ? "cover" : "contain",
+            WebkitMaskSize: "contain",
             WebkitMaskRepeat: "no-repeat",
             WebkitMaskPosition: "center",
           }}

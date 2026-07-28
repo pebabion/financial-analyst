@@ -14,25 +14,28 @@ test.describe("Mobile", () => {
     expect(overflow).toBeLessThanOrEqual(0)
   })
 
-  test("history drawer opens even when the composer is gated", async ({ page }) => {
-    // The thread rail is hidden on phones — history lives in the drawer.
-    await expect(page.getByTestId("thread-rail")).toBeHidden()
-    await page.getByRole("button", { name: "Chat history" }).click()
-    await expect(page.getByTestId("thread-rail-sheet")).toBeVisible()
-    await expect(page.getByTestId("thread-rail-sheet").getByText("Chats")).toBeVisible()
+  test("the rail opens as a drawer even when the composer is gated", async ({ page }) => {
+    // One rail, off-canvas on phones: the shell owns the drawer, so both
+    // modules reach their rail section through the same control.
+    await expect(page.getByTestId("thread-list")).toBeHidden()
+    await page.getByRole("button", { name: "Open navigation" }).click()
+
+    const threads = page.getByTestId("thread-list")
+    await expect(threads).toBeVisible()
+    await expect(threads.getByText("Chats")).toBeVisible()
+    // Module navigation lives above the contextual section, not below it.
+    await expect(page.getByRole("link", { name: "Accounts" })).toBeVisible()
 
     // Esc dismisses the drawer.
     await page.keyboard.press("Escape")
-    await expect(page.getByTestId("thread-rail-sheet")).toBeHidden()
+    await expect(page.getByTestId("thread-list")).toBeHidden()
   })
 
-  test("accounts module reaches its rail through the same drawer pattern", async ({ page }) => {
+  test("the accounts module reaches its rail section through the same drawer", async ({ page }) => {
     await page.goto("/accounts")
-    await expect(page.getByTestId("account-rail")).toBeHidden()
-    await page.getByRole("button", { name: "Account list" }).click()
-    const sheet = page.getByTestId("account-rail-sheet")
-    await expect(sheet).toBeVisible()
-    // The module switcher travels with the rail, so Chat stays one tap away.
-    await expect(sheet.getByRole("link", { name: "Chat" })).toBeVisible()
+    await expect(page.getByTestId("account-list")).toBeHidden()
+    await page.getByRole("button", { name: "Open navigation" }).click()
+    await expect(page.getByTestId("account-list")).toBeVisible()
+    await expect(page.getByRole("link", { name: "Chat" })).toBeVisible()
   })
 })

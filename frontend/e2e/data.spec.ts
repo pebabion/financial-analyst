@@ -18,9 +18,9 @@ test.describe("Seeded banking data", () => {
   test("accounts module shows the seeded account, balance, and transactions", async ({ page }) => {
     await page.goto("/accounts")
 
-    // Rail rows are buttons ("<name> ···· <last_four>"); select ours
+    // Rail rows are buttons (name, then "<type> ···· <last_four>"); select ours
     // explicitly rather than relying on the first-account fallback.
-    const account = page.getByTestId("account-rail").getByRole("button", { name: /E2E Checking/ })
+    const account = page.getByTestId("account-list").getByRole("button", { name: /E2E Checking/ })
     await expect(account).toBeVisible()
     await account.click()
 

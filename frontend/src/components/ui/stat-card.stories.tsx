@@ -4,22 +4,30 @@ import { StatCard } from "./stat-card"
 const meta = {
   title: "UI/StatCard",
   component: StatCard,
-  args: { label: "Total balance", value: "$12,345.67" },
+  args: { label: "Cash", value: "$117,955.78" },
 } satisfies Meta<typeof StatCard>
 
 export default meta
 type Story = StoryObj<typeof meta>
 
 export const Default: Story = {}
-export const Change: Story = { args: { label: "Month change", value: "-$420.00" } }
 
-export const Grid: Story = {
+export const WithHint: Story = { args: { hint: "5 accounts" } }
+
+/**
+ * Tone is for values whose *sign* is the point. A balance is not a delta —
+ * colouring every figure is what makes green stop meaning anything.
+ */
+export const Tones: Story = {
   render: () => (
-    <div className="grid grid-cols-2 gap-4">
-      <StatCard label="Total balance" value="$12,345.67" />
-      <StatCard label="Available" value="$11,900.00" />
-      <StatCard label="Accounts" value="3" />
-      <StatCard label="Month change" value="+$1,204.10" />
+    <div className="grid gap-4 sm:grid-cols-3">
+      <StatCard label="Cash" value="$117,955.78" hint="5 accounts" />
+      <StatCard label="Owed on cards" value="$10,818.55" hint="3 cards" />
+      <StatCard label="Net" value="-$1,215.50" hint="Cash minus cards" tone="negative" />
     </div>
   ),
+}
+
+export const MonthChange: Story = {
+  args: { label: "Month change", value: "+$1,204.10", tone: "positive" },
 }

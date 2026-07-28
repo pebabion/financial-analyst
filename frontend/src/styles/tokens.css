@@ -2,6 +2,14 @@
  * Semantic tokens — role-based values consumed by components and by the
  * @theme bridge in index.css. Built on top of primitives.css.
  * This is the layer you reference in components (bg-card, text-positive, …).
+ *
+ * Surfaces form a deliberate elevation ladder. In dark mode the sidebar is
+ * *lighter* than the canvas so the rail reads as a panel rather than as text
+ * floating in a void; in light mode it is slightly darker, for the same
+ * reason. Never give the rail the same value as --background.
+ *
+ *   dark    background 0.145  <  sidebar 0.202  <  card 0.205  <  popover 0.225
+ *   light   sidebar 0.985     <  background 1   =  card 1      =  popover 1
  * ───────────────────────────────────────────────────────────────────────── */
 :root {
   --background: oklch(1 0 0);
@@ -10,32 +18,47 @@
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
+
+  /* Brand — deep green. --primary is the brand: one accent, spent on
+   * selection, primary actions, and focus. --brand-subtle/-emphasis are its
+   * tint and shade for washes and hovers. */
+  --brand: var(--brand-700);
+  --brand-foreground: oklch(0.99 0.004 158);
+  --brand-subtle: var(--brand-50);
+  --brand-subtle-foreground: var(--brand-800);
+  --brand-emphasis: var(--brand-800);
+  --primary: var(--brand-700);
+  --primary-foreground: oklch(0.99 0.004 158);
+
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  --muted-foreground: oklch(0.516 0 0);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
   --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.809 0.105 251.813);
-  --chart-2: oklch(0.623 0.214 259.815);
-  --chart-3: oklch(0.546 0.245 262.881);
-  --chart-4: oklch(0.488 0.243 264.376);
-  --chart-5: oklch(0.424 0.199 265.638);
+  --input: oklch(0.905 0 0);
+  --ring: var(--brand-500);
+
+  /* Categorical series — assign in slot order, never cycle. */
+  --chart-1: var(--series-green);
+  --chart-2: var(--series-blue);
+  --chart-3: var(--series-gold);
+  --chart-4: var(--series-violet);
+  --chart-5: var(--series-teal);
+
   --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
+
+  /* Rail — a real surface, not a hairline. */
+  --sidebar: oklch(0.985 0.002 158);
   --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar-primary: var(--brand-700);
+  --sidebar-primary-foreground: oklch(0.99 0.004 158);
+  --sidebar-accent: var(--brand-50);
+  --sidebar-accent-foreground: var(--brand-800);
+  --sidebar-border: oklch(0.906 0.003 158);
+  --sidebar-ring: var(--brand-500);
 
   /* Finance semantics — gains, losses, caution */
   --positive: var(--green-500);
@@ -47,6 +70,7 @@
 
   /* Elevation */
   --shadow-card: 0 1px 2px 0 oklch(0 0 0 / 0.05);
+  --shadow-raised: 0 1px 3px 0 oklch(0 0 0 / 0.08), 0 4px 12px -4px oklch(0 0 0 / 0.06);
   --shadow-popover: 0 4px 12px -2px oklch(0 0 0 / 0.12);
 }
 
@@ -55,33 +79,45 @@
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);
   --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
+  --popover: oklch(0.225 0 0);
   --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
+
+  /* Brand on dark: a mid-deep green carrying near-black text. Brighter steps
+   * read as "gain"; darker ones disappear against the canvas. */
+  --brand: var(--brand-500);
+  --brand-foreground: var(--brand-950);
+  --brand-subtle: oklch(0.28 0.042 158);
+  --brand-subtle-foreground: var(--brand-200);
+  --brand-emphasis: var(--brand-400);
+  --primary: var(--brand-500);
+  --primary-foreground: var(--brand-950);
+
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
+  --muted-foreground: oklch(0.715 0 0);
   --accent: oklch(0.269 0 0);
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.809 0.105 251.813);
-  --chart-2: oklch(0.623 0.214 259.815);
-  --chart-3: oklch(0.546 0.245 262.881);
-  --chart-4: oklch(0.488 0.243 264.376);
-  --chart-5: oklch(0.424 0.199 265.638);
-  --sidebar: oklch(0.205 0 0);
+  --border: oklch(1 0 0 / 12%);
+  --input: oklch(1 0 0 / 17%);
+  --ring: var(--brand-400);
+
+  --chart-1: var(--series-green-dark);
+  --chart-2: var(--series-blue-dark);
+  --chart-3: var(--series-gold-dark);
+  --chart-4: var(--series-violet-dark);
+  --chart-5: var(--series-teal-dark);
+
+  /* Lighter than the canvas: the rail is a panel you can see the edge of. */
+  --sidebar: oklch(0.202 0.004 158);
   --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --sidebar-primary: var(--brand-400);
+  --sidebar-primary-foreground: var(--brand-950);
+  --sidebar-accent: oklch(0.29 0.038 158);
+  --sidebar-accent-foreground: var(--brand-100);
+  --sidebar-border: oklch(1 0 0 / 9%);
+  --sidebar-ring: var(--brand-400);
 
   /* Finance semantics — brighter on dark for contrast */
   --positive: var(--green-400);
@@ -93,5 +129,6 @@
 
   /* Elevation */
   --shadow-card: 0 1px 2px 0 oklch(0 0 0 / 0.3);
+  --shadow-raised: 0 1px 3px 0 oklch(0 0 0 / 0.4), 0 4px 12px -4px oklch(0 0 0 / 0.3);
   --shadow-popover: 0 4px 12px -2px oklch(0 0 0 / 0.5);
 }

@@ -29,6 +29,33 @@ index.css       → imports the above, then @theme bridges semantics → utiliti
   Tailwind utility namespace, so `--color-positive` becomes `bg-positive` /
   `text-positive`, `--shadow-card` becomes `shadow-card`, etc.
 
+### Brand
+
+The brand is a deep green (`--brand-*`, hue 158). There is exactly **one**
+accent, wired through `--primary`, and it is spent on *interaction*: rail
+selection, primary buttons, focus rings, links, and the mark. It is deliberately
+lower-chroma than the gain/loss hues.
+
+**Brand fills; gains and losses colour numerals.** A green brand in a finance app
+only works if those two jobs never share a surface — the moment an accent block
+sits next to a figure, the accent reads as "this went up". Chat's user bubble is a
+neutral card for exactly this reason, and `StatCard`'s `tone` is reserved for
+values whose *sign* is the point (a delta), never for a balance.
+
+### Surfaces
+
+Surfaces form an elevation ladder, and the rail must never share `--background`:
+
+```
+dark    background 0.145  <  sidebar 0.202  <  card 0.205  <  popover 0.225
+light   sidebar 0.985     <  background 1   =  card 1      =  popover 1
+```
+
+A rail with the canvas's own value reads as text floating in a void rather than a
+panel — that, plus navigation ordering, is most of what made the app feel
+unstructured before. `bg-card` + `border` + `shadow-card` is the one panel
+treatment; use `Card` rather than re-rolling it.
+
 ### Dark mode
 
 Dark values live under `.dark` in `tokens.css`. `ThemeProvider`
@@ -89,14 +116,97 @@ transition property utility:
 
 Use the named scale instead of ad-hoc `text-2xl font-semibold`:
 
-| Utility | Use for |
-|---|---|
-| `type-display` | hero / page-level numbers |
-| `type-title` | page titles (h1) |
-| `type-heading` | section/card headings |
-| `type-body` | default body text |
-| `type-label` | form labels, dense UI |
-| `type-caption` | secondary/muted helper text |
+| Utility | Size | Use for |
+|---|---|---|
+| `type-display` | 40 | hero money figures — the one number a screen is about |
+| `type-headline` | 30 | page-level hero text (the chat greeting) |
+| `type-title` | 24 | page titles |
+| `type-heading` | 18 | section / card / page-header headings |
+| `type-body-lg` | 16 | reading text — chat prose, empty-state copy |
+| `type-body` | 14 | dense UI body |
+| `type-label` | 14 | form labels, emphasised dense UI |
+| `type-caption` | 12 | secondary/muted helper text |
+| `type-eyebrow` | 11 | uppercase section labels above a group |
+
+`type-body-lg` and `type-headline` exist to close gaps that made everything read
+as either a banner or fine print: before them the scale jumped 36 → 24 → 14, so
+chat prose was set at the same size as a table cell. Prose that is *read* gets
+`type-body-lg`; UI that is *scanned* gets `type-body`.
+
+## Shell, rails, and pages
+
+The app has **one** navigation surface and **one** scroll owner per page. Both
+were previously per-page, which is why Chat, Accounts, and Settings each looked
+like a different product.
+
+```
+AppShell (components/shell/AppShell.tsx)
+├── AppSidebar          the only nav: mark → modules → contextual → hub → account
+│   └── <rail slot>     filled by the open page, via portal
+└── SidebarInset
+    ├── MobileBar       isMobile only — opens the rail as a drawer
+    └── <Outlet/>       the routed page
+```
+
+**Rail ordering is load-bearing.** Identity, then where you can go, then what's
+inside where you are, then who you are. The previous rail pinned Chat/Accounts to
+the *bottom*, under a scrolling list of thread titles — primary navigation below
+secondary content, which leaves the eye with no anchor. Don't reintroduce that.
+
+### A page's rail section
+
+A page contributes rail content by rendering `<RailSection>`, which portals into
+the shell. Wrap the content in `RailGroup` (eyebrow label, at most one action, its
+own scroll):
+
+```tsx
+<RailSection>
+  <RailGroup label="Chats" testId="thread-list" action={<SidebarGroupAction …/>}>
+    …
+  </RailGroup>
+</RailSection>
+```
+
+A portal rather than a context holding JSX: portalled children re-render inside
+the *page's* render pass, so a streaming token doesn't re-render the shell. In
+unit tests, wrap the page in `ShellHarness` (`src/__tests__/shellHarness.tsx`) —
+a bare page renders no rail at all.
+
+### Page frame
+
+`Page` / `PageHeader` / `PageScroll` (`components/Page.tsx`) own height, the page
+header, and the single scroll container. Width is named by what the content is
+*for*:
+
+| Width | Max | Use for |
+|---|---|---|
+| `data` | 88rem | dashboards, tables — fills the canvas |
+| `prose` | 3xl | reading text |
+| `form` | 3xl | settings |
+
+Capping a data module at `prose` is what left Accounts as a narrow strip floating
+mid-canvas with the rail orphaned at the far left. Reading text needs a measure;
+data does not.
+
+Every module gets a `PageHeader`, so the subject of the screen is never
+ambiguous — Accounts used to open with portfolio totals and no page title, which
+left the first heading on screen belonging to something two levels down.
+
+## Charts
+
+Chart colour is a **validated set**, not a preference. The five categorical slots
+(`--chart-1…5`, from `--series-*` primitives) were checked against both surfaces
+for lightness band, chroma floor, CVD separation, normal-vision separation, and
+contrast. Slot 1 is the brand green so single-series figures stay on-brand.
+
+Rules that follow from the set being validated:
+
+- **Assign in slot order; never cycle.** A sixth series repainted as slot 1 is
+  indistinguishable from it. `ChartBlock` truncates past five and says so; pie
+  folds the surplus into one `Other` slice so the total still adds up.
+- **Re-validate before changing any `--series-*` value** — don't eyeball ΔE.
+- Thin marks, recessive grid, a legend whenever there are ≥ 2 series, and text in
+  text tokens rather than the series colour.
 
 ## Component conventions
 
