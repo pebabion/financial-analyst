@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -12,12 +12,21 @@ vi.mock("@/hooks/useEntitlements", () => ({
 
 vi.mock("@clerk/clerk-react", () => ({
   useAuth: () => ({ getToken: mockGetToken }),
+  // The rail footer carries the account menu.
+  useUser: () => ({
+    user: {
+      fullName: "Test User",
+      imageUrl: "https://example.com/avatar.png",
+      primaryEmailAddress: { emailAddress: "test@example.com" },
+    },
+  }),
+  useClerk: () => ({ signOut: vi.fn() }),
 }))
 
 const mockFetch = vi.fn()
 global.fetch = mockFetch
 
-import { DashboardPage } from "@/pages/DashboardPage"
+import { AccountsPage } from "@/pages/AccountsPage"
 
 const mockAccounts = [
   {
@@ -73,19 +82,48 @@ const mockTransactions = [
   },
 ]
 
+const mockCardTransactions = [
+  {
+    id: "txn_2",
+    account_id: "acc_2",
+    date: "2026-03-02",
+    description: "Airline Ticket",
+    amount: "-320.00",
+    status: "posted",
+    type: "card_payment",
+    category: "travel",
+    details: { processing_status: "complete", category: "travel" },
+  },
+]
+
 function jsonRes(data: unknown) {
   return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(data) })
 }
 
-function renderPage() {
+function seedAccounts() {
+  mockFetch.mockImplementation((url: string) => {
+    if (url.includes("/acc_2/transactions")) return jsonRes(mockCardTransactions)
+    if (url.includes("/transactions")) return jsonRes(mockTransactions)
+    if (url.includes("/banking/balances")) return jsonRes(mockBalances)
+    if (url.includes("/banking/accounts")) return jsonRes(mockAccounts)
+    return jsonRes([])
+  })
+}
+
+function renderPage(path = "/accounts") {
   return render(
-    <MemoryRouter>
-      <DashboardPage />
+    <MemoryRouter initialEntries={[path]}>
+      <AccountsPage />
     </MemoryRouter>,
   )
 }
 
-describe("DashboardPage", () => {
+/** The open account's name, as shown by the main pane (not the rail). */
+function openAccountHeading() {
+  return screen.getByRole("heading", { level: 1 })
+}
+
+describe("AccountsPage", () => {
   beforeEach(() => {
     resetEntitlements()
     mockFetch.mockReset()
@@ -98,50 +136,78 @@ describe("DashboardPage", () => {
     expect(screen.queryByText(/loading/i)).not.toBeInTheDocument()
   })
 
-  it("renders grouped accounts, cash/card summary, and auto-selects the first account", async () => {
-    mockFetch.mockImplementation((url: string) => {
-      if (url.includes("/transactions")) return jsonRes(mockTransactions)
-      if (url.includes("/banking/balances")) return jsonRes(mockBalances)
-      if (url.includes("/banking/accounts")) return jsonRes(mockAccounts)
-      return jsonRes([])
-    })
-
+  it("renders the account rail, cash/card summary, and opens the first account", async () => {
+    seedAccounts()
     renderPage()
 
+    const rail = await screen.findByTestId("account-rail")
     await waitFor(() => {
-      expect(screen.getByText("Everyday Checking")).toBeInTheDocument()
+      expect(within(rail).getByText("Everyday Checking")).toBeInTheDocument()
     })
 
-    // Institution group headers.
-    expect(screen.getByText("Chase")).toBeInTheDocument()
-    expect(screen.getByText("American Express")).toBeInTheDocument()
+    // Institution group headers live in the rail.
+    expect(within(rail).getByText("Chase")).toBeInTheDocument()
+    expect(within(rail).getByText("American Express")).toBeInTheDocument()
+    expect(within(rail).getByRole("button", { name: /Everyday Checking/ })).toHaveAttribute(
+      "aria-current",
+      "true",
+    )
 
     // Honest cash/card split in the summary tiles.
     expect(screen.getByText("Cash")).toBeInTheDocument()
     expect(screen.getByText("Card balances")).toBeInTheDocument()
 
-    // First account is auto-selected, so its transactions load without a click.
+    // The first account is open by default, so transactions load without a click.
     await waitFor(() => {
       expect(screen.getByText("Coffee Shop")).toBeInTheDocument()
     })
+    expect(openAccountHeading()).toHaveTextContent("Everyday Checking")
     expect(screen.getByText(/Available/)).toBeInTheDocument()
     expect(screen.getByText(/Updated/)).toHaveTextContent("3/2/2026")
   })
 
-  it("shows an empty state with a connect link when there are no accounts", async () => {
-    mockFetch.mockImplementation((url: string) => {
-      if (url.includes("/banking/balances")) return jsonRes([])
-      if (url.includes("/banking/accounts")) return jsonRes([])
-      return jsonRes([])
-    })
+  it("opens the account named in the URL", async () => {
+    seedAccounts()
+    renderPage("/accounts?account=acc_2")
 
+    await waitFor(() => expect(openAccountHeading()).toHaveTextContent("Platinum Card"))
+    expect(await screen.findByText("Airline Ticket")).toBeInTheDocument()
+  })
+
+  it("falls back to the first account when the URL names an unknown one", async () => {
+    seedAccounts()
+    renderPage("/accounts?account=acc_gone")
+
+    await waitFor(() => expect(openAccountHeading()).toHaveTextContent("Everyday Checking"))
+  })
+
+  it("switches accounts from the rail", async () => {
+    seedAccounts()
+    renderPage()
+
+    const rail = await screen.findByTestId("account-rail")
+    await waitFor(() => {
+      expect(within(rail).getByRole("button", { name: /Platinum Card/ })).toBeInTheDocument()
+    })
+    await userEvent.click(within(rail).getByRole("button", { name: /Platinum Card/ }))
+
+    await waitFor(() => expect(openAccountHeading()).toHaveTextContent("Platinum Card"))
+    expect(await screen.findByText("Airline Ticket")).toBeInTheDocument()
+  })
+
+  it("shows an empty state with a connect link when there are no accounts", async () => {
+    mockFetch.mockImplementation(() => jsonRes([]))
     renderPage()
 
     await waitFor(() => {
       expect(screen.getByText(/No accounts yet/)).toBeInTheDocument()
     })
-    const connect = screen.getByRole("button", { name: /Connect a bank/ })
-    expect(connect).toHaveAttribute("href", "/settings/connections")
+    // Both routes out of an empty module — the rail's "+" and the empty state.
+    const connect = screen.getAllByRole("button", { name: "Connect a bank" })
+    expect(connect).toHaveLength(2)
+    for (const link of connect) {
+      expect(link).toHaveAttribute("href", "/settings/connections")
+    }
   })
 
   it("shows a recoverable error state that refetches on retry", async () => {
@@ -174,14 +240,6 @@ describe("DashboardPage", () => {
 })
 
 describe("frozen-data notice", () => {
-  const seedAccounts = () =>
-    mockFetch.mockImplementation((url: string) => {
-      if (url.includes("/transactions")) return jsonRes(mockTransactions)
-      if (url.includes("/banking/balances")) return jsonRes(mockBalances)
-      if (url.includes("/banking/accounts")) return jsonRes(mockAccounts)
-      return jsonRes([])
-    })
-
   beforeEach(() => {
     resetEntitlements()
     mockFetch.mockReset()
@@ -201,7 +259,7 @@ describe("frozen-data notice", () => {
     seedAccounts()
     renderPage()
 
-    await screen.findByText("Everyday Checking")
+    await screen.findByText("Coffee Shop")
     expect(screen.queryByText(/stopped updating/i)).not.toBeInTheDocument()
   })
 

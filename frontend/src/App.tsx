@@ -10,6 +10,9 @@ import { ThemeProvider, useTheme } from "@/contexts/ThemeContext"
 const SettingsLayout = lazy(() =>
   import("@/components/SettingsLayout").then((module) => ({ default: module.SettingsLayout })),
 )
+const AccountsPage = lazy(() =>
+  import("@/pages/AccountsPage").then((module) => ({ default: module.AccountsPage })),
+)
 const AppearancePage = lazy(() =>
   import("@/pages/AppearancePage").then((module) => ({ default: module.AppearancePage })),
 )
@@ -18,9 +21,6 @@ const ChatPage = lazy(() =>
 )
 const ConnectionsPage = lazy(() =>
   import("@/pages/ConnectionsPage").then((module) => ({ default: module.ConnectionsPage })),
-)
-const DashboardPage = lazy(() =>
-  import("@/pages/DashboardPage").then((module) => ({ default: module.DashboardPage })),
 )
 const SubscriptionPage = lazy(() =>
   import("@/pages/SubscriptionPage").then((module) => ({ default: module.SubscriptionPage })),
@@ -81,6 +81,16 @@ function ThemedApp() {
                 }
               />
 
+              {/* Accounts: balances and transactions, a module of its own */}
+              <Route
+                path="/accounts"
+                element={
+                  <RouteSuspense>
+                    <AccountsPage />
+                  </RouteSuspense>
+                }
+              />
+
               {/* Settings hub with sub-routes */}
               <Route
                 path="/settings"
@@ -90,15 +100,7 @@ function ThemedApp() {
                   </RouteSuspense>
                 }
               >
-                <Route index element={<Navigate to="/settings/accounts" replace />} />
-                <Route
-                  path="accounts"
-                  element={
-                    <RouteSuspense>
-                      <DashboardPage />
-                    </RouteSuspense>
-                  }
-                />
+                <Route index element={<Navigate to="/settings/connections" replace />} />
                 <Route
                   path="connections"
                   element={
@@ -125,11 +127,12 @@ function ThemedApp() {
                 />
               </Route>
 
-              {/* Legacy path — subscription now lives inside Settings */}
+              {/* Legacy paths — subscription moved into Settings, accounts moved out */}
               <Route
                 path="/subscription"
                 element={<Navigate to="/settings/subscription" replace />}
               />
+              <Route path="/settings/accounts" element={<Navigate to="/accounts" replace />} />
             </Route>
           </Routes>
         </BrowserRouter>

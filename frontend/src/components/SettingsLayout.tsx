@@ -1,5 +1,5 @@
 import { useClerk } from "@clerk/clerk-react"
-import { ArrowLeft, CreditCard, Crown, Link2, LogOut, SunMoon } from "lucide-react"
+import { ArrowLeft, Crown, Link2, LogOut, SunMoon } from "lucide-react"
 import type { ComponentType } from "react"
 import { Link, NavLink, Outlet } from "react-router-dom"
 import { cn } from "@/lib/utils"
@@ -13,10 +13,9 @@ interface NavItem {
 const navGroups: { label: string; items: NavItem[] }[] = [
   {
     label: "Workspace",
-    items: [
-      { to: "/settings/accounts", label: "Accounts", icon: CreditCard },
-      { to: "/settings/connections", label: "Connections", icon: Link2 },
-    ],
+    // Accounts is a module of its own (/accounts) — Settings manages the data
+    // sources behind it, not the data itself.
+    items: [{ to: "/settings/connections", label: "Connections", icon: Link2 }],
   },
   {
     label: "Preferences",

@@ -15,12 +15,12 @@ test.describe("Seeded banking data", () => {
     await expect(page.getByText("E2E Bank").first()).toBeVisible()
   })
 
-  test("dashboard shows the seeded account, balance, and transactions", async ({ page }) => {
-    await page.goto("/settings/accounts")
+  test("accounts module shows the seeded account, balance, and transactions", async ({ page }) => {
+    await page.goto("/accounts")
 
-    // Accounts render as buttons ("<name> ···· <last_four>"); select ours
-    // explicitly rather than relying on the first-account auto-select.
-    const account = page.getByRole("button", { name: /E2E Checking/ })
+    // Rail rows are buttons ("<name> ···· <last_four>"); select ours
+    // explicitly rather than relying on the first-account fallback.
+    const account = page.getByTestId("account-rail").getByRole("button", { name: /E2E Checking/ })
     await expect(account).toBeVisible()
     await account.click()
 

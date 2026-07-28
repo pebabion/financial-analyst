@@ -1,7 +1,7 @@
 import type { Thread } from "@langchain/langgraph-sdk"
 import { SquarePen, Trash2 } from "lucide-react"
 import { Fragment } from "react"
-import { UserMenu } from "@/components/UserMenu"
+import { RailFooter } from "@/components/RailFooter"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { threadTitle } from "@/lib/agent"
@@ -162,9 +162,7 @@ export function ThreadRail({
           ))}
       </div>
 
-      <div className="mt-2 border-border/60 border-t pt-2">
-        <UserMenu variant="rail" />
-      </div>
+      <RailFooter />
     </aside>
   )
 }
