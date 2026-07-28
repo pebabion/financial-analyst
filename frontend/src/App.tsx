@@ -2,8 +2,8 @@ import { ClerkProvider, SignedIn, SignedOut, SignIn } from "@clerk/clerk-react"
 import { dark } from "@clerk/themes"
 import { lazy } from "react"
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom"
-import { AppLayout } from "@/components/AppLayout"
 import { RouteSuspense } from "@/components/RouteSuspense"
+import { AppShell } from "@/components/shell/AppShell"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { ThemeProvider, useTheme } from "@/contexts/ThemeContext"
 
@@ -77,7 +77,7 @@ function ThemedApp() {
             <Route
               element={
                 <ProtectedRoute>
-                  <AppLayout />
+                  <AppShell />
                 </ProtectedRoute>
               }
             >

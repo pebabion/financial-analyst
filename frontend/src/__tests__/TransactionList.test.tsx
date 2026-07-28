@@ -38,24 +38,66 @@ describe("TransactionList", () => {
 
   it("shows empty state", () => {
     render(<TransactionList transactions={[]} loading={false} />)
-    expect(screen.getByText("No transactions found.")).toBeInTheDocument()
+    expect(screen.getByText("No transactions yet for this account.")).toBeInTheDocument()
   })
 
   it("shows empty state for null", () => {
     render(<TransactionList transactions={null} loading={false} />)
-    expect(screen.getByText("No transactions found.")).toBeInTheDocument()
+    expect(screen.getByText("No transactions yet for this account.")).toBeInTheDocument()
   })
 
-  it("renders transaction rows", () => {
+  it("renders transaction rows with compact dates", () => {
     render(<TransactionList transactions={transactions} loading={false} />)
     expect(screen.getByText("Coffee Shop")).toBeInTheDocument()
     expect(screen.getByText("Direct Deposit")).toBeInTheDocument()
-    expect(screen.getByText("2026-03-01")).toBeInTheDocument()
+    // Same-year dates drop the year; the raw ISO string is never shown.
+    expect(screen.getByText("Mar 1")).toBeInTheDocument()
+    expect(screen.queryByText("2026-03-01")).not.toBeInTheDocument()
+  })
+
+  it("signs credits and leaves debits in plain ink", () => {
+    render(<TransactionList transactions={transactions} loading={false} />)
+    const credit = screen.getByText("+$2,000.00")
+    expect(credit).toBeInTheDocument()
+    expect(credit.className).toContain("text-positive")
+    const debit = screen.getByText("-$4.50")
+    expect(debit.className).not.toContain("text-negative")
   })
 
   it("shows category from details", () => {
     render(<TransactionList transactions={transactions} loading={false} />)
     expect(screen.getByText("food")).toBeInTheDocument()
     expect(screen.getByText("income")).toBeInTheDocument()
+  })
+
+  it("shows the counterparty when it differs from the description", () => {
+    render(<TransactionList transactions={transactions} loading={false} />)
+    expect(screen.getByText("Starbucks")).toBeInTheDocument()
+  })
+
+  it("drops the status column when every row is posted", () => {
+    render(<TransactionList transactions={transactions} loading={false} />)
+    // A column reading "Posted" on every row spends width to say nothing.
+    expect(screen.queryByRole("columnheader", { name: "Status" })).not.toBeInTheDocument()
+  })
+
+  it("shows the status column once a row is not posted", () => {
+    const withPending: Transaction[] = [
+      { ...transactions[0], id: "txn_3", status: "pending" },
+      transactions[1],
+    ]
+    render(<TransactionList transactions={withPending} loading={false} />)
+    expect(screen.getByRole("columnheader", { name: "Status" })).toBeInTheDocument()
+    expect(screen.getByText("Pending")).toBeInTheDocument()
+  })
+
+  it("drops the category column when no row has one", () => {
+    const uncategorized: Transaction[] = transactions.map((t) => ({
+      ...t,
+      category: null,
+      details: null,
+    }))
+    render(<TransactionList transactions={uncategorized} loading={false} />)
+    expect(screen.queryByRole("columnheader", { name: "Category" })).not.toBeInTheDocument()
   })
 })

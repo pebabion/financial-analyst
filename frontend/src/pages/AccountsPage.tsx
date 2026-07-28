@@ -1,13 +1,15 @@
-import { PanelLeft } from "lucide-react"
-import { useMemo, useState } from "react"
+import { useMemo } from "react"
 import { Link, useSearchParams } from "react-router-dom"
-import { AccountRail } from "@/components/accounts/AccountRail"
+import { AccountList, formatAccountType } from "@/components/accounts/AccountList"
 import { ErrorState } from "@/components/ErrorState"
+import { InstitutionLogo } from "@/components/InstitutionLogo"
+import { Page, PageHeader, PageScroll } from "@/components/Page"
+import { RailSection } from "@/components/shell/rail-slot"
 import { TransactionList } from "@/components/TransactionList"
 import { UpgradePrompt } from "@/components/UpgradePrompt"
 import { Button } from "@/components/ui/button"
-import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import { Skeleton } from "@/components/ui/skeleton"
+import { StatCard } from "@/components/ui/stat-card"
 import { useApi } from "@/hooks/useApi"
 import { useEntitlements } from "@/hooks/useEntitlements"
 import { usePageTitle } from "@/hooks/usePageTitle"
@@ -23,7 +25,6 @@ export function AccountsPage() {
   // The open account lives in the URL (?account=<id>), like the chat module's
   // ?thread=, so a refresh or a shared link reopens the same account.
   const [searchParams, setSearchParams] = useSearchParams()
-  const [railOpen, setRailOpen] = useState(false)
 
   const {
     data: accounts,
@@ -55,174 +56,207 @@ export function AccountsPage() {
   // Tab title tracks the open account, so multiple tabs are tellable apart.
   usePageTitle(selectedAccount ? selectedAccount.name : "Accounts")
 
-  // Honest split: cash you hold vs. what you owe on cards. Only sum what we have.
+  // Honest split: cash you hold vs. what you owe on cards. Only sum what we
+  // have. `owed` is kept positive — it's a magnitude, and a minus sign in front
+  // of a debt reads as a double negative.
   const totals = useMemo(() => {
     let cash = 0
     let cashCount = 0
-    let cards = 0
+    let owed = 0
     let cardCount = 0
     for (const account of accounts ?? []) {
       const bal = balances[account.id]
       if (account.type === "credit") {
         cardCount++
-        if (bal?.ledger != null) cards += Number(bal.ledger)
+        if (bal?.ledger != null) owed += Math.abs(Number(bal.ledger))
       } else {
         cashCount++
         const v = bal?.available ?? bal?.ledger
         if (v != null) cash += Number(v)
       }
     }
-    return { cash, cashCount, cards, cardCount }
+    return { cash, cashCount, owed, cardCount, net: cash - owed }
   }, [accounts, balances])
 
-  const railProps = {
-    accounts: accounts ?? [],
-    balances,
-    activeId: selectedAccountId,
-    loading: accountsLoading,
-    onSelect: (id: string) => setSearchParams({ account: id }),
+  const rail = (
+    <RailSection>
+      <AccountList
+        accounts={accounts ?? []}
+        balances={balances}
+        activeId={selectedAccountId}
+        loading={accountsLoading}
+        onSelect={(id) => setSearchParams({ account: id })}
+      />
+    </RailSection>
+  )
+
+  if (accountsError) {
+    return (
+      <Page>
+        {rail}
+        <PageHeader title="Accounts" />
+        <PageScroll>
+          <ErrorState
+            title="Couldn't load accounts"
+            message={accountsError}
+            onRetry={refetchAccounts}
+          />
+        </PageScroll>
+      </Page>
+    )
   }
 
-  const content = accountsError ? (
-    <ErrorState title="Couldn't load accounts" message={accountsError} onRetry={refetchAccounts} />
-  ) : accountsLoading ? (
-    <div className="flex flex-col gap-6">
-      <div className="grid gap-3 sm:grid-cols-2">
-        {["s1", "s2"].map((s) => (
-          <div key={s} className="rounded-xl border bg-card p-4 shadow-card">
-            <Skeleton className="h-3 w-16" />
-            <Skeleton className="mt-2 h-7 w-28" />
+  if (accountsLoading) {
+    return (
+      <Page>
+        {rail}
+        <PageHeader title="Accounts" />
+        <PageScroll>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {["s1", "s2", "s3"].map((s) => (
+              <div key={s} className="rounded-xl border bg-card p-5 shadow-card">
+                <Skeleton className="h-3 w-16" />
+                <Skeleton className="mt-3 h-9 w-32" />
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
-      <div className="flex flex-col gap-3 rounded-xl border bg-card p-4 shadow-card">
-        {["r1", "r2", "r3", "r4"].map((r) => (
-          <div key={r} className="flex items-center gap-4">
-            <Skeleton className="h-4 w-20" />
-            <Skeleton className="h-4 flex-1" />
-            <Skeleton className="h-4 w-16" />
+          <div className="mt-8 flex flex-col gap-3 rounded-xl border bg-card p-4 shadow-card">
+            {["r1", "r2", "r3", "r4"].map((r) => (
+              <div key={r} className="flex items-center gap-4">
+                <Skeleton className="h-4 w-20" />
+                <Skeleton className="h-4 flex-1" />
+                <Skeleton className="h-4 w-16" />
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
-    </div>
-  ) : !accounts || accounts.length === 0 ? (
-    <div className="flex flex-col items-center gap-4 rounded-xl border border-dashed py-14 text-center">
-      <p className="max-w-sm type-body text-muted-foreground">
-        No accounts yet. Connect a bank to start tracking balances and transactions.
-      </p>
-      <Button nativeButton={false} render={<Link to="/settings/connections" />}>
-        Connect a bank
-      </Button>
-    </div>
-  ) : (
-    <div className="enter-fade flex flex-col gap-6">
-      {/* Free accounts keep their data but stop syncing, so the numbers below
-          are a snapshot. Saying so is the honest thing to do with financial
-          figures — and it is the most convincing upgrade prompt we have. */}
-      {entitlementsLoaded && !isPro && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 shadow-card">
-          <p className="type-body text-muted-foreground">
-            These balances stopped updating when your Pro access ended. Upgrade to resume syncing.
-          </p>
-          <UpgradePrompt compact title="" description="" />
-        </div>
-      )}
+        </PageScroll>
+      </Page>
+    )
+  }
 
-      {(totals.cashCount > 0 || totals.cardCount > 0) && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          {totals.cashCount > 0 && (
-            <div className="rounded-xl border bg-card p-4 shadow-card">
-              <div className="type-caption">Cash</div>
-              <div className="mt-1 type-title numeric">{formatCurrency(totals.cash)}</div>
-              <div className="mt-0.5 type-caption">{plural(totals.cashCount, "account")}</div>
+  if (!accounts || accounts.length === 0) {
+    return (
+      <Page>
+        {rail}
+        <PageHeader title="Accounts" />
+        <PageScroll width="prose">
+          <div className="flex flex-col items-center gap-4 rounded-xl border border-dashed py-16 text-center">
+            <p className="max-w-sm type-body-lg text-muted-foreground">
+              No accounts yet. Connect a bank to start tracking balances and transactions.
+            </p>
+            <Button nativeButton={false} render={<Link to="/settings/connections" />}>
+              Connect a bank
+            </Button>
+          </div>
+        </PageScroll>
+      </Page>
+    )
+  }
+
+  return (
+    <Page>
+      {rail}
+
+      <PageHeader
+        icon={
+          selectedAccount ? (
+            <InstitutionLogo name={selectedAccount.institution.name} className="size-10" />
+          ) : undefined
+        }
+        title={selectedAccount?.name ?? "Accounts"}
+        description={
+          selectedAccount
+            ? [
+                selectedAccount.institution.name,
+                formatAccountType(selectedAccount),
+                `···· ${selectedAccount.last_four}`,
+              ]
+                .filter(Boolean)
+                .join(" · ")
+            : undefined
+        }
+        meta={
+          selectedBalance && (
+            <dl className="flex flex-wrap gap-x-8 gap-y-1">
+              {selectedBalance.available != null && (
+                <div>
+                  <dt className="type-eyebrow">Available</dt>
+                  <dd className="numeric type-heading">
+                    {formatCurrency(selectedBalance.available)}
+                  </dd>
+                </div>
+              )}
+              {selectedBalance.ledger != null && (
+                <div>
+                  <dt className="type-eyebrow">Ledger</dt>
+                  <dd className="numeric type-heading">{formatCurrency(selectedBalance.ledger)}</dd>
+                </div>
+              )}
+            </dl>
+          )
+        }
+      />
+
+      <PageScroll>
+        <div className="enter-fade flex flex-col gap-8">
+          {/* Free accounts keep their data but stop syncing, so the numbers below
+              are a snapshot. Saying so is the honest thing to do with financial
+              figures — and it is the most convincing upgrade prompt we have. */}
+          {entitlementsLoaded && !isPro && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4 shadow-card">
+              <p className="type-body text-muted-foreground">
+                These balances stopped updating when your Pro access ended. Upgrade to resume
+                syncing.
+              </p>
+              <UpgradePrompt compact title="" description="" />
             </div>
           )}
-          {totals.cardCount > 0 && (
-            <div className="rounded-xl border bg-card p-4 shadow-card">
-              <div className="type-caption">Card balances</div>
-              <div className="mt-1 type-title numeric">{formatCurrency(totals.cards)}</div>
-              <div className="mt-0.5 type-caption">{plural(totals.cardCount, "card")}</div>
-            </div>
-          )}
-        </div>
-      )}
 
-      {selectedAccount && (
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-            <h1 className="type-heading">
-              {selectedAccount.name}
-              <span className="text-muted-foreground"> ···· {selectedAccount.last_four}</span>
-            </h1>
-            {selectedBalance && (
-              <div className="flex flex-wrap justify-end gap-x-4 gap-y-1 type-caption">
-                <span>Updated {formatDateTime(selectedBalance.updated_at)}</span>
-                {selectedBalance.available != null && (
-                  <span>
-                    Available{" "}
-                    <span className="numeric text-foreground">
-                      {formatCurrency(selectedBalance.available)}
-                    </span>
-                  </span>
+          {(totals.cashCount > 0 || totals.cardCount > 0) && (
+            <section>
+              <h2 className="type-eyebrow">All accounts</h2>
+              <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {totals.cashCount > 0 && (
+                  <StatCard
+                    label="Cash"
+                    value={formatCurrency(totals.cash)}
+                    hint={plural(totals.cashCount, "account")}
+                  />
                 )}
-                {selectedBalance.ledger != null && (
-                  <span>
-                    Ledger{" "}
-                    <span className="numeric text-foreground">
-                      {formatCurrency(selectedBalance.ledger)}
-                    </span>
+                {totals.cardCount > 0 && (
+                  <StatCard
+                    label="Owed on cards"
+                    value={formatCurrency(totals.owed)}
+                    hint={plural(totals.cardCount, "card")}
+                  />
+                )}
+                {totals.cashCount > 0 && totals.cardCount > 0 && (
+                  <StatCard
+                    label="Net"
+                    value={formatCurrency(totals.net)}
+                    hint="Cash minus card balances"
+                    tone={totals.net < 0 ? "negative" : "default"}
+                  />
+                )}
+              </div>
+            </section>
+          )}
+
+          {selectedAccount && (
+            <section className="flex flex-col gap-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+                <h2 className="type-eyebrow">Transactions</h2>
+                {selectedBalance && (
+                  <span className="type-caption">
+                    Balance updated {formatDateTime(selectedBalance.updated_at)}
                   </span>
                 )}
               </div>
-            )}
-          </div>
-          <TransactionList transactions={transactions} loading={txnLoading} />
+              <TransactionList transactions={transactions} loading={txnLoading} />
+            </section>
+          )}
         </div>
-      )}
-    </div>
-  )
-
-  return (
-    <div className="flex h-full w-full gap-6">
-      <AccountRail {...railProps} />
-
-      {/* Mobile: the rail is hidden <md, so the account list lives in a drawer. */}
-      <div
-        data-slot="mobile-accounts-toolbar"
-        className="absolute top-4 left-2 z-10 flex items-center gap-2 md:hidden"
-      >
-        <Sheet open={railOpen} onOpenChange={setRailOpen}>
-          <SheetTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Account list"
-                className="text-muted-foreground"
-              >
-                <PanelLeft className="size-5" />
-              </Button>
-            }
-          />
-          <SheetContent side="left" className="w-80 max-w-[85vw] gap-0">
-            <SheetTitle className="sr-only">Accounts</SheetTitle>
-            <AccountRail
-              {...railProps}
-              variant="sheet"
-              onSelect={(id) => {
-                setSearchParams({ account: id })
-                setRailOpen(false)
-              }}
-            />
-          </SheetContent>
-        </Sheet>
-      </div>
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex-1 overflow-y-auto pt-6 pb-10 max-md:pt-16">
-          <div className="mx-auto w-full max-w-3xl">{content}</div>
-        </div>
-      </div>
-    </div>
+      </PageScroll>
+    </Page>
   )
 }

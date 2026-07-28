@@ -12,13 +12,18 @@ describe("InstitutionLogo", () => {
     expect(img.getAttribute("data-logo-src")).toBeTruthy()
   })
 
-  it("serves an institution from a -full artwork file", () => {
-    // american-express-full.svg — the suffix marks artwork with its own
-    // background, and must not become part of the slug it answers to.
-    const { container } = render(<InstitutionLogo name="American Express" />)
-    expect(screen.getByRole("img", { name: "American Express" })).toBeInTheDocument()
-    // Full-bleed marks fill the tile; a glyph would be padded.
-    expect(container.firstElementChild).toHaveClass("p-0")
+  it("falls back to a monogram rather than rendering a solid block", () => {
+    // Amex's available mark is a filled card silhouette. Masking flattens it to
+    // one colour, so it drew as a plain white/black square at every size. The
+    // asset is deliberately not bundled — the monogram is the honest fallback.
+    render(<InstitutionLogo name="American Express" />)
+    expect(screen.getByText("AE")).toBeInTheDocument()
+    expect(screen.queryByRole("img", { name: "American Express" })).not.toBeInTheDocument()
+  })
+
+  it("pads every bundled mark inside its tile", () => {
+    const { container } = render(<InstitutionLogo name="Chase" />)
+    expect(container.firstElementChild).toHaveClass("p-1")
   })
 
   it("pads a bare glyph inside its tile", () => {

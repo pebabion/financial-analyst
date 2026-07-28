@@ -89,6 +89,12 @@ export function legendText(value: unknown) {
   return <span style={{ fontSize: 12 }}>{formatAxisLabel(value)}</span>
 }
 
+/**
+ * Categorical slots, assigned in fixed order. The set is validated against both
+ * surfaces for CVD separation, so it must not be cycled — a sixth series
+ * repainted as slot 1 would be indistinguishable from it. Specs with more series
+ * than slots are truncated and say so (see MAX_SERIES).
+ */
 const SERIES_COLORS = [
   "var(--chart-1)",
   "var(--chart-2)",
@@ -96,6 +102,8 @@ const SERIES_COLORS = [
   "var(--chart-4)",
   "var(--chart-5)",
 ]
+
+const MAX_SERIES = SERIES_COLORS.length
 
 const AXIS_STYLE = { fontSize: 11, fill: "var(--muted-foreground)" }
 
@@ -106,14 +114,31 @@ const TOOLTIP_STYLE = {
   fontSize: 12,
 }
 
+/**
+ * Slices, capped at the number of validated colour slots. A pie's categories
+ * *are* its rows, so the surplus is folded into a single "Other" slice rather
+ * than dropped — the total still adds up, and no two slices share a colour.
+ * Exported for unit tests.
+ */
+export function pieSlices(spec: ChartSpec): Record<string, unknown>[] {
+  const valueKey = spec.series[0].key
+  if (spec.data.length <= MAX_SERIES) return spec.data
+  const ranked = [...spec.data].sort((a, b) => Number(b[valueKey] ?? 0) - Number(a[valueKey] ?? 0))
+  const head = ranked.slice(0, MAX_SERIES - 1)
+  const rest = ranked.slice(MAX_SERIES - 1)
+  const total = rest.reduce((sum, row) => sum + Number(row[valueKey] ?? 0), 0)
+  return [...head, { [spec.xKey]: `Other (${rest.length})`, [valueKey]: total }]
+}
+
 function PieBlock({ spec }: { spec: ChartSpec }) {
   const valueKey = spec.series[0].key
+  const slices = pieSlices(spec)
   return (
     <PieChart>
       <Tooltip contentStyle={TOOLTIP_STYLE} formatter={formatTooltipNumber} />
       <Legend verticalAlign="bottom" formatter={legendText} />
       <Pie
-        data={spec.data}
+        data={slices}
         dataKey={valueKey}
         nameKey={spec.xKey}
         innerRadius="45%"
@@ -121,8 +146,8 @@ function PieBlock({ spec }: { spec: ChartSpec }) {
         paddingAngle={2}
         strokeWidth={0}
       >
-        {spec.data.map((row, i) => (
-          <Cell key={String(row[spec.xKey] ?? i)} fill={SERIES_COLORS[i % SERIES_COLORS.length]} />
+        {slices.map((row, i) => (
+          <Cell key={String(row[spec.xKey] ?? i)} fill={SERIES_COLORS[i]} />
         ))}
       </Pie>
     </PieChart>
@@ -132,6 +157,7 @@ function PieBlock({ spec }: { spec: ChartSpec }) {
 function CartesianBlock({ spec }: { spec: ChartSpec }) {
   const ChartComponent =
     spec.type === "bar" ? BarChart : spec.type === "area" ? AreaChart : LineChart
+  const series = spec.series.slice(0, MAX_SERIES)
   return (
     <ChartComponent data={spec.data} margin={{ top: 4, right: 12, left: 0, bottom: 0 }}>
       <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
@@ -154,9 +180,9 @@ function CartesianBlock({ spec }: { spec: ChartSpec }) {
         labelFormatter={formatAxisLabel}
         formatter={formatTooltipNumber}
       />
-      {spec.series.length > 1 && <Legend verticalAlign="bottom" formatter={legendText} />}
-      {spec.series.map((s, i) => {
-        const color = SERIES_COLORS[i % SERIES_COLORS.length]
+      {series.length > 1 && <Legend verticalAlign="bottom" formatter={legendText} />}
+      {series.map((s, i) => {
+        const color = SERIES_COLORS[i]
         if (spec.type === "bar") {
           return (
             <Bar
@@ -165,6 +191,7 @@ function CartesianBlock({ spec }: { spec: ChartSpec }) {
               name={s.label ?? s.key}
               fill={color}
               radius={[4, 4, 0, 0]}
+              maxBarSize={44}
             />
           )
         }
@@ -230,6 +257,12 @@ export function ChartBlock({ source }: { source: string }) {
           {spec.type === "pie" ? <PieBlock spec={spec} /> : <CartesianBlock spec={spec} />}
         </ResponsiveContainer>
       </div>
+      {/* Never cap coverage silently: say what was left out. */}
+      {spec.type !== "pie" && spec.series.length > MAX_SERIES && (
+        <p className="border-border/60 border-t px-3.5 py-2 type-caption">
+          Showing the first {MAX_SERIES} of {spec.series.length} series.
+        </p>
+      )}
     </figure>
   )
 }

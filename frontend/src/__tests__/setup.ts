@@ -16,6 +16,22 @@ vi.mock("@clerk/clerk-react/experimental", () => ({
   }),
 }))
 
+// jsdom has no matchMedia, and the app shell reaches it on every render
+// (SidebarProvider → useIsMobile). Default to desktop — the rail is expanded,
+// not a drawer. Tests that need the mobile branch stub matchMedia themselves.
+if (typeof window !== "undefined" && typeof window.matchMedia !== "function") {
+  window.matchMedia = ((query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia
+}
+
 // recharts' ResponsiveContainer needs ResizeObserver, which jsdom lacks.
 class ResizeObserverStub {
   observe() {}

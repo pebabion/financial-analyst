@@ -2,20 +2,9 @@ import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
 import { describe, expect, it, vi } from "vitest"
+import { AccountList } from "@/components/accounts/AccountList"
+import { SidebarProvider } from "@/components/ui/sidebar"
 import type { Account, Balance } from "@/types/banking"
-
-vi.mock("@clerk/clerk-react", () => ({
-  useUser: () => ({
-    user: {
-      fullName: "Test User",
-      imageUrl: "https://example.com/avatar.png",
-      primaryEmailAddress: { emailAddress: "test@example.com" },
-    },
-  }),
-  useClerk: () => ({ signOut: vi.fn() }),
-}))
-
-import { AccountRail } from "@/components/accounts/AccountRail"
 
 const accounts: Account[] = [
   {
@@ -77,21 +66,30 @@ const accounts: Account[] = [
   },
 ]
 
-function renderRail(props: Partial<Parameters<typeof AccountRail>[0]> = {}) {
+function renderRail(props: Partial<Parameters<typeof AccountList>[0]> = {}) {
   return render(
     <MemoryRouter>
-      <AccountRail accounts={accounts} activeId={null} onSelect={() => {}} {...props} />
+      <SidebarProvider>
+        <AccountList accounts={accounts} activeId={null} onSelect={() => {}} {...props} />
+      </SidebarProvider>
     </MemoryRouter>,
   )
 }
 
-describe("AccountRail", () => {
+describe("AccountList", () => {
   it("renders each account name and last four", () => {
     renderRail()
     expect(screen.getByText("Everyday Checking")).toBeInTheDocument()
     expect(screen.getByText("Rainy Day Savings")).toBeInTheDocument()
-    expect(screen.getByText(/1234/)).toBeInTheDocument()
-    expect(screen.getByText(/5678/)).toBeInTheDocument()
+    // Type and identifier share the second line, so a long name truncating
+    // never takes the last four with it.
+    expect(screen.getByText("Checking ···· 1234")).toBeInTheDocument()
+    expect(screen.getByText("Savings ···· 5678")).toBeInTheDocument()
+  })
+
+  it("still shows the identifier when an account has no type at all", () => {
+    renderRail()
+    expect(screen.getByText("···· 0000")).toBeInTheDocument()
   })
 
   it("groups accounts under one header per institution", () => {
@@ -172,29 +170,32 @@ describe("AccountRail", () => {
 
   it("shows skeletons while loading, and no account rows", () => {
     renderRail({ accounts: [], loading: true })
-    expect(screen.getByTestId("account-rail-loading")).toBeInTheDocument()
+    expect(screen.getByTestId("account-list-loading")).toBeInTheDocument()
     expect(screen.queryByText("Everyday Checking")).not.toBeInTheDocument()
   })
 
   it("explains the empty rail and offers a way to connect a bank", () => {
     renderRail({ accounts: [] })
     expect(screen.getByText(/Your linked accounts will appear here/)).toBeInTheDocument()
-    // The Button renders as an anchor but keeps role="button".
-    expect(screen.getByRole("button", { name: "Connect a bank" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Connect a bank" })).toHaveAttribute(
       "href",
       "/settings/connections",
     )
   })
 
-  it("carries the module switcher and account menu in both variants", () => {
-    const { unmount } = renderRail()
-    expect(screen.getByTestId("account-rail")).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: "Chat" })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Account menu" })).toBeInTheDocument()
-    unmount()
+  it("labels institutions as text, not as a logo tile", () => {
+    // Bundled marks are monochrome single-path glyphs masked with currentColor;
+    // at rail size they collapse into an unreadable solid block.
+    const { container } = renderRail()
+    expect(screen.getAllByText("Chase")).toHaveLength(1)
+    expect(container.querySelector("[data-logo-src]")).toBeNull()
+  })
 
-    renderRail({ variant: "sheet" })
-    expect(screen.getByTestId("account-rail-sheet")).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: "Chat" })).toBeInTheDocument()
+  it("leaves the module switcher and account menu to the shell", () => {
+    // One rail, owned by AppShell: a section renders its list and one action.
+    renderRail()
+    expect(screen.getByTestId("account-list")).toBeInTheDocument()
+    expect(screen.queryByRole("link", { name: "Chat" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Account menu" })).not.toBeInTheDocument()
   })
 })

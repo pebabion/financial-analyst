@@ -1,9 +1,12 @@
 import type { Message } from "@langchain/langgraph-sdk"
 import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { MemoryRouter } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { mockEntitlements, resetEntitlements, setFree } from "./entitlementsStub"
+import { ShellHarness } from "./shellHarness"
+
+/** The empty-state subline, in one place so the copy isn't duplicated. */
+const INTRO_COPY = "Ask anything about your accounts, spending, or what's safe to spend."
 
 let mockUser: { firstName?: string | null } | null = { firstName: "Kelvin" }
 
@@ -62,10 +65,15 @@ import { activityLabel, ChatPage, greetingForHour, renderableTurns } from "@/pag
 
 function renderPage(initialEntry = "/") {
   return render(
-    <MemoryRouter initialEntries={[initialEntry]}>
+    <ShellHarness initialEntries={[initialEntry]}>
       <ChatPage />
-    </MemoryRouter>,
+    </ShellHarness>,
   )
+}
+
+/** The rail section the page portals into the shell. */
+function rail() {
+  return screen.getByTestId("rail-slot")
 }
 
 function streamStub(overrides: Partial<StreamStub> = {}): StreamStub {
@@ -221,7 +229,7 @@ describe("ChatPage", () => {
   it("greets the user by name with a prompt and suggestions", async () => {
     renderPage()
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/, Kelvin$/)
-    expect(await screen.findByText("What can I help you with today?")).toBeInTheDocument()
+    expect(await screen.findByText(INTRO_COPY)).toBeInTheDocument()
     expect(
       screen.getByRole("button", { name: "How much did I spend last month?" }),
     ).toBeInTheDocument()
@@ -299,7 +307,7 @@ describe("ChatPage", () => {
       expect(mockUseStream).toHaveBeenLastCalledWith(expect.objectContaining({ threadId: "t42" })),
     )
     // Thread view, not the greeting.
-    expect(screen.queryByText("What can I help you with today?")).not.toBeInTheDocument()
+    expect(screen.queryByText(INTRO_COPY)).not.toBeInTheDocument()
   })
 
   it("puts a freshly minted thread id into the URL", async () => {
@@ -458,8 +466,12 @@ describe("ChatPage", () => {
     mockSearch.mockResolvedValue([aThread("t1")])
     renderPage()
 
-    const rail = await screen.findByTestId("thread-rail")
-    await userEvent.click(within(rail).getByRole("button", { name: "June spending breakdown" }))
+    await waitFor(() =>
+      expect(
+        within(rail()).getByRole("button", { name: "June spending breakdown" }),
+      ).toBeInTheDocument(),
+    )
+    await userEvent.click(within(rail()).getByRole("button", { name: "June spending breakdown" }))
 
     // The stream hook is re-rendered bound to the selected thread (via URL).
     await waitFor(() =>
@@ -471,15 +483,19 @@ describe("ChatPage", () => {
     mockSearch.mockResolvedValue([aThread("t1")])
     renderPage()
 
-    const rail = await screen.findByTestId("thread-rail")
+    await waitFor(() =>
+      expect(
+        within(rail()).getByRole("button", { name: "Delete June spending breakdown" }),
+      ).toBeInTheDocument(),
+    )
     await userEvent.click(
-      within(rail).getByRole("button", { name: "Delete June spending breakdown" }),
+      within(rail()).getByRole("button", { name: "Delete June spending breakdown" }),
     )
 
     expect(mockDelete).toHaveBeenCalledWith("t1")
     await waitFor(() =>
       expect(
-        within(rail).queryByRole("button", { name: "June spending breakdown" }),
+        within(rail()).queryByRole("button", { name: "June spending breakdown" }),
       ).not.toBeInTheDocument(),
     )
   })
@@ -487,7 +503,7 @@ describe("ChatPage", () => {
   it("shows an empty-state hint once the thread list has loaded", async () => {
     renderPage()
     expect(await screen.findByText("Your conversations will appear here.")).toBeInTheDocument()
-    expect(screen.queryByTestId("thread-rail-loading")).not.toBeInTheDocument()
+    expect(screen.queryByTestId("thread-list-loading")).not.toBeInTheDocument()
   })
 
   it("shows loading skeletons while the thread list fetches", async () => {
@@ -498,45 +514,13 @@ describe("ChatPage", () => {
       }),
     )
     renderPage()
-    expect(screen.getByTestId("thread-rail-loading")).toBeInTheDocument()
+    expect(screen.getByTestId("thread-list-loading")).toBeInTheDocument()
 
     resolveSearch([aThread("t1")])
-    const rail = screen.getByTestId("thread-rail")
     expect(
-      await within(rail).findByRole("button", { name: "June spending breakdown" }),
+      await within(rail()).findByRole("button", { name: "June spending breakdown" }),
     ).toBeInTheDocument()
-    expect(screen.queryByTestId("thread-rail-loading")).not.toBeInTheDocument()
-  })
-
-  it("opens chat history in a drawer and selects a thread from it", async () => {
-    mockSearch.mockResolvedValue([aThread("t1")])
-    renderPage()
-
-    await userEvent.click(screen.getByRole("button", { name: "Chat history" }))
-    const drawer = await screen.findByTestId("thread-rail-sheet")
-    await userEvent.click(within(drawer).getByRole("button", { name: "June spending breakdown" }))
-
-    // Selecting navigates to the thread and closes the drawer.
-    await waitFor(() =>
-      expect(mockUseStream).toHaveBeenLastCalledWith(expect.objectContaining({ threadId: "t1" })),
-    )
-    await waitFor(() => expect(screen.queryByTestId("thread-rail-sheet")).not.toBeInTheDocument())
-  })
-
-  it("starts a new chat from the drawer and closes it", async () => {
-    mockUseStream.mockReturnValue(streamStub({ messages: TRANSCRIPT }))
-    renderPage("/?thread=t1")
-
-    await userEvent.click(screen.getByRole("button", { name: "Chat history" }))
-    const drawer = await screen.findByTestId("thread-rail-sheet")
-    const drawerNewChat = within(drawer).getByRole("button", { name: "New chat" })
-    await waitFor(() => expect(drawerNewChat).toBeEnabled())
-    await userEvent.click(drawerNewChat)
-
-    await waitFor(() =>
-      expect(mockUseStream).toHaveBeenLastCalledWith(expect.objectContaining({ threadId: null })),
-    )
-    await waitFor(() => expect(screen.queryByTestId("thread-rail-sheet")).not.toBeInTheDocument())
+    expect(screen.queryByTestId("thread-list-loading")).not.toBeInTheDocument()
   })
 
   it("refreshes the thread list when a run finishes", async () => {
@@ -606,7 +590,7 @@ describe("ChatPage plan gating", () => {
     expect(screen.queryByText(/finance assistant is a Pro feature/i)).not.toBeInTheDocument()
     expect(screen.getByTestId("chat-access-loading")).toBeInTheDocument()
     expect(screen.getByTestId("chat-intro-loading")).toBeInTheDocument()
-    expect(screen.queryByText("What can I help you with today?")).not.toBeInTheDocument()
+    expect(screen.queryByText(INTRO_COPY)).not.toBeInTheDocument()
     expect(
       screen.queryByText(/previous conversations are still available/i),
     ).not.toBeInTheDocument()
@@ -669,7 +653,7 @@ describe("ChatPage bank requirement", () => {
     expect(screen.queryByText(/Connect a bank to ask a new question/i)).not.toBeInTheDocument()
     expect(screen.getByTestId("chat-access-loading")).toBeInTheDocument()
     expect(screen.getByTestId("chat-intro-loading")).toBeInTheDocument()
-    expect(screen.queryByText("What can I help you with today?")).not.toBeInTheDocument()
+    expect(screen.queryByText(INTRO_COPY)).not.toBeInTheDocument()
     expect(
       screen.queryByText(/previous conversations are still available/i),
     ).not.toBeInTheDocument()

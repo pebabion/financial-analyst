@@ -1,8 +1,8 @@
 import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { MemoryRouter } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { mockEntitlements, resetEntitlements, setFree } from "./entitlementsStub"
+import { ShellHarness } from "./shellHarness"
 
 const mockGetToken = vi.fn().mockResolvedValue("test-token")
 
@@ -112,15 +112,20 @@ function seedAccounts() {
 
 function renderPage(path = "/accounts") {
   return render(
-    <MemoryRouter initialEntries={[path]}>
+    <ShellHarness initialEntries={[path]}>
       <AccountsPage />
-    </MemoryRouter>,
+    </ShellHarness>,
   )
 }
 
 /** The open account's name, as shown by the main pane (not the rail). */
 function openAccountHeading() {
   return screen.getByRole("heading", { level: 1 })
+}
+
+/** The rail section the page portals into the shell. */
+function rail() {
+  return screen.getByTestId("rail-slot")
 }
 
 describe("AccountsPage", () => {
@@ -136,34 +141,53 @@ describe("AccountsPage", () => {
     expect(screen.queryByText(/loading/i)).not.toBeInTheDocument()
   })
 
-  it("renders the account rail, cash/card summary, and opens the first account", async () => {
+  it("renders the account rail, portfolio summary, and opens the first account", async () => {
     seedAccounts()
     renderPage()
 
-    const rail = await screen.findByTestId("account-rail")
     await waitFor(() => {
-      expect(within(rail).getByText("Everyday Checking")).toBeInTheDocument()
+      expect(within(rail()).getByText("Everyday Checking")).toBeInTheDocument()
     })
 
     // Institution group headers live in the rail.
-    expect(within(rail).getByText("Chase")).toBeInTheDocument()
-    expect(within(rail).getByText("American Express")).toBeInTheDocument()
-    expect(within(rail).getByRole("button", { name: /Everyday Checking/ })).toHaveAttribute(
+    expect(within(rail()).getByText("Chase")).toBeInTheDocument()
+    expect(within(rail()).getByText("American Express")).toBeInTheDocument()
+    expect(within(rail()).getByRole("button", { name: /Everyday Checking/ })).toHaveAttribute(
       "aria-current",
       "true",
     )
 
-    // Honest cash/card split in the summary tiles.
+    // Honest split, at portfolio level and labelled as such: cash held, debt
+    // owed as a positive magnitude, and the net of the two.
+    expect(screen.getByText("All accounts")).toBeInTheDocument()
     expect(screen.getByText("Cash")).toBeInTheDocument()
-    expect(screen.getByText("Card balances")).toBeInTheDocument()
+    expect(screen.getByText("Net")).toBeInTheDocument()
+    // Debt is shown as a magnitude, not "-$2,416.00" — scoped to the tile
+    // because the same figure is also the card's balance in the rail.
+    const owedTile = screen.getByText("Owed on cards").closest('[data-slot="stat-card"]')
+    expect(owedTile).not.toBeNull()
+    expect(within(owedTile as HTMLElement).getByText("$2,416.00")).toBeInTheDocument()
 
     // The first account is open by default, so transactions load without a click.
     await waitFor(() => {
       expect(screen.getByText("Coffee Shop")).toBeInTheDocument()
     })
     expect(openAccountHeading()).toHaveTextContent("Everyday Checking")
-    expect(screen.getByText(/Available/)).toBeInTheDocument()
-    expect(screen.getByText(/Updated/)).toHaveTextContent("3/2/2026")
+    expect(screen.getByText("Available")).toBeInTheDocument()
+    expect(screen.getByText(/Balance updated/)).toHaveTextContent("3/2/2026")
+  })
+
+  it("keeps the account identifier legible instead of truncating it away", async () => {
+    seedAccounts()
+    renderPage()
+
+    await waitFor(() => {
+      expect(within(rail()).getByText("Everyday Checking")).toBeInTheDocument()
+    })
+    // Type and last four sit on their own line, so a long account name can
+    // truncate without taking the only distinguishing detail with it.
+    expect(within(rail()).getByText("Checking ···· 1234")).toBeInTheDocument()
+    expect(within(rail()).getByText("Credit card ···· 2416")).toBeInTheDocument()
   })
 
   it("opens the account named in the URL", async () => {
@@ -185,11 +209,10 @@ describe("AccountsPage", () => {
     seedAccounts()
     renderPage()
 
-    const rail = await screen.findByTestId("account-rail")
     await waitFor(() => {
-      expect(within(rail).getByRole("button", { name: /Platinum Card/ })).toBeInTheDocument()
+      expect(within(rail()).getByRole("button", { name: /Platinum Card/ })).toBeInTheDocument()
     })
-    await userEvent.click(within(rail).getByRole("button", { name: /Platinum Card/ }))
+    await userEvent.click(within(rail()).getByRole("button", { name: /Platinum Card/ }))
 
     await waitFor(() => expect(openAccountHeading()).toHaveTextContent("Platinum Card"))
     expect(await screen.findByText("Airline Ticket")).toBeInTheDocument()
@@ -202,12 +225,15 @@ describe("AccountsPage", () => {
     await waitFor(() => {
       expect(screen.getByText(/No accounts yet/)).toBeInTheDocument()
     })
-    // Both routes out of an empty module — the rail's "+" and the empty state.
-    const connect = screen.getAllByRole("button", { name: "Connect a bank" })
-    expect(connect).toHaveLength(2)
-    for (const link of connect) {
-      expect(link).toHaveAttribute("href", "/settings/connections")
-    }
+    // Both routes out of an empty module: the rail's "+" and the empty state.
+    expect(within(rail()).getByRole("link", { name: "Connect a bank" })).toHaveAttribute(
+      "href",
+      "/settings/connections",
+    )
+    expect(screen.getByRole("button", { name: "Connect a bank" })).toHaveAttribute(
+      "href",
+      "/settings/connections",
+    )
   })
 
   it("shows a recoverable error state that refetches on retry", async () => {

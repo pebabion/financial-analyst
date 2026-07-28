@@ -7,6 +7,7 @@ import {
 import { SectionHeading } from "@/components/SectionHeading"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Card } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useEntitlements } from "@/hooks/useEntitlements"
 import { usePageTitle } from "@/hooks/usePageTitle"
@@ -15,7 +16,7 @@ import { cn } from "@/lib/utils"
 const PRO_PLAN_ID = import.meta.env.VITE_CLERK_PRO_PLAN_ID ?? ""
 
 function SubLabel({ children }: { children: string }) {
-  return <h3 className="type-caption font-semibold uppercase tracking-wider">{children}</h3>
+  return <h3 className="type-eyebrow">{children}</h3>
 }
 
 export function SubscriptionPage() {
@@ -32,10 +33,10 @@ export function SubscriptionPage() {
         <SectionHeading title="Subscription" description="Manage your plan and billing." />
         <div className="flex flex-col gap-3">
           <Skeleton className="h-3 w-24" />
-          <div className="space-y-3 rounded-xl border border-border bg-card p-5 shadow-card">
+          <Card className="gap-3 p-5">
             <Skeleton className="h-5 w-16" />
             <Skeleton className="h-4 w-full max-w-sm" />
-          </div>
+          </Card>
         </div>
       </div>
     )
@@ -45,13 +46,13 @@ export function SubscriptionPage() {
     return (
       <div className="flex flex-col gap-6">
         <SectionHeading title="Subscription" description="Manage your plan and billing." />
-        <div className="rounded-xl border border-destructive/50 bg-destructive/5 p-5">
+        <Card className="gap-0 border-destructive/50 bg-destructive/5 p-5 shadow-none">
           <p className="type-label text-destructive">Failed to load subscription</p>
           <p className="mt-1 type-body text-muted-foreground">{error.message}</p>
           <Button variant="outline" size="sm" className="mt-3" onClick={() => revalidate()}>
             Try again
           </Button>
-        </div>
+        </Card>
       </div>
     )
   }
@@ -66,7 +67,7 @@ export function SubscriptionPage() {
               auto-convert — Clerk requires the user to subscribe themselves —
               so this has to be a call to action, not just a countdown. */}
           {isTrialing && (
-            <div className="rounded-xl border border-border bg-card p-5 shadow-card">
+            <Card className="p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <p className="type-label">
@@ -87,13 +88,13 @@ export function SubscriptionPage() {
                   <Button size="sm">Subscribe now</Button>
                 </CheckoutButton>
               </div>
-            </div>
+            </Card>
           )}
 
           {/* Current plan */}
           <div className="flex flex-col gap-3">
             <SubLabel>Current plan</SubLabel>
-            <div className="rounded-xl border border-border bg-card p-5 shadow-card">
+            <Card className="p-5">
               <div className="flex items-center gap-3">
                 <Badge variant="warning" className="px-2.5 py-0.5 text-sm">
                   Pro
@@ -114,14 +115,14 @@ export function SubscriptionPage() {
               <p className="mt-3 type-body text-muted-foreground">
                 Member since {subscription.activeAt.toLocaleDateString()}
               </p>
-            </div>
+            </Card>
           </div>
 
           {/* Next payment */}
           {subscription.nextPayment && (
             <div className="flex flex-col gap-3">
               <SubLabel>Next payment</SubLabel>
-              <div className="rounded-xl border border-border bg-card p-5 shadow-card">
+              <Card className="p-5">
                 <div className="flex items-center justify-between">
                   <span className="type-title numeric">
                     {subscription.nextPayment.amount.amountFormatted}
@@ -130,23 +131,23 @@ export function SubscriptionPage() {
                     {subscription.nextPayment.date.toLocaleDateString()}
                   </span>
                 </div>
-              </div>
+              </Card>
             </div>
           )}
 
           {subscription.pastDueAt && (
-            <div className="rounded-xl border border-destructive/50 bg-destructive/5 p-4">
+            <Card className="gap-0 border-destructive/50 bg-destructive/5 p-4 shadow-none">
               <p className="type-body text-destructive">
                 Your subscription is past due since {subscription.pastDueAt.toLocaleDateString()}.
                 Please update your payment method.
               </p>
-            </div>
+            </Card>
           )}
 
           {/* Manage / Cancel */}
           <div className="flex flex-col gap-3">
             <SubLabel>Manage</SubLabel>
-            <div className="rounded-xl border border-border bg-card p-5 shadow-card">
+            <Card className="p-5">
               <p className="type-body text-muted-foreground">
                 View billing details or cancel your subscription.
               </p>
@@ -155,14 +156,14 @@ export function SubscriptionPage() {
                   Manage subscription
                 </Button>
               </SubscriptionDetailsButton>
-            </div>
+            </Card>
           </div>
         </div>
       ) : (
         <div className="flex flex-col gap-6">
           <div className="flex flex-col gap-3">
             <SubLabel>Current plan</SubLabel>
-            <div className="rounded-xl border border-border bg-card p-5 shadow-card">
+            <Card className="p-5">
               <Badge variant="secondary" className="px-2.5 py-0.5 text-sm">
                 Free
               </Badge>
@@ -170,12 +171,12 @@ export function SubscriptionPage() {
                 Your linked accounts and their history stay readable, but they've stopped syncing
                 and the finance assistant is unavailable.
               </p>
-            </div>
+            </Card>
           </div>
 
           <div className="flex flex-col gap-3">
             <SubLabel>{canStartTrial ? "Free trial" : "Upgrade"}</SubLabel>
-            <div className="rounded-xl border border-border bg-card p-5 shadow-card">
+            <Card className="p-5">
               <Badge variant="warning" className="px-2.5 py-0.5 text-sm">
                 Pro
               </Badge>
@@ -202,7 +203,7 @@ export function SubscriptionPage() {
                   No charge today. Cancel any time during the trial.
                 </p>
               )}
-            </div>
+            </Card>
           </div>
         </div>
       )}

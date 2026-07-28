@@ -1,7 +1,7 @@
 import { useAuth, useUser } from "@clerk/clerk-react"
 import type { Message, Thread } from "@langchain/langgraph-sdk"
 import { useStream } from "@langchain/langgraph-sdk/react"
-import { ArrowUp, PanelLeft, Plus } from "lucide-react"
+import { ArrowUp } from "lucide-react"
 import {
   type ComponentProps,
   isValidElement,
@@ -22,10 +22,10 @@ import {
   toolStepLabel,
 } from "@/components/chat/StepsTimeline"
 import { TableCard } from "@/components/chat/TableCard"
-import { ThreadRail } from "@/components/chat/ThreadRail"
+import { ThreadList } from "@/components/chat/ThreadList"
+import { RailSection } from "@/components/shell/rail-slot"
 import { UpgradePrompt } from "@/components/UpgradePrompt"
 import { Button } from "@/components/ui/button"
-import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { useApi } from "@/hooks/useApi"
@@ -178,7 +178,6 @@ export function ChatPage() {
   const threadId = searchParams.get("thread")
   const [threads, setThreads] = useState<Thread[]>([])
   const [threadsLoading, setThreadsLoading] = useState(true)
-  const [historyOpen, setHistoryOpen] = useState(false)
   const [input, setInput] = useState("")
   const isMobile = useIsMobile()
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -266,7 +265,7 @@ export function ChatPage() {
 
   const composer = (
     <form
-      className="rounded-2xl border border-input bg-background shadow-popover transition-[box-shadow,border-color] motion-fast focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50"
+      className="rounded-2xl border border-input bg-card shadow-raised transition-[box-shadow,border-color] motion-fast focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/40"
       onSubmit={(e) => {
         e.preventDefault()
         send(input)
@@ -285,20 +284,13 @@ export function ChatPage() {
         placeholder="Ask about your finances…"
         // rows is the fallback height where field-sizing isn't supported;
         // otherwise the box grows with the message up to max-h-60.
-        rows={3}
+        rows={2}
         aria-label="Message"
-        className="block max-h-60 min-h-[4.75rem] w-full field-sizing-content resize-none bg-transparent px-4 pt-4 type-body outline-none placeholder:text-muted-foreground max-md:text-base"
+        className="block max-h-60 min-h-[3.25rem] w-full field-sizing-content resize-none bg-transparent px-4 pt-3.5 type-body-lg outline-none placeholder:text-muted-foreground"
       />
-      <div className="flex items-center justify-between px-2 pb-2">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label="Add attachment"
-          className="rounded-full text-muted-foreground"
-        >
-          <Plus className="size-5" />
-        </Button>
+      {/* There used to be an "Add attachment" button here wired to nothing. A
+       * control that does nothing is worse than no control. */}
+      <div className="flex items-center justify-end px-3 pb-2.5">
         <Button
           type="submit"
           size="icon"
@@ -310,6 +302,15 @@ export function ChatPage() {
         </Button>
       </div>
     </form>
+  )
+
+  // Outside the box: inside it, the hint sat where typed text goes and read as
+  // content. Hidden on touch, where Enter inserts a newline.
+  const composerHint = (
+    <p className="mt-2 hidden text-center type-caption md:block">
+      <kbd className="font-sans">Enter</kbd> to send ·{" "}
+      <kbd className="font-sans">Shift + Enter</kbd> for a new line
+    </p>
   )
 
   // History is always readable for authenticated owners. Only the composer is
@@ -332,7 +333,7 @@ export function ChatPage() {
     />
   ) : accountsError ? (
     <div className="flex flex-col items-center rounded-xl border border-dashed px-6 py-8 text-center">
-      <h3 className="type-title">Couldn't verify your bank connection</h3>
+      <h3 className="type-heading">Couldn't verify your bank connection</h3>
       <p className="mt-2 max-w-sm type-body text-muted-foreground">
         Your history is still available. Try the account check again before asking a new question.
       </p>
@@ -342,7 +343,7 @@ export function ChatPage() {
     </div>
   ) : !hasAccounts ? (
     <div className="flex flex-col items-center rounded-xl border border-dashed px-6 py-8 text-center">
-      <h3 className="type-title">Connect a bank to ask a new question</h3>
+      <h3 className="type-heading">Connect a bank to ask a new question</h3>
       <p className="mt-2 max-w-sm type-body text-muted-foreground">
         Your conversation history stays available. The assistant needs financial data before it can
         start another run.
@@ -354,163 +355,133 @@ export function ChatPage() {
   ) : null
   const composerOrGate = runGate ?? composer
 
-  const railProps = {
-    threads,
-    activeId: threadId,
-    loading: threadsLoading,
-    disabled: stream.isLoading,
-    newDisabled: !canStartRun,
-    onNew: newChat,
-    onSelect: (id: string) => setSearchParams({ thread: id }),
-    onDelete: (id: string) => void removeThread(id),
-  }
+  const rail = (
+    <RailSection>
+      <ThreadList
+        threads={threads}
+        activeId={threadId}
+        loading={threadsLoading}
+        disabled={stream.isLoading}
+        newDisabled={!canStartRun}
+        onNew={newChat}
+        onSelect={(id) => setSearchParams({ thread: id })}
+        onDelete={(id) => void removeThread(id)}
+      />
+    </RailSection>
+  )
 
-  return (
-    <div className="flex h-full w-full gap-6">
-      <ThreadRail {...railProps} />
-
-      {/* Mobile: the rail is hidden <md, so history lives in a left drawer. */}
-      <div
-        data-slot="mobile-chat-toolbar"
-        className="absolute top-4 left-2 z-10 flex items-center gap-2 md:hidden"
-      >
-        <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
-          <SheetTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Chat history"
-                className="text-muted-foreground"
-              >
-                <PanelLeft className="size-5" />
-              </Button>
-            }
-          />
-          <SheetContent side="left" className="w-80 max-w-[85vw] gap-0">
-            <SheetTitle className="sr-only">Chat history</SheetTitle>
-            <ThreadRail
-              {...railProps}
-              variant="sheet"
-              onNew={() => {
-                newChat()
-                setHistoryOpen(false)
-              }}
-              onSelect={(id) => {
-                setSearchParams({ thread: id })
-                setHistoryOpen(false)
-              }}
-            />
-          </SheetContent>
-        </Sheet>
-      </div>
-
-      {!hasThread ? (
-        <div className="enter-fade flex min-w-0 flex-1 flex-col items-center justify-center gap-8">
-          <div className="text-center">
-            <h1 className="type-display">
+  if (!hasThread) {
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        {rail}
+        <div className="enter-fade flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-4 py-8">
+          <div className="w-full max-w-2xl">
+            <h1 className="type-headline">
               {greeting}, {firstName}
             </h1>
             {accessLoading ? (
-              <Skeleton
-                className="mx-auto mt-2 h-7 w-72 max-w-full"
-                data-testid="chat-intro-loading"
-              />
+              <Skeleton className="mt-2 h-6 w-72 max-w-full" data-testid="chat-intro-loading" />
             ) : (
-              <p className="mt-2 type-title font-normal text-muted-foreground">
+              <p className="mt-1.5 type-body-lg text-muted-foreground">
                 {canStartRun
-                  ? "What can I help you with today?"
+                  ? "Ask anything about your accounts, spending, or what's safe to spend."
                   : "Your previous conversations are still available."}
               </p>
             )}
-          </div>
-          <div className="w-full max-w-2xl">
-            {composerOrGate}
+            <div className="mt-6">
+              {composerOrGate}
+              {runGate === null && composerHint}
+            </div>
             {canStartRun && (
-              <div className="mt-4 flex flex-wrap justify-center gap-2">
+              <div className="mt-4 grid gap-2 sm:grid-cols-2">
                 {SUGGESTIONS.map((s) => (
-                  <Button
+                  <button
                     key={s}
-                    variant="outline"
-                    size="sm"
-                    className="rounded-full"
+                    type="button"
                     onClick={() => send(s)}
+                    className="rounded-xl border bg-card px-3.5 py-3 text-left type-body shadow-card outline-none transition-colors motion-fast hover:border-ring/40 hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {s}
-                  </Button>
+                  </button>
                 ))}
               </div>
             )}
           </div>
         </div>
-      ) : (
-        <div className="flex min-w-0 flex-1 flex-col">
-          <div
-            ref={scrollRef}
-            onScroll={(e) => {
-              const el = e.currentTarget
-              stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 96
-            }}
-            className="flex-1 overflow-y-auto pt-6 max-md:pt-16"
-            data-testid="chat-messages"
-          >
-            <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-              {turns.map(({ message: m, stepsBefore, stepsAfter }, i) =>
-                m.type === "human" ? (
-                  <div
-                    key={m.id ?? i}
-                    data-role="user"
-                    className="max-w-[75%] self-end rounded-2xl rounded-br-md bg-primary px-4 py-2 type-body text-primary-foreground motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:animate-in motion-safe:duration-300"
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      {rail}
+      <div
+        ref={scrollRef}
+        onScroll={(e) => {
+          const el = e.currentTarget
+          stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 96
+        }}
+        className="min-h-0 flex-1 overflow-y-auto px-4 pt-6 sm:px-6"
+        data-testid="chat-messages"
+      >
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+          {turns.map(({ message: m, stepsBefore, stepsAfter }, i) =>
+            m.type === "human" ? (
+              <div
+                key={m.id ?? i}
+                data-role="user"
+                className="max-w-[75%] self-end rounded-2xl rounded-br-md border bg-card px-4 py-2.5 type-body-lg text-card-foreground shadow-card motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:animate-in motion-safe:duration-300"
+              >
+                {messageText(m)}
+              </div>
+            ) : (
+              <div
+                key={m.id ?? i}
+                data-role="assistant"
+                className="type-body-lg motion-safe:fade-in motion-safe:animate-in motion-safe:duration-300"
+              >
+                {stepsBefore !== undefined && <StepsTimeline steps={stepsBefore} />}
+                <div className="space-y-3 [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-2 [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:text-[0.9em] [&_h1]:type-heading [&_h2]:type-heading [&_h3]:type-label [&_li]:ml-5 [&_ol]:list-decimal [&_ol]:space-y-1 [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:space-y-1">
+                  <ReactMarkdown
+                    remarkPlugins={[remarkGfm]}
+                    components={{ table: TableCard, code: MarkdownCode, pre: MarkdownPre }}
                   >
                     {messageText(m)}
-                  </div>
-                ) : (
-                  <div
-                    key={m.id ?? i}
-                    data-role="assistant"
-                    className="type-body motion-safe:fade-in motion-safe:animate-in motion-safe:duration-300"
-                  >
-                    {stepsBefore !== undefined && <StepsTimeline steps={stepsBefore} />}
-                    <div className="space-y-2.5 [&_a]:underline [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_li]:ml-4 [&_ol]:list-decimal [&_ul]:list-disc">
-                      <ReactMarkdown
-                        remarkPlugins={[remarkGfm]}
-                        components={{ table: TableCard, code: MarkdownCode, pre: MarkdownPre }}
-                      >
-                        {messageText(m)}
-                      </ReactMarkdown>
-                    </div>
-                    {stepsAfter !== undefined && (
-                      <StepsTimeline
-                        className="mt-2"
-                        steps={stepsAfter}
-                        activity={
-                          stream.isLoading && i === turns.length - 1 && pendingSteps.length === 0
-                            ? activityLabel(stream.messages)
-                            : undefined
-                        }
-                      />
-                    )}
-                  </div>
-                ),
-              )}
-              {awaitingReply && (
-                <div data-role="assistant">
-                  <StepsTimeline steps={pendingSteps} activity={activityLabel(stream.messages)} />
+                  </ReactMarkdown>
                 </div>
-              )}
-              {Boolean(stream.error) && (
-                <div data-role="assistant" className="flex items-center gap-2 type-caption">
-                  <span aria-hidden>✦</span>
-                  <span className="text-destructive">{ERROR_REPLY}</span>
-                </div>
-              )}
+                {stepsAfter !== undefined && (
+                  <StepsTimeline
+                    className="mt-2"
+                    steps={stepsAfter}
+                    activity={
+                      stream.isLoading && i === turns.length - 1 && pendingSteps.length === 0
+                        ? activityLabel(stream.messages)
+                        : undefined
+                    }
+                  />
+                )}
+              </div>
+            ),
+          )}
+          {awaitingReply && (
+            <div data-role="assistant">
+              <StepsTimeline steps={pendingSteps} activity={activityLabel(stream.messages)} />
             </div>
-          </div>
-          <div className="sticky bottom-0 bg-gradient-to-t from-background via-background to-transparent pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-            <div className="mx-auto w-full max-w-3xl">{composerOrGate}</div>
-          </div>
+          )}
+          {Boolean(stream.error) && (
+            <div data-role="assistant" className="flex items-center gap-2 type-caption">
+              <span aria-hidden>✦</span>
+              <span className="text-destructive">{ERROR_REPLY}</span>
+            </div>
+          )}
         </div>
-      )}
+      </div>
+      <div className="shrink-0 bg-gradient-to-t from-background via-background to-transparent px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6">
+        <div className="mx-auto w-full max-w-3xl">
+          {composerOrGate}
+          {runGate === null && composerHint}
+        </div>
+      </div>
     </div>
   )
 }

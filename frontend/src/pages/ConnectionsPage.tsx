@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Card } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useApi } from "@/hooks/useApi"
 import { useEntitlements } from "@/hooks/useEntitlements"
@@ -96,7 +97,7 @@ export function ConnectionsPage() {
       />
 
       {loading ? (
-        <div className="overflow-hidden rounded-xl border bg-card shadow-card">
+        <Card className="gap-0 py-0">
           {["c1", "c2"].map((c, i) => (
             <div key={c} className={cn("flex items-center gap-3 px-4 py-3", i > 0 && "border-t")}>
               <Skeleton className="size-9 rounded-lg" />
@@ -106,7 +107,7 @@ export function ConnectionsPage() {
               </div>
             </div>
           ))}
-        </div>
+        </Card>
       ) : error ? (
         <ErrorState title="Couldn't load connections" message={error} onRetry={refresh} />
       ) : isEmpty ? (
@@ -126,7 +127,7 @@ export function ConnectionsPage() {
       ) : (
         <div className="enter-fade flex flex-col gap-6">
           {active.length > 0 && (
-            <div className="overflow-hidden rounded-xl border bg-card shadow-card">
+            <Card className="gap-0 py-0">
               {active.map((enrollment, i) => (
                 <div
                   key={enrollment.id}
@@ -155,15 +156,13 @@ export function ConnectionsPage() {
                   </Button>
                 </div>
               ))}
-            </div>
+            </Card>
           )}
 
           {needsAttention.length > 0 && (
             <div className="flex flex-col gap-3">
-              <h3 className="type-caption font-semibold uppercase tracking-wider">
-                Needs attention
-              </h3>
-              <div className="overflow-hidden rounded-xl border bg-card shadow-card">
+              <h3 className="type-eyebrow">Needs attention</h3>
+              <Card className="gap-0 py-0">
                 {needsAttention.map((enrollment, i) => (
                   <div
                     key={enrollment.id}
@@ -190,14 +189,14 @@ export function ConnectionsPage() {
                     )}
                   </div>
                 ))}
-              </div>
+              </Card>
             </div>
           )}
 
           {disconnected.length > 0 && (
             <div className="flex flex-col gap-3">
-              <h3 className="type-caption font-semibold uppercase tracking-wider">Disconnected</h3>
-              <div className="overflow-hidden rounded-xl border bg-card shadow-card">
+              <h3 className="type-eyebrow">Disconnected</h3>
+              <Card className="gap-0 py-0">
                 {disconnected.map((enrollment, i) => (
                   <div
                     key={enrollment.id}
@@ -230,7 +229,7 @@ export function ConnectionsPage() {
                     )}
                   </div>
                 ))}
-              </div>
+              </Card>
             </div>
           )}
         </div>
