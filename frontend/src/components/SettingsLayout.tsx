@@ -33,7 +33,7 @@ export function SettingsLayout() {
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 py-6">
       <Link
-        to="/"
+        to="/chat"
         className="flex w-fit items-center gap-1.5 rounded-md type-label text-muted-foreground outline-none transition-colors motion-fast hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
       >
         <ArrowLeft className="size-4" />

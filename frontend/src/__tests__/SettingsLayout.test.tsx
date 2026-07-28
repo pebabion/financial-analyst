@@ -52,7 +52,7 @@ describe("SettingsLayout", () => {
 
   it("links back to the chat", () => {
     render(<SettingsLayout />)
-    expect(screen.getByRole("link", { name: "Back to chat" })).toHaveAttribute("href", "/")
+    expect(screen.getByRole("link", { name: "Back to chat" })).toHaveAttribute("href", "/chat")
   })
 
   it("renders a tab for each settings sub-route", () => {
