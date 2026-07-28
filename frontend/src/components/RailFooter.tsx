@@ -8,12 +8,10 @@ interface ModuleLink {
   to: string
   label: string
   icon: ComponentType<{ className?: string }>
-  /** Exact matching, for "/" — otherwise it stays active on every route. */
-  end?: boolean
 }
 
 const MODULES: ModuleLink[] = [
-  { to: "/", label: "Chat", icon: MessagesSquare, end: true },
+  { to: "/chat", label: "Chat", icon: MessagesSquare },
   { to: "/accounts", label: "Accounts", icon: Wallet },
 ]
 
@@ -31,7 +29,6 @@ export function RailFooter() {
           <NavLink
             key={module.to}
             to={module.to}
-            end={module.end}
             className={({ isActive }) =>
               cn(
                 "flex items-center gap-2.5 rounded-lg px-2.5 py-2 type-label outline-none transition-colors motion-fast focus-visible:ring-2 focus-visible:ring-ring max-md:py-2.5",

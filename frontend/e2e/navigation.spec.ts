@@ -11,13 +11,25 @@ test.describe("Navigation", () => {
     await expect(page).toHaveURL("/settings/connections")
   })
 
+  test("lands on chat from the bare domain", async ({ page }) => {
+    await page.goto("/")
+    await expect(page).toHaveURL("/chat")
+    await expect(page.getByTestId("thread-rail")).toBeVisible()
+  })
+
+  test("carries a legacy /?thread= link into the chat route", async ({ page }) => {
+    // Links shared before chat had its own path must still open their thread.
+    await page.goto("/?thread=legacy-thread-id")
+    await expect(page).toHaveURL("/chat?thread=legacy-thread-id")
+  })
+
   test("switches between the Chat and Accounts modules from the rail", async ({ page }) => {
     await page.getByTestId("thread-rail").getByRole("link", { name: "Accounts" }).click()
     await expect(page).toHaveURL("/accounts")
     await expect(page.getByTestId("account-rail")).toBeVisible()
 
     await page.getByTestId("account-rail").getByRole("link", { name: "Chat" }).click()
-    await expect(page).toHaveURL("/")
+    await expect(page).toHaveURL("/chat")
     await expect(page.getByTestId("thread-rail")).toBeVisible()
   })
 
@@ -37,7 +49,7 @@ test.describe("Navigation", () => {
   test("returns to chat from settings", async ({ page }) => {
     await page.goto("/settings/connections")
     await page.getByRole("link", { name: "Back to chat" }).click()
-    await expect(page).toHaveURL("/")
+    await expect(page).toHaveURL("/chat")
     await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible()
   })
 })

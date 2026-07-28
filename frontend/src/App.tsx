@@ -1,7 +1,7 @@
 import { ClerkProvider, SignedIn, SignedOut, SignIn } from "@clerk/clerk-react"
 import { dark } from "@clerk/themes"
 import { lazy } from "react"
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom"
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom"
 import { AppLayout } from "@/components/AppLayout"
 import { RouteSuspense } from "@/components/RouteSuspense"
 import { TooltipProvider } from "@/components/ui/tooltip"
@@ -30,6 +30,16 @@ const clerkPubKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY
 
 if (!clerkPubKey) {
   throw new Error("Missing VITE_CLERK_PUBLISHABLE_KEY in environment variables")
+}
+
+/**
+ * "/" is the default landing, and it lands on chat. The search string is carried
+ * across so links shared before chat had its own path (`/?thread=<id>`) still
+ * reopen their conversation instead of dumping the reader on a new one.
+ */
+function RedirectToChat() {
+  const { search } = useLocation()
+  return <Navigate to={{ pathname: "/chat", search }} replace />
 }
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
@@ -71,9 +81,13 @@ function ThemedApp() {
                 </ProtectedRoute>
               }
             >
-              {/* Landing: finance chat */}
+              {/* Landing redirects into the chat module, so both modules have a
+                  named route of their own instead of one squatting on "/". */}
+              <Route path="/" element={<RedirectToChat />} />
+
+              {/* Chat: the finance assistant */}
               <Route
-                path="/"
+                path="/chat"
                 element={
                   <RouteSuspense>
                     <ChatPage />
