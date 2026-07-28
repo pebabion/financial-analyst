@@ -25,4 +25,14 @@ test.describe("Mobile", () => {
     await page.keyboard.press("Escape")
     await expect(page.getByTestId("thread-rail-sheet")).toBeHidden()
   })
+
+  test("accounts module reaches its rail through the same drawer pattern", async ({ page }) => {
+    await page.goto("/accounts")
+    await expect(page.getByTestId("account-rail")).toBeHidden()
+    await page.getByRole("button", { name: "Account list" }).click()
+    const sheet = page.getByTestId("account-rail-sheet")
+    await expect(sheet).toBeVisible()
+    // The module switcher travels with the rail, so Chat stays one tap away.
+    await expect(sheet.getByRole("link", { name: "Chat" })).toBeVisible()
+  })
 })

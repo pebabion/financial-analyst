@@ -3,7 +3,7 @@ import Foundation
 import Observation
 
 /// Backs the Accounts dashboard: loads accounts + balances together and derives
-/// the same figures the web's DashboardPage shows — a cash/card split and a
+/// the same figures the web's AccountsPage shows — a cash/card split and a
 /// per-account "primary" balance (credit → ledger; else available ?? ledger).
 @MainActor
 @Observable

@@ -1,7 +1,7 @@
 import FinancierKit
 import SwiftUI
 
-/// The Accounts dashboard — native translation of the web's DashboardPage:
+/// The Accounts dashboard — native translation of the web's AccountsPage:
 /// a cash/card summary, accounts grouped by institution, and (via push) each
 /// account's balances + transactions.
 struct DashboardView: View {

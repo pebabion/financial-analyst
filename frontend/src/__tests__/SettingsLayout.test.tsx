@@ -58,7 +58,6 @@ describe("SettingsLayout", () => {
   it("renders a tab for each settings sub-route", () => {
     render(<SettingsLayout />)
     const tabs: [string, string][] = [
-      ["Accounts", "/settings/accounts"],
       ["Connections", "/settings/connections"],
       ["Appearance", "/settings/appearance"],
       ["Subscription", "/settings/subscription"],
@@ -67,6 +66,11 @@ describe("SettingsLayout", () => {
       const link = screen.getByRole("link", { name: label })
       expect(link).toHaveAttribute("href", href)
     }
+  })
+
+  it("no longer hosts Accounts, which is a module of its own", () => {
+    render(<SettingsLayout />)
+    expect(screen.queryByRole("link", { name: "Accounts" })).not.toBeInTheDocument()
   })
 
   it("signs out from the nav", async () => {

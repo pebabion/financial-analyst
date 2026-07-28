@@ -1,8 +1,21 @@
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { MemoryRouter } from "react-router-dom"
 import { describe, expect, it, vi } from "vitest"
-import { AccountList } from "@/components/AccountList"
 import type { Account, Balance } from "@/types/banking"
+
+vi.mock("@clerk/clerk-react", () => ({
+  useUser: () => ({
+    user: {
+      fullName: "Test User",
+      imageUrl: "https://example.com/avatar.png",
+      primaryEmailAddress: { emailAddress: "test@example.com" },
+    },
+  }),
+  useClerk: () => ({ signOut: vi.fn() }),
+}))
+
+import { AccountRail } from "@/components/accounts/AccountRail"
 
 const accounts: Account[] = [
   {
@@ -64,9 +77,17 @@ const accounts: Account[] = [
   },
 ]
 
-describe("AccountList", () => {
+function renderRail(props: Partial<Parameters<typeof AccountRail>[0]> = {}) {
+  return render(
+    <MemoryRouter>
+      <AccountRail accounts={accounts} activeId={null} onSelect={() => {}} {...props} />
+    </MemoryRouter>,
+  )
+}
+
+describe("AccountRail", () => {
   it("renders each account name and last four", () => {
-    render(<AccountList accounts={accounts} selectedId={null} onSelect={() => {}} />)
+    renderRail()
     expect(screen.getByText("Everyday Checking")).toBeInTheDocument()
     expect(screen.getByText("Rainy Day Savings")).toBeInTheDocument()
     expect(screen.getByText(/1234/)).toBeInTheDocument()
@@ -74,20 +95,20 @@ describe("AccountList", () => {
   })
 
   it("groups accounts under one header per institution", () => {
-    render(<AccountList accounts={accounts} selectedId={null} onSelect={() => {}} />)
+    renderRail()
     // Chase appears once as a group header even though it has two accounts.
     expect(screen.getAllByText("Chase")).toHaveLength(1)
     expect(screen.getAllByText("American Express")).toHaveLength(1)
   })
 
   it("humanizes the account type (credit_card -> Credit card)", () => {
-    render(<AccountList accounts={accounts} selectedId={null} onSelect={() => {}} />)
+    renderRail()
     expect(screen.getByText(/Credit card/)).toBeInTheDocument()
     expect(screen.queryByText(/credit_card/)).not.toBeInTheDocument()
   })
 
   it("falls back to the type when subtype is missing, and tolerates neither", () => {
-    render(<AccountList accounts={accounts} selectedId={null} onSelect={() => {}} />)
+    renderRail()
     // acc_4 has no subtype, so the "loan" type is shown instead.
     expect(screen.getByText(/Loan/)).toBeInTheDocument()
     // acc_5 has neither and still renders.
@@ -124,9 +145,7 @@ describe("AccountList", () => {
         updated_at: "2026-03-02T14:30:00Z",
       },
     }
-    render(
-      <AccountList accounts={accounts} selectedId={null} onSelect={() => {}} balances={balances} />,
-    )
+    renderRail({ balances })
     expect(screen.getByText("$1,200.50")).toBeInTheDocument()
     expect(screen.getByText("$80.00")).toBeInTheDocument()
     expect(screen.getByText("$2,416.00")).toBeInTheDocument()
@@ -134,17 +153,48 @@ describe("AccountList", () => {
   })
 
   it("calls onSelect when an account is clicked", async () => {
-    const user = userEvent.setup()
     const onSelect = vi.fn()
-    render(<AccountList accounts={accounts} selectedId={null} onSelect={onSelect} />)
-    await user.click(screen.getByText("Everyday Checking"))
+    renderRail({ onSelect })
+    await userEvent.click(screen.getByText("Everyday Checking"))
     expect(onSelect).toHaveBeenCalledWith("acc_1")
   })
 
-  it("marks the selected account with aria-current", () => {
-    render(<AccountList accounts={accounts} selectedId="acc_1" onSelect={() => {}} />)
-    const buttons = screen.getAllByRole("button")
-    expect(buttons[0]).toHaveAttribute("aria-current", "true")
-    expect(buttons[1]).toHaveAttribute("aria-current", "false")
+  it("marks the active account with aria-current", () => {
+    renderRail({ activeId: "acc_1" })
+    expect(screen.getByRole("button", { name: /Everyday Checking/ })).toHaveAttribute(
+      "aria-current",
+      "true",
+    )
+    expect(screen.getByRole("button", { name: /Rainy Day Savings/ })).not.toHaveAttribute(
+      "aria-current",
+    )
+  })
+
+  it("shows skeletons while loading, and no account rows", () => {
+    renderRail({ accounts: [], loading: true })
+    expect(screen.getByTestId("account-rail-loading")).toBeInTheDocument()
+    expect(screen.queryByText("Everyday Checking")).not.toBeInTheDocument()
+  })
+
+  it("explains the empty rail and offers a way to connect a bank", () => {
+    renderRail({ accounts: [] })
+    expect(screen.getByText(/Your linked accounts will appear here/)).toBeInTheDocument()
+    // The Button renders as an anchor but keeps role="button".
+    expect(screen.getByRole("button", { name: "Connect a bank" })).toHaveAttribute(
+      "href",
+      "/settings/connections",
+    )
+  })
+
+  it("carries the module switcher and account menu in both variants", () => {
+    const { unmount } = renderRail()
+    expect(screen.getByTestId("account-rail")).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Chat" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Account menu" })).toBeInTheDocument()
+    unmount()
+
+    renderRail({ variant: "sheet" })
+    expect(screen.getByTestId("account-rail-sheet")).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Chat" })).toBeInTheDocument()
   })
 })

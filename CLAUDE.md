@@ -94,7 +94,8 @@ Full-stack financial dashboard that syncs read-only bank data via Stripe Financi
 
 **Frontend** (`frontend/src/`): React 19 + TypeScript + Tailwind 4 + shadcn/ui.
 - `App.tsx` — Routes wrapped in ClerkProvider. All routes require auth via `ProtectedRoute`.
-- `components/AppLayout.tsx` — Sidebar layout using shadcn `SidebarProvider`.
+- **Modules.** Two peer surfaces, each a full-height page owning its own left rail: Chat (`/`, `pages/ChatPage.tsx` + `components/chat/ThreadRail.tsx`, active thread in `?thread=`) and Accounts (`/accounts`, `pages/AccountsPage.tsx` + `components/accounts/AccountRail.tsx`, open account in `?account=`). Both rails end in `components/RailFooter.tsx` — the module switcher plus `UserMenu` — so the switcher and the mobile drawer come for free. Settings (`/settings`) is a hub, not a module: it configures the data sources (Connections) and preferences behind those surfaces, never hosts the data itself.
+- `components/AppLayout.tsx` — the authed shell: a scrolling `<main>` around the routed outlet. Account controls live in each surface's own nav, not a floating corner avatar.
 - `hooks/useApi.ts` — Generic data fetching hook that injects Clerk auth token.
 - `hooks/useStripeLink.ts` — Stripe.js Financial Connections link flow: backend mints a session, modal collects accounts, backend completes (persist + subscribe).
 - `lib/api.ts` — `apiFetch()` helper: base URL `http://localhost:8000/api`, adds Bearer token.
