@@ -1,9 +1,10 @@
 import FinancierKit
 import SwiftUI
 
-/// The web dashboard's selected-account panel as a pushed screen: the
-/// account header with Available/Ledger, then its transactions (same table
-/// columns: date, description, amount, status, category).
+/// One account, matching the web accounts page: a header with the
+/// institution logo, "institution · type · ···· last4" description and
+/// Available/Ledger figures, then the transactions list with its
+/// "Balance updated" caption.
 struct AccountDetailView: View {
   let account: Account
   let balance: Balance?
@@ -19,7 +20,7 @@ struct AccountDetailView: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 16) {
         header
-        transactions
+        transactionsSection
       }
       .padding(.horizontal)
       .padding(.vertical, 12)
@@ -32,22 +33,25 @@ struct AccountDetailView: View {
   }
 
   private var header: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      HStack(spacing: 6) {
-        Text(account.name)
-          .font(.headline)
-        if !account.lastFour.isEmpty {
-          Text("···· \(account.lastFour)")
+    VStack(alignment: .leading, spacing: 12) {
+      HStack(spacing: 12) {
+        InstitutionLogoView(name: account.institution.name, size: 40)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(account.name)
             .font(.headline)
+          Text(description)
+            .font(.caption)
             .foregroundStyle(Theme.mutedForeground)
         }
       }
-      HStack(spacing: 16) {
-        if let available = balance?.available {
-          balanceStat("Available", available)
-        }
-        if let ledger = balance?.ledger {
-          balanceStat("Ledger", ledger)
+      if balance?.available != nil || balance?.ledger != nil {
+        HStack(spacing: 24) {
+          if let available = balance?.available {
+            balanceStat("AVAILABLE", available)
+          }
+          if let ledger = balance?.ledger {
+            balanceStat("LEDGER", ledger)
+          }
         }
       }
     }
@@ -60,14 +64,40 @@ struct AccountDetailView: View {
         .strokeBorder(Theme.border, lineWidth: 1))
   }
 
+  /// "StripeBank · Checking · ···· 6789" — the web's PageHeader description.
+  private var description: String {
+    var parts = [account.institution.name, formatAccountType(account)]
+    if !account.lastFour.isEmpty { parts.append("···· \(account.lastFour)") }
+    return parts.joined(separator: " · ")
+  }
+
   private func balanceStat(_ label: String, _ money: Money) -> some View {
-    HStack(spacing: 5) {
+    VStack(alignment: .leading, spacing: 2) {
       Text(label)
-        .font(.caption)
+        .font(.caption2.weight(.semibold))
+        .kerning(0.6)
         .foregroundStyle(Theme.mutedForeground)
       Text(money.formattedUSD)
-        .font(.caption.weight(.medium))
+        .font(.subheadline.weight(.semibold))
         .monospacedDigit()
+    }
+  }
+
+  private var transactionsSection: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      HStack {
+        Text("TRANSACTIONS")
+          .font(.caption2.weight(.semibold))
+          .kerning(0.6)
+          .foregroundStyle(Theme.mutedForeground)
+        Spacer()
+        if let updated = balance?.updatedAt {
+          Text("Balance updated \(updated, format: .dateTime.day().month().year().hour().minute())")
+            .font(.caption2)
+            .foregroundStyle(Theme.mutedForeground)
+        }
+      }
+      transactions
     }
   }
 
@@ -107,14 +137,14 @@ struct AccountDetailView: View {
             Theme.destructive.opacity(0.05),
             in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)))
     case .loaded where model.transactions.isEmpty:
-      Text("No transactions found.")
+      Text("No transactions yet for this account.")
         .font(.footnote)
         .foregroundStyle(Theme.mutedForeground)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 32)
         .background(
           RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-            .strokeBorder(Theme.border, lineWidth: 1))
+            .strokeBorder(Theme.border, style: StrokeStyle(lineWidth: 1, dash: [4, 4])))
     case .loaded:
       VStack(spacing: 0) {
         ForEach(Array(model.transactions.enumerated()), id: \.element.id) { index, txn in
@@ -131,8 +161,11 @@ struct AccountDetailView: View {
   }
 }
 
-/// One transaction: description + date/category caption on the left, the
-/// signed amount (green/red like the web) and status pill on the right.
+/// One transaction, following the web's table semantics: description (+
+/// counterparty when it differs), "Jul 23 · Category" caption, and the
+/// amount — colour marks the exception, not the rule: only positive
+/// amounts are green (with a "+"); outflows are plain ink. A status pill
+/// appears only when the transaction isn't simply posted.
 struct TransactionRow: View {
   /// nil renders a skeleton row.
   let transaction: FinancierKit.Transaction?
@@ -143,33 +176,55 @@ struct TransactionRow: View {
         Text(transaction?.description ?? "Placeholder merchant")
           .font(.subheadline)
           .lineLimit(1)
+        if let counterparty, counterparty != transaction?.description {
+          Text(counterparty)
+            .font(.caption)
+            .foregroundStyle(Theme.mutedForeground)
+            .lineLimit(1)
+        }
         Text(caption)
           .font(.caption)
           .foregroundStyle(Theme.mutedForeground)
       }
       Spacer(minLength: 12)
       VStack(alignment: .trailing, spacing: 3) {
-        Text(transaction?.amount.formattedUSD ?? "$00.00")
+        Text(amountText)
           .font(.subheadline.weight(.medium))
           .monospacedDigit()
           .foregroundStyle(amountColor)
-        StatusBadge(status: transaction?.status ?? "posted")
+        if let status = transaction?.status, status.lowercased() != "posted" {
+          StatusBadge(status: status)
+        }
       }
     }
     .padding(.horizontal, 14)
     .padding(.vertical, 10)
   }
 
-  /// Web: date verbatim (ISO), category from `details.category`, "—" when absent.
-  private var caption: String {
-    guard let transaction else { return "0000-00-00 · —" }
-    let category = transaction.details?["category"]?.stringValue ?? "—"
-    return "\(transaction.date) · \(category.capitalized)"
+  private var counterparty: String? {
+    transaction?.details?["counterparty"]?["name"]?.stringValue
   }
 
-  /// Web colors: negative amounts red, everything else (including 0) green.
+  /// "Jul 23 · Groceries" — category from details, falling back to the
+  /// top-level column, omitted entirely when absent (the web's conditional
+  /// Category column).
+  private var caption: String {
+    guard let transaction else { return "Jul 0 · —" }
+    let date = LedgerDate.format(transaction.date)
+    let category =
+      transaction.details?["category"]?.stringValue ?? transaction.category
+    guard let category, !category.isEmpty else { return date }
+    return "\(date) · \(category.prefix(1).uppercased() + category.dropFirst())"
+  }
+
+  private var amountText: String {
+    guard let transaction else { return "$00.00" }
+    let formatted = transaction.amount.formattedUSD
+    return transaction.amount.amount > 0 ? "+\(formatted)" : formatted
+  }
+
   private var amountColor: Color {
     guard let transaction else { return .primary }
-    return transaction.amount.amount < 0 ? Theme.negative : Theme.positive
+    return transaction.amount.amount > 0 ? Theme.positive : .primary
   }
 }

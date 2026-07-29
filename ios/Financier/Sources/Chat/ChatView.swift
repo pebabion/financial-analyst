@@ -4,6 +4,7 @@ import SwiftUI
 
 struct ChatView: View {
   @Environment(Clerk.self) private var clerk
+  @Environment(SessionStore.self) private var session
   @State private var model: ChatViewModel
   @State private var draft = ""
   @State private var historyPresented = false
@@ -43,7 +44,7 @@ struct ChatView: View {
         }
       }
       .safeAreaInset(edge: .bottom) {
-        composer
+        footer
       }
       .sheet(isPresented: $historyPresented) {
         ThreadHistorySheet(model: model)
@@ -136,33 +137,40 @@ struct ChatView: View {
       Text("\(Self.greeting(hour: Calendar.current.component(.hour, from: Date()))), \(firstName)")
         .font(.title.weight(.semibold))
         .multilineTextAlignment(.center)
-      Text("What can I help you with today?")
-        .font(.title3)
-        .foregroundStyle(Theme.mutedForeground)
-        .multilineTextAlignment(.center)
+      Text(
+        session.canStartRun
+          ? "Ask anything about your accounts, spending, or what's safe to spend."
+          : "Your previous conversations are still available."
+      )
+      .font(.body)
+      .foregroundStyle(Theme.mutedForeground)
+      .multilineTextAlignment(.center)
+      .padding(.horizontal, 24)
       if let error = model.errorMessage {
         errorBanner(error).padding(.horizontal)
       }
       Spacer()
-      VStack(spacing: 8) {
-        ForEach(Self.suggestions, id: \.self) { suggestion in
-          Button {
-            model.send(suggestion)
-          } label: {
-            Text(suggestion)
-              .font(.subheadline)
-              .frame(maxWidth: .infinity, alignment: .leading)
-              .padding(.horizontal, 14)
-              .padding(.vertical, 12)
-              .background(
-                RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-                  .strokeBorder(Theme.border, lineWidth: 1))
+      if session.canStartRun {
+        VStack(spacing: 8) {
+          ForEach(Self.suggestions, id: \.self) { suggestion in
+            Button {
+              model.send(suggestion)
+            } label: {
+              Text(suggestion)
+                .font(.subheadline)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .background(
+                  RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                    .strokeBorder(Theme.border, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
           }
-          .buttonStyle(.plain)
         }
+        .padding(.horizontal)
+        .padding(.bottom, 4)
       }
-      .padding(.horizontal)
-      .padding(.bottom, 4)
     }
   }
 
@@ -170,7 +178,49 @@ struct ChatView: View {
     clerk.user?.firstName ?? "there"
   }
 
-  // ── Composer ────────────────────────────────────────────────────
+  // ── Composer / run gate ─────────────────────────────────────────
+
+  /// The web gates only NEW runs — history stays readable. Free users and
+  /// bank-less users see an explainer panel instead of the composer.
+  @ViewBuilder
+  private var footer: some View {
+    if !session.loaded {
+      gatePanel(title: nil, message: "Checking your plan…")
+        .redacted(reason: .placeholder)
+    } else if !session.hasPro {
+      gatePanel(
+        title: "Your finance assistant is a Pro feature",
+        message:
+          "Your conversation history stays available. Upgrade on the web to ask new questions grounded in your accounts and transactions.")
+    } else if session.hasAccounts != true {
+      gatePanel(
+        title: "Connect a bank to ask a new question",
+        message:
+          "Your conversation history stays available. Link a bank in Settings › Bank connections before asking a new question.")
+    } else {
+      composer
+    }
+  }
+
+  private func gatePanel(title: String?, message: String) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      if let title {
+        Text(title)
+          .font(.subheadline.weight(.medium))
+      }
+      Text(message)
+        .font(.footnote)
+        .foregroundStyle(Theme.mutedForeground)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(14)
+    .background(
+      RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+        .strokeBorder(Theme.border, style: StrokeStyle(lineWidth: 1, dash: [4, 4])))
+    .padding(.horizontal)
+    .padding(.vertical, 8)
+    .background(.bar)
+  }
 
   private var composer: some View {
     HStack(alignment: .bottom, spacing: 10) {

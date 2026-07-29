@@ -10,25 +10,33 @@ struct MessageRow: View {
   var body: some View {
     switch message.role {
     case .user:
+      // The web's user bubble is a neutral card, deliberately not
+      // brand-filled — brand is spent on interaction, not identity.
       HStack {
         Spacer(minLength: 48)
         Text(message.text)
-          .foregroundStyle(Theme.userBubbleText)
+          .foregroundStyle(.primary)
           .padding(.horizontal, 14)
           .padding(.vertical, 10)
           .background(
-            Theme.userBubble,
+            Theme.card,
             in: RoundedRectangle(cornerRadius: Theme.Radius.bubble, style: .continuous))
+          .overlay(
+            RoundedRectangle(cornerRadius: Theme.Radius.bubble, style: .continuous)
+              .strokeBorder(Theme.border, lineWidth: 1))
       }
     case .assistant:
+      // Preamble ordering (web #158): a message's prose introduces the work,
+      // so its own steps render AFTER the text; step-only messages stand
+      // alone before the next answer.
       VStack(alignment: .leading, spacing: 10) {
+        MessageBody(text: message.text)
         if !message.steps.isEmpty || isRunning {
           StepsTimeline(
             steps: message.steps,
             activity: isRunning ? activity : nil,
             toolStepCount: message.toolStepCount)
         }
-        MessageBody(text: message.text)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
     }

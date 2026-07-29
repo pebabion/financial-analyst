@@ -1,9 +1,11 @@
 import Foundation
 
 /// Friendly names for the agent's tools, port of the web chat's `TOOL_META`
-/// (`frontend/src/components/chat/StepsTimeline.tsx`). `activity` shows while
-/// the tool runs; `step` labels the finished timeline entry; `symbol` is the
-/// SF Symbol standing in for the web's lucide icon.
+/// (`frontend/src/components/chat/StepsTimeline.tsx`). The agent exposes
+/// exactly two tools (SQL + web search — Deep Agents 0.7 adds no todo or
+/// file tools here); anything else falls back to a generic label. `activity`
+/// shows while the tool runs; `step` labels the finished timeline entry;
+/// `symbol` is the SF Symbol standing in for the web's lucide icon.
 public struct ToolStepInfo: Sendable, Equatable {
   public let activity: String
   public let step: String
@@ -16,21 +18,11 @@ public struct ToolStepInfo: Sendable, Equatable {
         activity: "Querying your financial data…",
         step: "Querying your financial data",
         symbol: "cylinder.split.1x2")
-    case "write_todos":
+    case "search_web":
       return ToolStepInfo(
-        activity: "Planning the analysis…",
-        step: "Planning the analysis",
-        symbol: "checklist")
-    case "task":
-      return ToolStepInfo(
-        activity: "Working on a subtask…",
-        step: "Working on a subtask",
-        symbol: "wrench")
-    case "ls", "read_file", "write_file", "edit_file", "glob", "grep":
-      return ToolStepInfo(
-        activity: "Organizing notes…",
-        step: "Organizing notes",
-        symbol: "wrench")
+        activity: "Searching the web…",
+        step: "Searching the web",
+        symbol: "magnifyingglass")
     default:
       return ToolStepInfo(activity: "Looking that up…", step: tool, symbol: "wrench")
     }

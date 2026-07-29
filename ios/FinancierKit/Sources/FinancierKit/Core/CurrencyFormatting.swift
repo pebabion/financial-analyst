@@ -18,6 +18,29 @@ extension Money {
   }
 }
 
+public enum LedgerDate {
+  /// Transaction-date display, port of the web's `formatLedgerDate`:
+  /// "Jul 23" within the current year, "Jul 23, 2025" otherwise.
+  /// Input is the API's ISO `YYYY-MM-DD` string; unparseable input passes
+  /// through verbatim.
+  public static func format(_ isoDate: String, now: Date = Date(), calendar: Calendar = .current)
+    -> String
+  {
+    let parts = isoDate.split(separator: "-")
+    guard parts.count == 3,
+      let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2]),
+      (1...12).contains(month), (1...31).contains(day)
+    else { return isoDate }
+    let months = [
+      "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+      "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ]
+    let currentYear = calendar.component(.year, from: now)
+    let base = "\(months[month - 1]) \(day)"
+    return year == currentYear ? base : "\(base), \(year)"
+  }
+}
+
 public enum NumberDisplay {
   /// Compact axis ticks, port of the web chart's Y formatter:
   /// 8421.5 → "8.4K", 2_100_000 → "2.1M". Below 1000 the plain value.

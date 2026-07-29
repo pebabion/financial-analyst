@@ -13,13 +13,18 @@ public func primaryBalance(account: Account, balance: Balance?) -> Money? {
   return balance.available ?? balance.ledger
 }
 
-/// The dashboard's two summary tiles. Every account is counted; only accounts
-/// with a known balance contribute to the sums.
+/// The accounts page's summary tiles (Cash / Owed on cards / Net). Every
+/// account is counted; only accounts with a known balance contribute to the
+/// sums. Card debt is kept as a positive magnitude ("owed"), and
+/// net = cash − owed — the web's exact rule.
 public struct AccountTotals: Sendable, Equatable {
   public var cash: Decimal = 0
-  public var cards: Decimal = 0
+  /// What's owed across credit cards, as a positive magnitude.
+  public var owed: Decimal = 0
   public var cashCount = 0
   public var cardCount = 0
+
+  public var net: Decimal { cash - owed }
 
   public static func compute(accounts: [Account], balances: [String: Balance]) -> AccountTotals {
     var totals = AccountTotals()
@@ -27,7 +32,7 @@ public struct AccountTotals: Sendable, Equatable {
       let balance = balances[account.id]
       if account.type == "credit" {
         totals.cardCount += 1
-        if let ledger = balance?.ledger { totals.cards += ledger.amount }
+        if let ledger = balance?.ledger { totals.owed += abs(ledger.amount) }
       } else {
         totals.cashCount += 1
         if let value = balance?.available ?? balance?.ledger { totals.cash += value.amount }

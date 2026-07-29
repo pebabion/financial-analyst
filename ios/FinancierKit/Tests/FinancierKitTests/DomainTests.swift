@@ -45,21 +45,33 @@ private func balance(id: String, available: String?, ledger: String?) -> Balance
     #expect(primaryBalance(account: card, balance: b) == Money("-432.10"))
   }
 
-  @Test func totalsMatchWebDashboardRule() {
+  @Test func totalsMatchWebAccountsRule() {
     let accounts = [
       account(id: "a", type: "cash"),
       account(id: "b", type: "credit", subtype: "credit_card"),
       account(id: "c", type: "cash"),  // no balance row: counted, not summed
+      account(id: "d", type: "credit", subtype: "credit_card"),
     ]
     let balances = [
       "a": balance(id: "a", available: "100.00", ledger: "120.00"),
       "b": balance(id: "b", available: nil, ledger: "50.25"),
+      "d": balance(id: "d", available: nil, ledger: "-9.75"),  // owed is a magnitude
     ]
     let totals = AccountTotals.compute(accounts: accounts, balances: balances)
     #expect(totals.cash == Decimal(string: "100.00"))
-    #expect(totals.cards == Decimal(string: "50.25"))
+    #expect(totals.owed == Decimal(string: "60.00"))
+    #expect(totals.net == Decimal(string: "40.00"))
     #expect(totals.cashCount == 2)
-    #expect(totals.cardCount == 1)
+    #expect(totals.cardCount == 2)
+  }
+
+  @Test func ledgerDateFormatting() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC")!
+    let now = ISO8601DateFormatter().date(from: "2026-07-29T12:00:00Z")!
+    #expect(LedgerDate.format("2026-07-23", now: now, calendar: calendar) == "Jul 23")
+    #expect(LedgerDate.format("2025-12-01", now: now, calendar: calendar) == "Dec 1, 2025")
+    #expect(LedgerDate.format("garbage", now: now, calendar: calendar) == "garbage")
   }
 
   @Test func accountTypeFormatting() {
@@ -148,9 +160,8 @@ private func balance(id: String, available: String?, ledger: String?) -> Balance
   @Test func knownTools() {
     #expect(
       ToolStepInfo.lookup("execute_postgres_sql_query").step == "Querying your financial data")
-    #expect(ToolStepInfo.lookup("write_todos").step == "Planning the analysis")
-    #expect(ToolStepInfo.lookup("task").step == "Working on a subtask")
-    #expect(ToolStepInfo.lookup("read_file").step == "Organizing notes")
+    #expect(ToolStepInfo.lookup("search_web").step == "Searching the web")
+    #expect(ToolStepInfo.lookup("search_web").activity == "Searching the web…")
   }
 
   @Test func unknownToolShowsRawNameButGenericActivity() {

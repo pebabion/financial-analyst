@@ -7,7 +7,9 @@ struct InstitutionLogoView: View {
   let name: String
   var size: CGFloat = 36
 
-  private static let bundledSlugs: Set<String> = ["chase", "american-express", "example-bank"]
+  // Mirrors frontend/src/assets/bank-logos/ — Amex was dropped there
+  // (its card art flattens to a square under a single-color mask).
+  private static let bundledSlugs: Set<String> = ["chase", "example-bank"]
 
   var body: some View {
     let slug = InstitutionAvatar.slug(name)

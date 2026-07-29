@@ -69,6 +69,20 @@ struct AccountsView: View {
   private var content: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 20) {
+        if session.loaded && !session.hasPro {
+          Text(
+            "These balances stopped updating when your Pro access ended. Upgrade on the web to resume syncing."
+          )
+          .font(.footnote)
+          .foregroundStyle(Theme.mutedForeground)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(14)
+          .background(Theme.card)
+          .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+          .overlay(
+            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+              .strokeBorder(Theme.border, lineWidth: 1))
+        }
         summaryTiles
         ForEach(model.groups) { group in
           institutionSection(group)
@@ -80,21 +94,35 @@ struct AccountsView: View {
     .background(Theme.background)
   }
 
-  /// The dashboard's two stat tiles; each renders only when it has accounts.
+  /// The web's summary tiles under the "All accounts" eyebrow: Cash, Owed on
+  /// cards (a positive magnitude), and Net (cash − owed) when both exist.
   private var summaryTiles: some View {
     let totals = model.totals
-    return HStack(spacing: 12) {
-      if totals.cashCount > 0 {
-        StatTile(
-          label: "Cash",
-          value: Money(totals.cash).formattedUSD,
-          caption: plural(totals.cashCount, "account"))
+    return VStack(alignment: .leading, spacing: 8) {
+      Text("ALL ACCOUNTS")
+        .font(.caption2.weight(.semibold))
+        .kerning(0.6)
+        .foregroundStyle(Theme.mutedForeground)
+      HStack(spacing: 12) {
+        if totals.cashCount > 0 {
+          StatTile(
+            label: "Cash",
+            value: Money(totals.cash).formattedUSD,
+            caption: plural(totals.cashCount, "account"))
+        }
+        if totals.cardCount > 0 {
+          StatTile(
+            label: "Owed on cards",
+            value: Money(totals.owed).formattedUSD,
+            caption: plural(totals.cardCount, "card"))
+        }
       }
-      if totals.cardCount > 0 {
+      if totals.cashCount > 0 && totals.cardCount > 0 {
         StatTile(
-          label: "Card balances",
-          value: Money(totals.cards).formattedUSD,
-          caption: plural(totals.cardCount, "card"))
+          label: "Net",
+          value: Money(totals.net).formattedUSD,
+          caption: "Cash minus card balances",
+          valueColor: totals.net < 0 ? Theme.negative : nil)
       }
     }
   }
@@ -105,13 +133,11 @@ struct AccountsView: View {
 
   private func institutionSection(_ group: InstitutionGroup) -> some View {
     VStack(alignment: .leading, spacing: 8) {
-      HStack(spacing: 8) {
-        InstitutionLogoView(name: group.institution.name, size: 24)
-        Text(group.institution.name.uppercased())
-          .font(.caption.weight(.semibold))
-          .foregroundStyle(Theme.mutedForeground)
-          .kerning(0.5)
-      }
+      // Text-only group header — the web's account rail deliberately drops
+      // the logo tile here (the logo lives on the account detail header).
+      Text(group.institution.name)
+        .font(.caption)
+        .foregroundStyle(Theme.mutedForeground)
       VStack(spacing: 0) {
         ForEach(Array(group.accounts.enumerated()), id: \.element.id) { index, account in
           if index > 0 {
@@ -177,22 +203,27 @@ struct AccountsView: View {
 
 // ── Pieces ──────────────────────────────────────────────────────────
 
-/// A summary tile: caption label, large tabular-figure value, count caption.
+/// A summary tile: eyebrow label, large tabular-figure value, count caption.
+/// `valueColor` follows the web's StatCard `tone` — only for values whose
+/// sign is the point (a negative Net).
 struct StatTile: View {
   let label: String
   let value: String
   let caption: String
+  var valueColor: Color?
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
-      Text(label)
-        .font(.caption)
+      Text(label.uppercased())
+        .font(.caption2.weight(.semibold))
+        .kerning(0.6)
         .foregroundStyle(Theme.mutedForeground)
       Text(value)
         .font(.title2.weight(.semibold))
         .monospacedDigit()
         .lineLimit(1)
         .minimumScaleFactor(0.7)
+        .foregroundStyle(valueColor ?? .primary)
       Text(caption)
         .font(.caption)
         .foregroundStyle(Theme.mutedForeground)
@@ -207,8 +238,9 @@ struct StatTile: View {
   }
 }
 
-/// One account row: name + masked last four, account-type caption, and the
-/// primary balance (credit → ledger, else available ?? ledger) right-aligned.
+/// One account row, matching the web rail: name, then "type ···· last4"
+/// caption, and the primary balance (credit → ledger, else
+/// available ?? ledger) right-aligned.
 struct AccountRow: View {
   /// nil renders a fixed-size skeleton row (under `.redacted`).
   let account: Account?
@@ -217,17 +249,10 @@ struct AccountRow: View {
   var body: some View {
     HStack(spacing: 12) {
       VStack(alignment: .leading, spacing: 2) {
-        HStack(spacing: 6) {
-          Text(account?.name ?? "Placeholder account")
-            .font(.subheadline.weight(.medium))
-            .foregroundStyle(.primary)
-          if let lastFour = account?.lastFour, !lastFour.isEmpty {
-            Text("···· \(lastFour)")
-              .font(.subheadline)
-              .foregroundStyle(Theme.mutedForeground)
-          }
-        }
-        Text(account.map(formatAccountType) ?? "Checking")
+        Text(account?.name ?? "Placeholder account")
+          .font(.subheadline.weight(.medium))
+          .foregroundStyle(.primary)
+        Text(subtitle)
           .font(.caption)
           .foregroundStyle(Theme.mutedForeground)
       }
@@ -246,5 +271,12 @@ struct AccountRow: View {
     .padding(.horizontal, 14)
     .padding(.vertical, 12)
     .contentShape(Rectangle())
+  }
+
+  /// "cash ···· 6789", the web rail's second line.
+  private var subtitle: String {
+    guard let account else { return "cash ···· 0000" }
+    let lastFour = account.lastFour.isEmpty ? "" : " ···· \(account.lastFour)"
+    return account.type + lastFour
   }
 }

@@ -73,6 +73,7 @@ private struct StripeLinkHost: UIViewControllerRepresentable {
 /// disconnected ones, institution initial avatars, and Stripe Financial
 /// Connections linking (the Pro gate enforced server-side).
 struct ConnectionsView: View {
+  @Environment(SessionStore.self) private var session
   @State private var model: ConnectionsViewModel
   @State private var pendingDisconnect: Enrollment?
 
@@ -124,18 +125,19 @@ struct ConnectionsView: View {
     .task { await model.load() }
     .refreshable { await model.load() }
     .alert(
-      "Disconnect \(pendingDisconnect?.institutionName ?? "bank")?",
+      "Disconnect \(pendingDisconnect?.institutionName ?? "this bank")?",
       isPresented: Binding(
         get: { pendingDisconnect != nil }, set: { if !$0 { pendingDisconnect = nil } })
     ) {
-      Button("Disconnect", role: .destructive) {
+      Button("Disconnect bank", role: .destructive) {
         if let enrollment = pendingDisconnect {
           Task { await model.disconnect(enrollment) }
         }
       }
       Button("Cancel", role: .cancel) {}
     } message: {
-      Text("Synced accounts and transactions from this bank will no longer update.")
+      Text(
+        "This stops future balance and transaction updates. Existing financial history stays stored, but will no longer appear in your accounts or assistant.")
     }
     .overlay(alignment: .bottom) {
       if let error = model.actionError {
@@ -169,16 +171,28 @@ struct ConnectionsView: View {
     .disabled(true)
   }
 
+  @ViewBuilder
   private var emptyState: some View {
-    ContentUnavailableView {
-      Label("No banks linked", systemImage: "building.columns")
-    } description: {
-      Text("Connect a bank to start syncing your accounts.")
-    } actions: {
-      Button("Connect a bank") {
-        Task { await model.beginLinking() }
+    if session.loaded && !session.hasPro {
+      // The web shows an upgrade prompt here; iOS has no purchase flow
+      // (App Store rules), so it explains instead.
+      ContentUnavailableView {
+        Label("Connect your first bank", systemImage: "building.columns")
+      } description: {
+        Text(
+          "Link an account to see your balances, transactions and net worth in one place, and ask the assistant anything about them. Connecting banks requires Pro — upgrade on the web.")
       }
-      .buttonStyle(.borderedProminent)
+    } else {
+      ContentUnavailableView {
+        Label("No banks linked", systemImage: "building.columns")
+      } description: {
+        Text("No bank connections yet. Connect a bank to start syncing your accounts.")
+      } actions: {
+        Button("Connect a bank") {
+          Task { await model.beginLinking() }
+        }
+        .buttonStyle(.borderedProminent)
+      }
     }
   }
 
@@ -210,11 +224,12 @@ struct ConnectionsView: View {
       if !model.needsAttention.isEmpty {
         Section("Needs attention") {
           ForEach(model.needsAttention) { enrollment in
-            EnrollmentRow(enrollment: enrollment) {
-              pendingDisconnect = enrollment
-            } onReconnect: {
-              Task { await model.beginLinking(enrollment: enrollment) }
-            }
+            // Recovery is Pro-only, like the web's Reconnect buttons.
+            EnrollmentRow(
+              enrollment: enrollment,
+              onDisconnect: { pendingDisconnect = enrollment },
+              onReconnect: session.hasPro
+                ? { Task { await model.beginLinking(enrollment: enrollment) } } : nil)
           }
         }
       }
@@ -224,9 +239,8 @@ struct ConnectionsView: View {
           ForEach(model.disconnected) { enrollment in
             EnrollmentRow(
               enrollment: enrollment,
-              onReconnect: {
-                Task { await model.beginLinking(enrollment: enrollment) }
-              })
+              onReconnect: session.hasPro
+                ? { Task { await model.beginLinking(enrollment: enrollment) } } : nil)
               .opacity(0.6)
           }
         }
@@ -282,9 +296,15 @@ struct EnrollmentRow: View {
         .background(Theme.positive.opacity(0.12), in: Capsule())
       }
       if enrollment.state == .needsAttention {
-        Text("Needs attention")
-          .font(.caption.weight(.medium))
-          .foregroundStyle(.orange)
+        HStack(spacing: 5) {
+          Circle().fill(Theme.warning).frame(width: 6, height: 6)
+          Text("Needs attention")
+            .font(.caption.weight(.medium))
+            .foregroundStyle(Theme.warning)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(Theme.warning.opacity(0.15), in: Capsule())
       }
       if let onReconnect {
         Button(enrollment.state == .disconnected ? "Connect again" : "Reconnect") {

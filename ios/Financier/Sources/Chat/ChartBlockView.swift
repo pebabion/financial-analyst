@@ -9,6 +9,11 @@ import SwiftUI
 struct ChartBlockView: View {
   let spec: ChartSpec
 
+  /// The palette has 5 validated slots — extra cartesian series are dropped
+  /// with a footer note, and extra pie slices fold into "Other (n)", like
+  /// the web's ChartBlock.
+  private static let maxSeries = 5
+
   private struct Point: Identifiable {
     let id = UUID()
     let x: String
@@ -16,8 +21,16 @@ struct ChartBlockView: View {
     let value: Double
   }
 
+  private var visibleSeries: [ChartSpec.Series] {
+    Array(spec.series.prefix(Self.maxSeries))
+  }
+
+  private var truncatedSeriesCount: Int {
+    max(0, spec.series.count - Self.maxSeries)
+  }
+
   private var points: [Point] {
-    spec.series.flatMap { series in
+    visibleSeries.flatMap { series in
       spec.data.compactMap { row -> Point? in
         guard let value = row[series.key]?.doubleValue else { return nil }
         let x = row[spec.xKey]?.displayText ?? ""
@@ -42,6 +55,13 @@ struct ChartBlockView: View {
       chart
         .padding(12)
         .frame(height: 224)
+      if spec.type != .pie, truncatedSeriesCount > 0 {
+        Text("Showing the first \(Self.maxSeries) of \(spec.series.count) series.")
+          .font(.caption2)
+          .foregroundStyle(Theme.mutedForeground)
+          .padding(.horizontal, 12)
+          .padding(.bottom, 8)
+      }
     }
     .background(Theme.card)
     .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
@@ -51,11 +71,12 @@ struct ChartBlockView: View {
   }
 
   private var seriesNames: [String] {
-    spec.series.map { $0.label ?? $0.key }
+    visibleSeries.map { $0.label ?? $0.key }
   }
 
+  /// Slot-ordered assignment from the validated palette — never cycled.
   private var colorScale: [Color] {
-    (0..<max(seriesNames.count, 1)).map { Theme.chart[$0 % Theme.chart.count] }
+    (0..<max(seriesNames.count, 1)).map { Theme.chart[min($0, Theme.chart.count - 1)] }
   }
 
   @ViewBuilder
@@ -113,23 +134,30 @@ struct ChartBlockView: View {
   }
 
   /// Donut like the web (inner 45% / outer 75% → ratio 0.6), first series.
+  /// Slices past the palette fold into one "Other (n)" slice.
   private var pieChart: some View {
     let series = spec.series[0]
-    let slices = spec.data.compactMap { row -> (label: String, value: Double)? in
+    var slices = spec.data.compactMap { row -> (label: String, value: Double)? in
       guard let value = row[series.key]?.doubleValue else { return nil }
-      return (row[spec.xKey]?.displayText ?? "", value)
+      return (ChartSpec.axisLabel(row[spec.xKey]?.displayText ?? ""), value)
     }
-    return Chart(Array(slices.enumerated()), id: \.offset) { index, slice in
+    if slices.count > Self.maxSeries {
+      let rest = slices[Self.maxSeries...]
+      slices = Array(slices.prefix(Self.maxSeries))
+      slices.append(("Other (\(rest.count))", rest.reduce(0) { $0 + $1.value }))
+    }
+    let labels = slices.map(\.label)
+    return Chart(Array(slices.enumerated()), id: \.offset) { _, slice in
       SectorMark(
         angle: .value("value", slice.value),
         innerRadius: .ratio(0.6),
         angularInset: 1.5
       )
-      .foregroundStyle(by: .value("Category", ChartSpec.axisLabel(slice.label)))
+      .foregroundStyle(by: .value("Category", slice.label))
     }
     .chartForegroundStyleScale(
-      domain: slices.map { ChartSpec.axisLabel($0.label) },
-      range: (0..<max(slices.count, 1)).map { Theme.chart[$0 % Theme.chart.count] }
+      domain: labels,
+      range: (0..<max(labels.count, 1)).map { Theme.chart[min($0, Theme.chart.count - 1)] }
     )
     .chartLegend(.visible)
   }
