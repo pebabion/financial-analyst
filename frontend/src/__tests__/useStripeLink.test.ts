@@ -52,6 +52,23 @@ describe("useStripeLink", () => {
     expect(result.current.linking).toBe(false)
   })
 
+  it("targets the existing app connection when reconnecting", async () => {
+    mockCollect.mockResolvedValue({
+      financialConnectionsSession: { accounts: [{ id: "fca_replacement" }] },
+    })
+    const { result } = renderHook(() => useStripeLink())
+
+    await act(async () => {
+      await result.current.open("enr_existing")
+    })
+
+    expect(mockApiFetch).toHaveBeenCalledWith("/stripe/link-session", "test-token", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enrollment_id: "enr_existing" }),
+    })
+  })
+
   it("no-ops without calling the API when the publishable key is missing", async () => {
     vi.stubEnv("VITE_STRIPE_PUBLISHABLE_KEY", "")
     const { result } = renderHook(() => useStripeLink())

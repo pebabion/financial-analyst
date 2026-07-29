@@ -24,7 +24,6 @@ META = {
     "thread_id": "thread-1",
     "graph_id": "finance",
     "owner": TEST_USER_ID,
-    "environment": "sandbox",
     "run_id": "trace-9",
 }
 
@@ -63,7 +62,6 @@ class TestLLMUsageLogger:
         assert row["thread_id"] == "thread-1"
         assert row["graph_id"] == "finance"
         assert row["user_id"] == TEST_USER_ID
-        assert row["environment"] == "sandbox"
         assert row["trace_id"] == "trace-9"
         assert row["model"] == "claude-opus-4-8"
         assert row["status"] == "success"
@@ -133,7 +131,7 @@ class TestGraphIntegration:
         monkeypatch.setattr(
             graph_module,
             "build_sql_tool",
-            lambda uid, env, database_url=None: real_build(uid, env, test_db_url),
+            lambda uid, database_url=None: real_build(uid, test_db_url),
         )
         model = ScriptedChatModel(
             responses=[
@@ -160,14 +158,14 @@ class TestGraphIntegration:
 
 
 class TestRunMetadataStamping:
-    async def test_add_owner_stamps_environment_alongside_owner(self):
+    async def test_add_owner_stamps_owner(self):
         class _User(dict):
             identity = TEST_USER_ID
 
-        user = _User(environment="production")
+        user = _User()
         ctx = type(
             "Ctx", (), {"user": user, "permissions": [], "resource": "runs", "action": "create"}
         )()
         value: dict = {}
         await add_owner(ctx, value)
-        assert value["metadata"] == {"owner": TEST_USER_ID, "environment": "production"}
+        assert value["metadata"] == {"owner": TEST_USER_ID}

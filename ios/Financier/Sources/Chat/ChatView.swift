@@ -8,8 +8,8 @@ struct ChatView: View {
   @State private var draft = ""
   @State private var historyPresented = false
 
-  init(client: AgentClient, backend: BackendClient) {
-    _model = State(initialValue: ChatViewModel(client: client, backend: backend))
+  init(client: AgentClient) {
+    _model = State(initialValue: ChatViewModel(client: client))
   }
 
   var body: some View {
@@ -31,9 +31,6 @@ struct ChatView: View {
             Image(systemName: "clock.arrow.circlepath")
           }
           .accessibilityLabel("Chat history")
-        }
-        ToolbarItem(placement: .principal) {
-          EnvironmentBadge()
         }
         ToolbarItem(placement: .topBarTrailing) {
           Button {

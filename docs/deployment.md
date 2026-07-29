@@ -17,17 +17,19 @@ Internet
   │    /*      → /srv/frontend (static SPA)
   │
   │     ┌──────────┐   ┌───────┐   ┌─────────┐
-  │     │ backend  │──▶│  db   │   │  redis   │
-  │     │ worker   │──▶│ PG 16 │   │  7-alpine│
-  │     └──────────┘   └───────┘   └─────────┘
+  │     │ backend  │──▶│  db   │◀──│  agent  │
+  │     │ maint.   │──▶│ PG 16 │   │ + Redis │
+  │     │ worker   │   └───────┘   └─────────┘
+  │     └──────────┘
 ```
 
 **Services:**
 - **Caddy** — Reverse proxy, static file server, auto HTTPS
 - **Backend** — FastAPI (uvicorn), runs migrations on startup
-- **Worker** — ARQ background worker (same Docker image as backend)
+- **Maintenance worker** — Daily Stripe balance/subscription maintenance, separate from API reads
+- **Agent** — LangGraph Server for owner-scoped chat history and finance runs
 - **DB** — PostgreSQL 16 Alpine
-- **Redis** — Redis 7 Alpine (ARQ job queue)
+- **Redis** — Redis 7 Alpine (LangGraph platform state)
 
 ## Server Setup
 
@@ -86,13 +88,10 @@ LANGSMITH_API_KEY=lsv2_...
 # Password for the restricted chat_readonly database role.
 CHAT_DB_PASSWORD=<generate-a-strong-password>
 
-# Teller API
-TELLER_APPLICATION_ID=app_...
-VITE_TELLER_APPLICATION_ID=app_...
-VITE_TELLER_LIVE_ENVIRONMENT=production
-TELLER_ACCESS_TOKEN=CHANGE_ME
-TELLER_CERT_PATH=/certs/certificate.pem
-TELLER_KEY_PATH=/certs/private_key.pem
+# Stripe Financial Connections
+STRIPE_SECRET_KEY=sk_live_...
+STRIPE_WEBHOOK_SECRET=whsec_...
+VITE_STRIPE_PUBLISHABLE_KEY=pk_live_...
 
 # Database (used by docker-compose to set Postgres password)
 POSTGRES_PASSWORD=<generate-a-strong-password>
@@ -102,20 +101,7 @@ CORS_ORIGINS=https://financier.pebabion.com
 EOF
 ```
 
-Note: `TELLER_CERT_PATH` and `TELLER_KEY_PATH` point to paths **inside the container** (`/certs/`), which are bind-mounted from `./certs/` on the host.
-
-### 5. Add Teller certificates (production only)
-
-```bash
-mkdir -p /opt/financial-analyst/certs
-# Copy your Teller production mTLS certs here:
-#   certs/certificate.pem
-#   certs/private_key.pem
-```
-
-Sandbox mode does not require certificates.
-
-### 6. Build and start
+### 5. Build and start
 
 ```bash
 cd /opt/financial-analyst
@@ -128,13 +114,14 @@ cd /opt/financial-analyst
 docker compose up -d --build
 ```
 
-### 7. Verify
+### 6. Verify
 
 ```bash
-docker compose ps          # All 5 containers should be running
-docker compose logs backend # Should show "Uvicorn running on http://0.0.0.0:8000"
-docker compose logs worker  # Should show "Starting worker for 2 functions"
-docker compose logs caddy   # Should show "certificate obtained successfully"
+docker compose ps                         # All 6 services should be running
+docker compose logs backend               # Uvicorn is listening on port 8000
+docker compose logs maintenance-worker    # Maintenance jobs ran or are sleeping
+docker compose logs agent                 # LangGraph Server started
+docker compose logs caddy                 # HTTPS certificate is active
 curl -s https://financier.pebabion.com/api/health  # Should return 200
 ```
 
@@ -168,8 +155,7 @@ Set these in repo Settings → Secrets and variables → Actions:
 |--------|-------------|
 | `SSH_PRIVATE_KEY` | Private key for SSH access to the VPS (deploy user) |
 | `VITE_CLERK_PUBLISHABLE_KEY` | Clerk production publishable key |
-| `VITE_TELLER_APPLICATION_ID` | Teller application ID |
-| `VITE_TELLER_LIVE_ENVIRONMENT` | Teller environment used by the app's Live tier (`production`) |
+| `VITE_STRIPE_PUBLISHABLE_KEY` | Stripe publishable key used by Financial Connections |
 | `VITE_CLERK_PRO_PLAN_ID` | Clerk Pro plan ID (production) |
 
 Server-only secrets such as `ANTHROPIC_API_KEY`, `LINKUP_API_KEY`,
@@ -189,7 +175,7 @@ push to main
       2. rsync frontend/dist/ to server
       3. SSH to server:
          - git pull origin main
-         - docker compose build backend worker
+         - docker compose build backend maintenance-worker agent
          - docker compose up -d --remove-orphans
 ```
 
@@ -203,8 +189,7 @@ If you need to deploy without CI:
 # On your local machine
 cd frontend
 VITE_CLERK_PUBLISHABLE_KEY=pk_live_... \
-VITE_TELLER_APPLICATION_ID=app_... \
-VITE_TELLER_LIVE_ENVIRONMENT=production \
+VITE_STRIPE_PUBLISHABLE_KEY=pk_live_... \
 VITE_CLERK_PRO_PLAN_ID=cplan_... \
 pnpm build
 
@@ -214,7 +199,7 @@ rsync -avz --delete frontend/dist/ deploy@77.42.24.61:/opt/financial-analyst/fro
 ssh deploy@77.42.24.61
 cd /opt/financial-analyst
 git pull origin main
-docker compose build backend worker
+docker compose build backend maintenance-worker agent
 docker compose up -d --remove-orphans
 ```
 
@@ -224,7 +209,8 @@ docker compose up -d --remove-orphans
 
 ```bash
 docker compose logs -f backend    # Follow backend logs
-docker compose logs -f worker     # Follow worker logs
+docker compose logs -f maintenance-worker # Follow maintenance logs
+docker compose logs -f agent      # Follow agent logs
 docker compose logs -f caddy      # Follow Caddy/HTTPS logs
 docker compose logs --tail=50     # Last 50 lines from all services
 ```
@@ -233,7 +219,7 @@ docker compose logs --tail=50     # Last 50 lines from all services
 
 ```bash
 docker compose restart backend
-docker compose restart worker
+docker compose restart maintenance-worker
 ```
 
 After adding or rotating an agent environment variable, recreate the agent so
@@ -267,19 +253,16 @@ docker compose up -d --build
 | Variable | Used by | Description |
 |----------|---------|-------------|
 | `VITE_CLERK_PUBLISHABLE_KEY` | Frontend | Clerk publishable key (baked into JS at build time) |
-| `VITE_TELLER_APPLICATION_ID` | Frontend | Teller app ID for Connect widget |
-| `VITE_TELLER_LIVE_ENVIRONMENT` | Frontend | Teller environment used by Live (`development` by default; `production` for the paid tier) |
+| `VITE_STRIPE_PUBLISHABLE_KEY` | Frontend | Stripe Financial Connections publishable key |
 | `VITE_CLERK_PRO_PLAN_ID` | Frontend | Clerk Pro plan ID for billing gate |
 | `CLERK_SECRET_KEY` | Backend | Clerk secret key for server-side API |
 | `ANTHROPIC_API_KEY` | Agent | Anthropic API key for the finance chat model |
 | `LINKUP_API_KEY` | Agent | Linkup API key for public-web search |
 | `LANGSMITH_API_KEY` | Agent | LangGraph Server license and LangSmith tracing key |
 | `CHAT_DB_PASSWORD` | Backend, Agent | Password for the restricted `chat_readonly` database role |
-| `TELLER_APPLICATION_ID` | Backend | Teller app ID |
-| `TELLER_ACCESS_TOKEN` | Backend | Legacy single-token (unused with enrollments) |
-| `TELLER_CERT_PATH` | Backend | Path to Teller mTLS certificate (inside container) |
-| `TELLER_KEY_PATH` | Backend | Path to Teller mTLS private key (inside container) |
+| `STRIPE_SECRET_KEY` | Backend, maintenance worker | Stripe server API key |
+| `STRIPE_WEBHOOK_SECRET` | Backend | Stripe webhook signature secret |
 | `POSTGRES_PASSWORD` | Docker Compose | PostgreSQL password |
 | `DATABASE_URL` | Backend | Auto-set by docker-compose to point to `db` service |
-| `REDIS_URL` | Backend | Auto-set by docker-compose to point to `redis` service |
+| `REDIS_URI` | Agent | Auto-set by docker-compose to point to the agent Redis database |
 | `CORS_ORIGINS` | Backend | Allowed CORS origins (comma-separated) |

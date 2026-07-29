@@ -44,19 +44,46 @@ interface InstitutionLogoProps {
 /**
  * Square tile for a financial institution: its bundled SVG logo when we have
  * one, otherwise a monogram of the institution name.
+ *
+ * The logo is painted as a mask filled with `currentColor` rather than drawn as
+ * an `<img>`. Bundled marks are monochrome and most (Simple Icons) carry no
+ * fill, so an `<img>` renders them black and they vanish on a dark background —
+ * CSS can't reach inside an image. Masking takes only the shape and colours it
+ * from the theme, so the tile reads in both light and dark mode.
+ *
+ * Every mark is drawn `contain`, inside padding. There used to be a "full
+ * bleed" mode for artwork carrying its own background, drawn `cover` and
+ * overscanned — but a mask discards colour, so such artwork resolved to a
+ * single solid shape filling the tile. Amex rendered as a plain white square.
+ * Masking and self-coloured artwork are mutually exclusive; the mask wins.
  */
 export function InstitutionLogo({ name, className }: InstitutionLogoProps) {
-  const src = logosBySlug[slugify(name)]
+  const url = logosBySlug[slugify(name)]
 
-  if (src) {
+  if (url) {
     return (
       <div
         className={cn(
-          "flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-background",
+          "flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-background p-1 text-foreground",
           className,
         )}
       >
-        <img src={src} alt={name} className="size-full object-contain p-1" />
+        <span
+          role="img"
+          aria-label={name}
+          data-logo-src={url}
+          className="size-full bg-current"
+          style={{
+            maskImage: `url(${url})`,
+            maskSize: "contain",
+            maskRepeat: "no-repeat",
+            maskPosition: "center",
+            WebkitMaskImage: `url(${url})`,
+            WebkitMaskSize: "contain",
+            WebkitMaskRepeat: "no-repeat",
+            WebkitMaskPosition: "center",
+          }}
+        />
       </div>
     )
   }

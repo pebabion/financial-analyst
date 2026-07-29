@@ -20,10 +20,6 @@ vi.mock("react-router-dom", () => ({
   useNavigate: () => mockNavigate,
 }))
 
-vi.mock("@/contexts/SettingsContext", () => ({
-  useSettings: () => ({ environment: "sandbox" }),
-}))
-
 vi.mock("@/components/ui/dropdown-menu", () => ({
   DropdownMenu: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   DropdownMenuContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
@@ -65,15 +61,8 @@ describe("UserMenu", () => {
     mockSignOut.mockReset()
   })
 
-  it("shows the user identity and environment", () => {
+  it("shows the user identity as a full-width rail row", () => {
     render(<UserMenu />)
-    expect(screen.getByText("Test User")).toBeInTheDocument()
-    expect(screen.getByText("test@example.com")).toBeInTheDocument()
-    expect(screen.getByText("Demo")).toBeInTheDocument()
-  })
-
-  it("renders a full-width identity row in the rail variant", () => {
-    render(<UserMenu variant="rail" />)
     // Name/email appear in both the trigger row and the dropdown content.
     expect(screen.getAllByText("Test User").length).toBeGreaterThanOrEqual(2)
     expect(screen.getAllByText("test@example.com").length).toBeGreaterThanOrEqual(2)
@@ -83,8 +72,9 @@ describe("UserMenu", () => {
     mockUser = null
     render(<UserMenu />)
     // Name falls back to "User"; missing email renders nothing extra.
-    expect(screen.getByText("User")).toBeInTheDocument()
+    expect(screen.getAllByText("User").length).toBeGreaterThanOrEqual(1)
     expect(screen.getByRole("img", { name: "User" })).toBeInTheDocument()
+    expect(screen.queryByText("test@example.com")).not.toBeInTheDocument()
   })
 
   it("navigates to Settings and Subscription", async () => {

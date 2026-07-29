@@ -25,19 +25,13 @@ public struct AgentClient: Sendable {
     try await send("POST", "threads", body: EmptyBody())
   }
 
-  /// Thread history, newest first. Owner filtering happens server-side;
-  /// pass `environment` to scope results to one environment (the server's
-  /// auth filter is owner-only, so without it Demo and Live histories
-  /// interleave — the web client always sends it).
+  /// Thread history, newest first. Owner filtering happens server-side.
   public func searchThreads(
-    limit: Int = 30, offset: Int = 0, environment: String? = nil
+    limit: Int = 30, offset: Int = 0
   ) async throws -> [AgentThread] {
     try await send(
       "POST", "threads/search",
-      body: SearchBody(
-        limit: limit,
-        offset: offset,
-        metadata: environment.map { ["environment": $0] }))
+      body: SearchBody(limit: limit, offset: offset))
   }
 
   public func deleteThread(id: String) async throws {
@@ -105,7 +99,6 @@ public struct AgentClient: Sendable {
   private struct SearchBody: Encodable {
     let limit: Int
     let offset: Int
-    let metadata: [String: String]?
   }
 
   private struct RunMessage: Encodable {

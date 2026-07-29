@@ -1,8 +1,12 @@
 import type { Message } from "@langchain/langgraph-sdk"
 import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { MemoryRouter } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { mockEntitlements, resetEntitlements, setFree } from "./entitlementsStub"
+import { ShellHarness } from "./shellHarness"
+
+/** The empty-state subline, in one place so the copy isn't duplicated. */
+const INTRO_COPY = "Ask anything about your accounts, spending, or what's safe to spend."
 
 let mockUser: { firstName?: string | null } | null = { firstName: "Kelvin" }
 
@@ -10,16 +14,20 @@ let mockUser: { firstName?: string | null } | null = { firstName: "Kelvin" }
 // render would re-trigger every effect that depends on it.
 const mockAuth = { getToken: async () => "test-token" }
 
+// ChatPage reads /banking/accounts to tell "no bank linked" from "not Pro".
+// Default to one linked account so the existing tests describe a usable chat.
+const mockFetch = vi.fn()
+global.fetch = mockFetch
+const ONE_ACCOUNT = { ok: true, status: 200, json: async () => [{ id: "acc_1" }] }
+
+vi.mock("@/hooks/useEntitlements", () => ({
+  useEntitlements: () => mockEntitlements,
+}))
+
 vi.mock("@clerk/clerk-react", () => ({
   useUser: () => ({ user: mockUser }),
   useAuth: () => mockAuth,
   useClerk: () => ({ signOut: vi.fn() }),
-}))
-
-let mockSettings = { environment: "sandbox", loading: false, setEnvironment: async () => {} }
-
-vi.mock("@/contexts/SettingsContext", () => ({
-  useSettings: () => mockSettings,
 }))
 
 let mockIsMobile = false
@@ -57,10 +65,15 @@ import { activityLabel, ChatPage, greetingForHour, renderableTurns } from "@/pag
 
 function renderPage(initialEntry = "/") {
   return render(
-    <MemoryRouter initialEntries={[initialEntry]}>
+    <ShellHarness initialEntries={[initialEntry]}>
       <ChatPage />
-    </MemoryRouter>,
+    </ShellHarness>,
   )
+}
+
+/** The rail section the page portals into the shell. */
+function rail() {
+  return screen.getByTestId("rail-slot")
 }
 
 function streamStub(overrides: Partial<StreamStub> = {}): StreamStub {
@@ -88,6 +101,22 @@ const WORKED_TRANSCRIPT: Message[] = [
   { id: "4", type: "ai", content: "Here's the breakdown." },
 ]
 
+/** A tool-calling turn whose visible text introduces the work it starts. */
+const PREAMBLE_TRANSCRIPT: Message[] = [
+  { id: "1", type: "human", content: "Summarize my spending." },
+  {
+    id: "2",
+    type: "ai",
+    content: [
+      { type: "thinking", thinking: "I should inspect the available date range." },
+      { type: "text", text: "I'll orient myself first, then dig into your spending." },
+    ],
+    tool_calls: [{ name: "execute_postgres_sql_query", args: {}, id: "c1" }],
+  },
+  { id: "3", type: "tool", content: '{"rows": []}', tool_call_id: "c1" },
+  { id: "4", type: "ai", content: "Here's what I found." },
+]
+
 function aThread(id = "t1", updatedAt = new Date().toISOString()) {
   return {
     thread_id: id,
@@ -109,7 +138,7 @@ describe("renderableTurns", () => {
   it("folds thinking and tool calls into the answer's steps", () => {
     const { turns, pendingSteps } = renderableTurns(WORKED_TRANSCRIPT)
     expect(turns).toHaveLength(2)
-    expect(turns[1].steps).toEqual([
+    expect(turns[1].stepsBefore).toEqual([
       { id: "t1.s0", kind: "thinking", text: "I should total June by account." },
       {
         id: "t1.s1",
@@ -124,7 +153,26 @@ describe("renderableTurns", () => {
         tool: "execute_postgres_sql_query",
       },
     ])
+    expect(turns[1].stepsAfter).toBeUndefined()
     expect(pendingSteps).toEqual([])
+  })
+
+  it("places work introduced by a preamble after that preamble", () => {
+    const { turns } = renderableTurns(PREAMBLE_TRANSCRIPT)
+    expect(turns[1].stepsBefore).toBeUndefined()
+    expect(turns[1].stepsAfter).toEqual([
+      {
+        id: "t1.s0",
+        kind: "thinking",
+        text: "I should inspect the available date range.",
+      },
+      {
+        id: "t1.s1",
+        kind: "tool",
+        text: "Querying your financial data",
+        tool: "execute_postgres_sql_query",
+      },
+    ])
   })
 
   it("returns in-flight work as pendingSteps until the answer lands", () => {
@@ -139,7 +187,7 @@ describe("renderableTurns", () => {
       { id: "5", type: "human", content: "and May?" },
       { id: "6", type: "ai", content: "May was quieter." },
     ])
-    expect(turns[3].steps).toEqual([])
+    expect(turns[3].stepsBefore).toEqual([])
   })
 })
 
@@ -164,8 +212,10 @@ describe("activityLabel", () => {
 
 describe("ChatPage", () => {
   beforeEach(() => {
+    resetEntitlements()
+    mockFetch.mockReset()
+    mockFetch.mockResolvedValue(ONE_ACCOUNT)
     mockUser = { firstName: "Kelvin" }
-    mockSettings = { environment: "sandbox", loading: false, setEnvironment: async () => {} }
     mockIsMobile = false
     mockSubmit.mockReset()
     mockUseStream.mockReset()
@@ -179,32 +229,12 @@ describe("ChatPage", () => {
   it("greets the user by name with a prompt and suggestions", async () => {
     renderPage()
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/, Kelvin$/)
-    expect(screen.getByText("What can I help you with today?")).toBeInTheDocument()
+    expect(await screen.findByText(INTRO_COPY)).toBeInTheDocument()
     expect(
       screen.getByRole("button", { name: "How much did I spend last month?" }),
     ).toBeInTheDocument()
     // No message thread before the user sends anything.
     expect(screen.queryByTestId("chat-messages")).not.toBeInTheDocument()
-    await waitFor(() => expect(mockSearch).toHaveBeenCalled())
-  })
-
-  it("shows the active environment in desktop and mobile chat navigation", async () => {
-    const { container } = renderPage()
-
-    expect(
-      within(screen.getByTestId("thread-rail")).getByRole("link", {
-        name: "Demo environment — manage environment",
-      }),
-    ).toHaveAttribute("href", "/settings/environment")
-
-    const mobileToolbar = container.querySelector('[data-slot="mobile-chat-toolbar"]')
-    expect(mobileToolbar).not.toBeNull()
-    expect(
-      within(mobileToolbar as HTMLElement).getByRole("link", {
-        name: "Demo environment — manage environment",
-      }),
-    ).toHaveAttribute("href", "/settings/environment")
-
     await waitFor(() => expect(mockSearch).toHaveBeenCalled())
   })
 
@@ -217,7 +247,7 @@ describe("ChatPage", () => {
 
   it("disables the send button until there is input", async () => {
     renderPage()
-    const send = screen.getByRole("button", { name: "Send" })
+    const send = await screen.findByRole("button", { name: "Send" })
     expect(send).toBeDisabled()
     await userEvent.type(screen.getByLabelText("Message"), "hello")
     expect(send).toBeEnabled()
@@ -225,7 +255,7 @@ describe("ChatPage", () => {
 
   it("submits the message to the agent and clears the input", async () => {
     renderPage()
-    const input = screen.getByLabelText("Message")
+    const input = await screen.findByLabelText("Message")
     await userEvent.type(input, "How much did I spend?")
     await userEvent.click(screen.getByRole("button", { name: "Send" }))
 
@@ -237,7 +267,7 @@ describe("ChatPage", () => {
 
   it("submits on Enter but not on Shift+Enter", async () => {
     renderPage()
-    const input = screen.getByLabelText("Message")
+    const input = await screen.findByLabelText("Message")
 
     await userEvent.type(input, "first{Shift>}{Enter}{/Shift}")
     expect(mockSubmit).not.toHaveBeenCalled()
@@ -249,7 +279,7 @@ describe("ChatPage", () => {
   it("keeps Enter as a newline on mobile — send is the button", async () => {
     mockIsMobile = true
     renderPage()
-    const input = screen.getByLabelText("Message")
+    const input = await screen.findByLabelText("Message")
 
     await userEvent.type(input, "line one{Enter}line two")
     expect(mockSubmit).not.toHaveBeenCalled()
@@ -263,7 +293,9 @@ describe("ChatPage", () => {
 
   it("sends a suggestion when clicked", async () => {
     renderPage()
-    await userEvent.click(screen.getByRole("button", { name: "Summarize my account balances." }))
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Summarize my account balances." }),
+    )
     expect(mockSubmit).toHaveBeenCalledWith({
       messages: [{ type: "human", content: "Summarize my account balances." }],
     })
@@ -275,7 +307,7 @@ describe("ChatPage", () => {
       expect(mockUseStream).toHaveBeenLastCalledWith(expect.objectContaining({ threadId: "t42" })),
     )
     // Thread view, not the greeting.
-    expect(screen.queryByText("What can I help you with today?")).not.toBeInTheDocument()
+    expect(screen.queryByText(INTRO_COPY)).not.toBeInTheDocument()
   })
 
   it("puts a freshly minted thread id into the URL", async () => {
@@ -289,42 +321,9 @@ describe("ChatPage", () => {
     )
   })
 
-  it("leaves the thread when the environment changes after settings load", async () => {
-    const { rerender } = renderPage("/?thread=t42")
-    await waitFor(() =>
-      expect(mockUseStream).toHaveBeenLastCalledWith(expect.objectContaining({ threadId: "t42" })),
-    )
-
-    mockSettings = { ...mockSettings, environment: "production" }
-    rerender(
-      <MemoryRouter initialEntries={["/?thread=t42"]}>
-        <ChatPage />
-      </MemoryRouter>,
-    )
-    await waitFor(() =>
-      expect(mockUseStream).toHaveBeenLastCalledWith(expect.objectContaining({ threadId: null })),
-    )
-  })
-
-  it("keeps the thread on refresh while settings are still loading", async () => {
-    mockSettings = { ...mockSettings, loading: true }
-    renderPage("/?thread=t42")
-    // The list waits for the real environment (no fetch with the default),
-    // showing skeletons meanwhile — and the URL thread is preserved.
-    expect(screen.getByTestId("thread-rail-loading")).toBeInTheDocument()
-    expect(mockSearch).not.toHaveBeenCalled()
-    expect(mockUseStream).toHaveBeenLastCalledWith(expect.objectContaining({ threadId: "t42" }))
-  })
-
-  it("filters the thread list by the active environment", async () => {
-    mockSettings = { ...mockSettings, environment: "production" }
+  it("loads the thread list scoped to the user (no env filter)", async () => {
     renderPage()
-    await waitFor(() =>
-      expect(mockSearch).toHaveBeenCalledWith({
-        limit: 30,
-        metadata: { environment: "production" },
-      }),
-    )
+    await waitFor(() => expect(mockSearch).toHaveBeenCalledWith({ limit: 30 }))
   })
 
   it("renders the transcript with a collapsed steps disclosure per answer", async () => {
@@ -334,6 +333,10 @@ describe("ChatPage", () => {
     const thread = screen.getByTestId("chat-messages")
     expect(within(thread).getByText("Here's the breakdown.")).toBeInTheDocument()
     const disclosure = within(thread).getByRole("button", { name: /Done · 2 queries/ })
+    const answer = within(thread).getByText("Here's the breakdown.")
+    expect(
+      disclosure.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
     expect(disclosure).toHaveAttribute("aria-expanded", "false")
     // Steps stay mounted (the collapse animates) but are hidden from
     // assistive tech and visually collapsed until expanded.
@@ -346,6 +349,22 @@ describe("ChatPage", () => {
     expect(body).toHaveAttribute("data-state", "open")
     expect(within(thread).getByText("I should total June by account.")).toBeInTheDocument()
     expect(within(thread).getAllByText("Querying your financial data")).toHaveLength(2)
+  })
+
+  it("renders a preamble before the action group it introduces", async () => {
+    mockUseStream.mockReturnValue(streamStub({ messages: PREAMBLE_TRANSCRIPT }))
+    renderPage()
+
+    const preamble = screen.getByText("I'll orient myself first, then dig into your spending.")
+    const assistantTurn = preamble.closest('[data-role="assistant"]')
+    expect(assistantTurn).not.toBeNull()
+    const disclosure = within(assistantTurn as HTMLElement).getByRole("button", {
+      name: /Done · 1 query/,
+    })
+    expect(
+      preamble.compareDocumentPosition(disclosure) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    await waitFor(() => expect(mockSearch).toHaveBeenCalled())
   })
 
   it("shows plain Done for answers without tool work", async () => {
@@ -447,8 +466,12 @@ describe("ChatPage", () => {
     mockSearch.mockResolvedValue([aThread("t1")])
     renderPage()
 
-    const rail = await screen.findByTestId("thread-rail")
-    await userEvent.click(within(rail).getByRole("button", { name: "June spending breakdown" }))
+    await waitFor(() =>
+      expect(
+        within(rail()).getByRole("button", { name: "June spending breakdown" }),
+      ).toBeInTheDocument(),
+    )
+    await userEvent.click(within(rail()).getByRole("button", { name: "June spending breakdown" }))
 
     // The stream hook is re-rendered bound to the selected thread (via URL).
     await waitFor(() =>
@@ -460,15 +483,19 @@ describe("ChatPage", () => {
     mockSearch.mockResolvedValue([aThread("t1")])
     renderPage()
 
-    const rail = await screen.findByTestId("thread-rail")
+    await waitFor(() =>
+      expect(
+        within(rail()).getByRole("button", { name: "Delete June spending breakdown" }),
+      ).toBeInTheDocument(),
+    )
     await userEvent.click(
-      within(rail).getByRole("button", { name: "Delete June spending breakdown" }),
+      within(rail()).getByRole("button", { name: "Delete June spending breakdown" }),
     )
 
     expect(mockDelete).toHaveBeenCalledWith("t1")
     await waitFor(() =>
       expect(
-        within(rail).queryByRole("button", { name: "June spending breakdown" }),
+        within(rail()).queryByRole("button", { name: "June spending breakdown" }),
       ).not.toBeInTheDocument(),
     )
   })
@@ -476,7 +503,7 @@ describe("ChatPage", () => {
   it("shows an empty-state hint once the thread list has loaded", async () => {
     renderPage()
     expect(await screen.findByText("Your conversations will appear here.")).toBeInTheDocument()
-    expect(screen.queryByTestId("thread-rail-loading")).not.toBeInTheDocument()
+    expect(screen.queryByTestId("thread-list-loading")).not.toBeInTheDocument()
   })
 
   it("shows loading skeletons while the thread list fetches", async () => {
@@ -487,43 +514,13 @@ describe("ChatPage", () => {
       }),
     )
     renderPage()
-    expect(screen.getByTestId("thread-rail-loading")).toBeInTheDocument()
+    expect(screen.getByTestId("thread-list-loading")).toBeInTheDocument()
 
     resolveSearch([aThread("t1")])
-    const rail = screen.getByTestId("thread-rail")
     expect(
-      await within(rail).findByRole("button", { name: "June spending breakdown" }),
+      await within(rail()).findByRole("button", { name: "June spending breakdown" }),
     ).toBeInTheDocument()
-    expect(screen.queryByTestId("thread-rail-loading")).not.toBeInTheDocument()
-  })
-
-  it("opens chat history in a drawer and selects a thread from it", async () => {
-    mockSearch.mockResolvedValue([aThread("t1")])
-    renderPage()
-
-    await userEvent.click(screen.getByRole("button", { name: "Chat history" }))
-    const drawer = await screen.findByTestId("thread-rail-sheet")
-    await userEvent.click(within(drawer).getByRole("button", { name: "June spending breakdown" }))
-
-    // Selecting navigates to the thread and closes the drawer.
-    await waitFor(() =>
-      expect(mockUseStream).toHaveBeenLastCalledWith(expect.objectContaining({ threadId: "t1" })),
-    )
-    await waitFor(() => expect(screen.queryByTestId("thread-rail-sheet")).not.toBeInTheDocument())
-  })
-
-  it("starts a new chat from the drawer and closes it", async () => {
-    mockUseStream.mockReturnValue(streamStub({ messages: TRANSCRIPT }))
-    renderPage("/?thread=t1")
-
-    await userEvent.click(screen.getByRole("button", { name: "Chat history" }))
-    const drawer = await screen.findByTestId("thread-rail-sheet")
-    await userEvent.click(within(drawer).getByRole("button", { name: "New chat" }))
-
-    await waitFor(() =>
-      expect(mockUseStream).toHaveBeenLastCalledWith(expect.objectContaining({ threadId: null })),
-    )
-    await waitFor(() => expect(screen.queryByTestId("thread-rail-sheet")).not.toBeInTheDocument())
+    expect(screen.queryByTestId("thread-list-loading")).not.toBeInTheDocument()
   })
 
   it("refreshes the thread list when a run finishes", async () => {
@@ -540,9 +537,126 @@ describe("ChatPage", () => {
     mockUseStream.mockReturnValue(streamStub({ messages: TRANSCRIPT }))
     renderPage("/?thread=t1")
 
-    await userEvent.click(screen.getByRole("button", { name: /new chat/i }))
+    const newChat = screen.getByRole("button", { name: /new chat/i })
+    await waitFor(() => expect(newChat).toBeEnabled())
+    await userEvent.click(newChat)
     await waitFor(() =>
       expect(mockUseStream).toHaveBeenLastCalledWith(expect.objectContaining({ threadId: null })),
     )
+  })
+})
+
+describe("ChatPage plan gating", () => {
+  beforeEach(() => {
+    resetEntitlements()
+    mockFetch.mockReset()
+    mockFetch.mockResolvedValue(ONE_ACCOUNT)
+    mockUser = { firstName: "Kelvin" }
+    mockUseStream.mockReturnValue(streamStub())
+    mockSearch.mockResolvedValue([])
+  })
+
+  it("shows the paywall instead of the composer to a free user", async () => {
+    setFree()
+    renderPage()
+
+    expect(await screen.findByText(/finance assistant is a Pro feature/i)).toBeInTheDocument()
+    expect(screen.getAllByText(/previous conversations are still available/i)).not.toHaveLength(0)
+    expect(screen.queryByRole("textbox", { name: "Message" })).not.toBeInTheDocument()
+  })
+
+  it("keeps an expired user's existing transcript readable and deletable", async () => {
+    setFree()
+    mockUseStream.mockReturnValue(streamStub({ messages: TRANSCRIPT }))
+    mockSearch.mockResolvedValue([aThread("t1")])
+    renderPage("/?thread=t1")
+
+    expect(await screen.findByText("You spent $1,506.50 in June.")).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Delete June spending breakdown" })).toBeEnabled()
+    expect(screen.queryByRole("textbox", { name: "Message" })).not.toBeInTheDocument()
+  })
+
+  it("offers the trial to a never-trialed user", async () => {
+    setFree({ canStartTrial: true })
+    renderPage()
+
+    expect(await screen.findByRole("button", { name: "Start free trial" })).toBeInTheDocument()
+  })
+
+  it("blocks the composer while the plan is still loading", () => {
+    setFree({ isLoaded: false })
+    renderPage()
+
+    expect(screen.queryByText(/finance assistant is a Pro feature/i)).not.toBeInTheDocument()
+    expect(screen.getByTestId("chat-access-loading")).toBeInTheDocument()
+    expect(screen.getByTestId("chat-intro-loading")).toBeInTheDocument()
+    expect(screen.queryByText(INTRO_COPY)).not.toBeInTheDocument()
+    expect(
+      screen.queryByText(/previous conversations are still available/i),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByRole("textbox", { name: "Message" })).not.toBeInTheDocument()
+  })
+})
+
+describe("ChatPage bank requirement", () => {
+  beforeEach(() => {
+    resetEntitlements()
+    mockFetch.mockReset()
+    mockUser = { firstName: "Kelvin" }
+    mockUseStream.mockReturnValue(streamStub())
+    mockSearch.mockResolvedValue([])
+  })
+
+  it("asks a Pro user with no linked bank to connect one", async () => {
+    mockFetch.mockResolvedValue({ ok: true, status: 200, json: async () => [] })
+    renderPage()
+
+    expect(await screen.findByText(/Connect a bank to ask a new question/i)).toBeInTheDocument()
+    expect(screen.queryByRole("textbox", { name: "Message" })).not.toBeInTheDocument()
+  })
+
+  it("keeps history readable after the last bank is disconnected", async () => {
+    mockFetch.mockResolvedValue({ ok: true, status: 200, json: async () => [] })
+    mockUseStream.mockReturnValue(streamStub({ messages: TRANSCRIPT }))
+    renderPage("/?thread=t1")
+
+    expect(await screen.findByText("You spent $1,506.50 in June.")).toBeInTheDocument()
+    expect(screen.getByText(/Connect a bank to ask a new question/i)).toBeInTheDocument()
+    expect(screen.queryByRole("textbox", { name: "Message" })).not.toBeInTheDocument()
+  })
+
+  it("offers upgrading, not linking, when the user is not Pro", async () => {
+    /** The two states are different actions and must not be confused. */
+    setFree()
+    mockFetch.mockResolvedValue({ ok: true, status: 200, json: async () => [] })
+    renderPage()
+
+    expect(await screen.findByText(/finance assistant is a Pro feature/i)).toBeInTheDocument()
+    expect(screen.queryByText(/Connect a bank to ask a new question/i)).not.toBeInTheDocument()
+  })
+
+  it("shows the composer once a bank is linked", async () => {
+    mockFetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => [{ id: "acc_1" }],
+    })
+    renderPage()
+
+    expect(await screen.findByRole("textbox", { name: "Message" })).toBeInTheDocument()
+  })
+
+  it("blocks the composer while accounts are still loading", () => {
+    mockFetch.mockReturnValue(new Promise(() => {}))
+    renderPage()
+
+    expect(screen.queryByText(/Connect a bank to ask a new question/i)).not.toBeInTheDocument()
+    expect(screen.getByTestId("chat-access-loading")).toBeInTheDocument()
+    expect(screen.getByTestId("chat-intro-loading")).toBeInTheDocument()
+    expect(screen.queryByText(INTRO_COPY)).not.toBeInTheDocument()
+    expect(
+      screen.queryByText(/previous conversations are still available/i),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByRole("textbox", { name: "Message" })).not.toBeInTheDocument()
   })
 })

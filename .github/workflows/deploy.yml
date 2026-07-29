@@ -53,7 +53,7 @@ jobs:
           ssh -i ~/.ssh/deploy_key deploy@77.42.24.61 << 'EOF'
             cd /opt/financial-analyst
             git pull origin main
-            docker compose build backend agent
+            docker compose build backend maintenance-worker agent
             docker compose up -d --remove-orphans
           EOF
 

@@ -1,26 +1,6 @@
 import FinancierKit
 import SwiftUI
 
-/// The web's persistent Demo/Live indicator (`EnvironmentBadge`): "Live" on
-/// the primary fill, "Demo" on the muted fill. Shown in the Chat and
-/// Accounts toolbars the way the web pins it to the rail and Settings header.
-struct EnvironmentBadge: View {
-  @Environment(SessionStore.self) private var session
-
-  var body: some View {
-    let isLive = session.environment != .sandbox
-    Text(isLive ? "Live" : "Demo")
-      .font(.caption.weight(.medium))
-      .foregroundStyle(isLive ? Theme.primaryForeground : Color.primary)
-      .padding(.horizontal, 8)
-      .padding(.vertical, 3)
-      .background(isLive ? Theme.primary : Theme.muted, in: Capsule())
-      .overlay(Capsule().strokeBorder(Theme.border, lineWidth: isLive ? 0 : 1))
-      .redacted(reason: session.loaded ? [] : .placeholder)
-      .accessibilityLabel("\(isLive ? "Live" : "Demo") environment")
-  }
-}
-
 /// Institution avatar, port of the web's `InstitutionLogo`: a bundled logo
 /// looked up by name slug, else a monogram with stop-word-aware initials.
 struct InstitutionLogoView: View {

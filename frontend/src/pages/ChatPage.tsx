@@ -1,7 +1,7 @@
 import { useAuth, useUser } from "@clerk/clerk-react"
 import type { Message, Thread } from "@langchain/langgraph-sdk"
 import { useStream } from "@langchain/langgraph-sdk/react"
-import { ArrowUp, PanelLeft, Plus } from "lucide-react"
+import { ArrowUp } from "lucide-react"
 import {
   type ComponentProps,
   isValidElement,
@@ -12,7 +12,7 @@ import {
   useState,
 } from "react"
 import ReactMarkdown from "react-markdown"
-import { useSearchParams } from "react-router-dom"
+import { Link, useSearchParams } from "react-router-dom"
 import remarkGfm from "remark-gfm"
 import { ChartBlock } from "@/components/chat/ChartBlock"
 import {
@@ -22,12 +22,14 @@ import {
   toolStepLabel,
 } from "@/components/chat/StepsTimeline"
 import { TableCard } from "@/components/chat/TableCard"
-import { ThreadRail } from "@/components/chat/ThreadRail"
-import { EnvironmentBadgeLink } from "@/components/EnvironmentBadge"
+import { ThreadList } from "@/components/chat/ThreadList"
+import { RailSection } from "@/components/shell/rail-slot"
+import { UpgradePrompt } from "@/components/UpgradePrompt"
 import { Button } from "@/components/ui/button"
-import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
-import { useSettings } from "@/contexts/SettingsContext"
+import { Skeleton } from "@/components/ui/skeleton"
 import { useIsMobile } from "@/hooks/use-mobile"
+import { useApi } from "@/hooks/useApi"
+import { useEntitlements } from "@/hooks/useEntitlements"
 import { usePageTitle } from "@/hooks/usePageTitle"
 import {
   createAgentClient,
@@ -55,8 +57,10 @@ export function greetingForHour(hour: number): string {
 
 export interface Turn {
   message: Message
-  /** For assistant turns: the work (thinking + tool calls) behind the answer. */
-  steps?: Step[]
+  /** Work completed before this message, such as a textless tool-calling turn. */
+  stepsBefore?: Step[]
+  /** Work initiated by this message, such as tools introduced by a preamble. */
+  stepsAfter?: Step[]
 }
 
 export interface Transcript {
@@ -76,19 +80,20 @@ export function renderableTurns(messages: Message[]): Transcript {
   let steps: Step[] = []
   // Positional ids: the stream is append-only, so turn/step position is a
   // stable identity for React keys even while a step's text is still growing.
-  const stepId = () => `t${turns.length}.s${steps.length}`
   for (const m of messages) {
     if (m.type === "human" && messageText(m)) {
       steps = []
       turns.push({ message: m })
     } else if (m.type === "ai") {
+      const messageSteps: Step[] = []
+      const messageStepId = () => `t${turns.length}.s${steps.length + messageSteps.length}`
       for (const text of thinkingTexts(m)) {
-        steps.push({ id: stepId(), kind: "thinking", text })
+        messageSteps.push({ id: messageStepId(), kind: "thinking", text })
       }
       for (const call of m.tool_calls ?? []) {
         if (call.name) {
-          steps.push({
-            id: stepId(),
+          messageSteps.push({
+            id: messageStepId(),
             kind: "tool",
             text: toolStepLabel(call.name),
             tool: call.name,
@@ -96,8 +101,18 @@ export function renderableTurns(messages: Message[]): Transcript {
         }
       }
       if (messageText(m)) {
-        turns.push({ message: m, steps })
+        turns.push({
+          message: m,
+          // A textless assistant message did this work before the answer.
+          // Preserve the existing plain "Done" marker for direct answers.
+          stepsBefore: steps.length > 0 || messageSteps.length === 0 ? steps : undefined,
+          // Text and tool calls in the same assistant message are a preamble
+          // followed by the work it introduces, so render that work afterward.
+          stepsAfter: messageSteps.length > 0 ? messageSteps : undefined,
+        })
         steps = []
+      } else {
+        steps.push(...messageSteps)
       }
     }
   }
@@ -144,7 +159,18 @@ export function activityLabel(messages: Message[]): string {
 export function ChatPage() {
   const { user } = useUser()
   const { getToken } = useAuth()
-  const { environment, loading: settingsLoading } = useSettings()
+  const { isPro, isLoaded: entitlementsLoaded } = useEntitlements()
+  // The agent needs data to answer from; the server enforces this too.
+  const {
+    data: accounts,
+    loading: accountsLoading,
+    error: accountsError,
+    refetch: refetchAccounts,
+  } = useApi<{ id: string }[]>(isPro ? "/banking/accounts" : null)
+  const accountsLoaded = isPro && !accountsLoading && accounts !== null
+  const hasAccounts = (accounts?.length ?? 0) > 0
+  const canStartRun = entitlementsLoaded && isPro && accountsLoaded && hasAccounts
+  const accessLoading = !entitlementsLoaded || (isPro && !accountsError && !accountsLoaded)
   const client = useMemo(() => createAgentClient(getToken), [getToken])
   // The active thread lives in the URL (?thread=<id>) so a refresh or a
   // shared link reopens the same conversation instead of the home screen.
@@ -152,7 +178,6 @@ export function ChatPage() {
   const threadId = searchParams.get("thread")
   const [threads, setThreads] = useState<Thread[]>([])
   const [threadsLoading, setThreadsLoading] = useState(true)
-  const [historyOpen, setHistoryOpen] = useState(false)
   const [input, setInput] = useState("")
   const isMobile = useIsMobile()
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -171,36 +196,19 @@ export function ChatPage() {
   })
 
   const refreshThreads = useCallback(async () => {
-    // Wait for the real environment — filtering by the pre-load default would
-    // flash the wrong env's list (and Live users would see Demo threads).
-    if (settingsLoading) return
     try {
-      // Owner scoping is server-side (auth handler); environment is a VIEW
-      // filter the client owns — threads are stamped with it on creation.
-      setThreads(await client.threads.search({ limit: 30, metadata: { environment } }))
+      // Owner scoping is server-side (the auth handler filters by owner).
+      setThreads(await client.threads.search({ limit: 30 }))
     } catch {
       // The list is non-critical; the chat itself still works.
     } finally {
       setThreadsLoading(false)
     }
-  }, [client, environment, settingsLoading])
+  }, [client])
 
   useEffect(() => {
     void refreshThreads()
   }, [refreshThreads])
-
-  // Runs execute in the user's active environment (resolved server-side at
-  // auth time) — leave the thread on Demo<->Live switch to avoid mixing.
-  // Settings load async (sandbox -> stored env), so only genuine changes
-  // after load count; otherwise every refresh would clear the thread URL.
-  const lastEnvironment = useRef<string | null>(null)
-  useEffect(() => {
-    if (settingsLoading) return
-    if (lastEnvironment.current !== null && lastEnvironment.current !== environment) {
-      setSearchParams({}, { replace: true })
-    }
-    lastEnvironment.current = environment
-  }, [environment, settingsLoading, setSearchParams])
 
   // Opening a different thread re-pins: it should land on its latest message.
   const lastThreadId = useRef(threadId)
@@ -218,14 +226,14 @@ export function ChatPage() {
 
   function send(text: string) {
     const content = text.trim()
-    if (!content || stream.isLoading) return
+    if (!canStartRun || !content || stream.isLoading) return
     setInput("")
     stickToBottom.current = true
     stream.submit({ messages: [{ type: "human", content }] })
   }
 
   function newChat() {
-    if (stream.isLoading) return
+    if (!canStartRun || stream.isLoading) return
     setSearchParams({})
   }
 
@@ -241,7 +249,8 @@ export function ChatPage() {
 
   const { turns, pendingSteps } = renderableTurns(stream.messages)
   const awaitingReply =
-    stream.isLoading && (turns.length === 0 || turns.at(-1)?.message.type === "human")
+    stream.isLoading &&
+    (pendingSteps.length > 0 || turns.length === 0 || turns.at(-1)?.message.type === "human")
   const hasThread = threadId !== null || turns.length > 0 || stream.isLoading
   const firstName = user?.firstName ?? "there"
   const greeting = greetingForHour(new Date().getHours())
@@ -256,7 +265,7 @@ export function ChatPage() {
 
   const composer = (
     <form
-      className="rounded-2xl border border-input bg-background shadow-popover transition-[box-shadow,border-color] motion-fast focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50"
+      className="rounded-2xl border border-input bg-card shadow-raised transition-[box-shadow,border-color] motion-fast focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/40"
       onSubmit={(e) => {
         e.preventDefault()
         send(input)
@@ -275,20 +284,13 @@ export function ChatPage() {
         placeholder="Ask about your finances…"
         // rows is the fallback height where field-sizing isn't supported;
         // otherwise the box grows with the message up to max-h-60.
-        rows={3}
+        rows={2}
         aria-label="Message"
-        className="block max-h-60 min-h-[4.75rem] w-full field-sizing-content resize-none bg-transparent px-4 pt-4 type-body outline-none placeholder:text-muted-foreground max-md:text-base"
+        className="block max-h-60 min-h-[3.25rem] w-full field-sizing-content resize-none bg-transparent px-4 pt-3.5 type-body-lg outline-none placeholder:text-muted-foreground"
       />
-      <div className="flex items-center justify-between px-2 pb-2">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label="Add attachment"
-          className="rounded-full text-muted-foreground"
-        >
-          <Plus className="size-5" />
-        </Button>
+      {/* There used to be an "Add attachment" button here wired to nothing. A
+       * control that does nothing is worse than no control. */}
+      <div className="flex items-center justify-end px-3 pb-2.5">
         <Button
           type="submit"
           size="icon"
@@ -302,141 +304,184 @@ export function ChatPage() {
     </form>
   )
 
-  const railProps = {
-    threads,
-    activeId: threadId,
-    loading: threadsLoading,
-    disabled: stream.isLoading,
-    onNew: newChat,
-    onSelect: (id: string) => setSearchParams({ thread: id }),
-    onDelete: (id: string) => void removeThread(id),
+  // Outside the box: inside it, the hint sat where typed text goes and read as
+  // content. Hidden on touch, where Enter inserts a newline.
+  const composerHint = (
+    <p className="mt-2 hidden text-center type-caption md:block">
+      <kbd className="font-sans">Enter</kbd> to send ·{" "}
+      <kbd className="font-sans">Shift + Enter</kbd> for a new line
+    </p>
+  )
+
+  // History is always readable for authenticated owners. Only the composer is
+  // gated, because submitting a new run is the operation that incurs model and
+  // search cost. A loading gate also prevents a usable composer from flashing
+  // before the plan/account decision is known.
+  const runGate = accessLoading ? (
+    <div
+      className="flex flex-col gap-3 rounded-xl border border-dashed px-6 py-8"
+      data-testid="chat-access-loading"
+    >
+      <Skeleton className="h-5 w-48" />
+      <Skeleton className="h-4 w-full max-w-md" />
+      <Skeleton className="h-9 w-32" />
+    </div>
+  ) : !isPro ? (
+    <UpgradePrompt
+      title="Your finance assistant is a Pro feature"
+      description="Your conversation history stays available. Upgrade to ask new questions grounded in your accounts and transactions."
+    />
+  ) : accountsError ? (
+    <div className="flex flex-col items-center rounded-xl border border-dashed px-6 py-8 text-center">
+      <h3 className="type-heading">Couldn't verify your bank connection</h3>
+      <p className="mt-2 max-w-sm type-body text-muted-foreground">
+        Your history is still available. Try the account check again before asking a new question.
+      </p>
+      <Button variant="outline" className="mt-5" onClick={() => void refetchAccounts()}>
+        Try again
+      </Button>
+    </div>
+  ) : !hasAccounts ? (
+    <div className="flex flex-col items-center rounded-xl border border-dashed px-6 py-8 text-center">
+      <h3 className="type-heading">Connect a bank to ask a new question</h3>
+      <p className="mt-2 max-w-sm type-body text-muted-foreground">
+        Your conversation history stays available. The assistant needs financial data before it can
+        start another run.
+      </p>
+      <Button nativeButton={false} className="mt-5" render={<Link to="/settings/connections" />}>
+        Connect a bank
+      </Button>
+    </div>
+  ) : null
+  const composerOrGate = runGate ?? composer
+
+  const rail = (
+    <RailSection>
+      <ThreadList
+        threads={threads}
+        activeId={threadId}
+        loading={threadsLoading}
+        disabled={stream.isLoading}
+        newDisabled={!canStartRun}
+        onNew={newChat}
+        onSelect={(id) => setSearchParams({ thread: id })}
+        onDelete={(id) => void removeThread(id)}
+      />
+    </RailSection>
+  )
+
+  if (!hasThread) {
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        {rail}
+        <div className="enter-fade flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-4 py-8">
+          <div className="w-full max-w-2xl">
+            <h1 className="type-headline">
+              {greeting}, {firstName}
+            </h1>
+            {accessLoading ? (
+              <Skeleton className="mt-2 h-6 w-72 max-w-full" data-testid="chat-intro-loading" />
+            ) : (
+              <p className="mt-1.5 type-body-lg text-muted-foreground">
+                {canStartRun
+                  ? "Ask anything about your accounts, spending, or what's safe to spend."
+                  : "Your previous conversations are still available."}
+              </p>
+            )}
+            <div className="mt-6">
+              {composerOrGate}
+              {runGate === null && composerHint}
+            </div>
+            {canStartRun && (
+              <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                {SUGGESTIONS.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => send(s)}
+                    className="rounded-xl border bg-card px-3.5 py-3 text-left type-body shadow-card outline-none transition-colors motion-fast hover:border-ring/40 hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    )
   }
 
   return (
-    <div className="flex h-full w-full gap-6">
-      <ThreadRail {...railProps} />
-
-      {/* Mobile: the rail is hidden <md, so history lives in a left drawer. */}
+    <div className="flex h-full min-h-0 flex-col">
+      {rail}
       <div
-        data-slot="mobile-chat-toolbar"
-        className="absolute top-4 left-2 z-10 flex items-center gap-2 md:hidden"
+        ref={scrollRef}
+        onScroll={(e) => {
+          const el = e.currentTarget
+          stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 96
+        }}
+        className="min-h-0 flex-1 overflow-y-auto px-4 pt-6 sm:px-6"
+        data-testid="chat-messages"
       >
-        <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
-          <SheetTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Chat history"
-                className="text-muted-foreground"
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+          {turns.map(({ message: m, stepsBefore, stepsAfter }, i) =>
+            m.type === "human" ? (
+              <div
+                key={m.id ?? i}
+                data-role="user"
+                className="max-w-[75%] self-end rounded-2xl rounded-br-md border bg-card px-4 py-2.5 type-body-lg text-card-foreground shadow-card motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:animate-in motion-safe:duration-300"
               >
-                <PanelLeft className="size-5" />
-              </Button>
-            }
-          />
-          <SheetContent side="left" className="w-80 max-w-[85vw] gap-0">
-            <SheetTitle className="sr-only">Chat history</SheetTitle>
-            <ThreadRail
-              {...railProps}
-              variant="sheet"
-              onNew={() => {
-                newChat()
-                setHistoryOpen(false)
-              }}
-              onSelect={(id) => {
-                setSearchParams({ thread: id })
-                setHistoryOpen(false)
-              }}
-            />
-          </SheetContent>
-        </Sheet>
-        <EnvironmentBadgeLink />
-      </div>
-
-      {!hasThread ? (
-        <div className="enter-fade flex min-w-0 flex-1 flex-col items-center justify-center gap-8">
-          <div className="text-center">
-            <h1 className="type-display">
-              {greeting}, {firstName}
-            </h1>
-            <p className="mt-2 type-title font-normal text-muted-foreground">
-              What can I help you with today?
-            </p>
-          </div>
-          <div className="w-full max-w-2xl">
-            {composer}
-            <div className="mt-4 flex flex-wrap justify-center gap-2">
-              {SUGGESTIONS.map((s) => (
-                <Button
-                  key={s}
-                  variant="outline"
-                  size="sm"
-                  className="rounded-full"
-                  onClick={() => send(s)}
-                >
-                  {s}
-                </Button>
-              ))}
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className="flex min-w-0 flex-1 flex-col">
-          <div
-            ref={scrollRef}
-            onScroll={(e) => {
-              const el = e.currentTarget
-              stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 96
-            }}
-            className="flex-1 overflow-y-auto pt-6 max-md:pt-16"
-            data-testid="chat-messages"
-          >
-            <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-              {turns.map(({ message: m, steps }, i) =>
-                m.type === "human" ? (
-                  <div
-                    key={m.id ?? i}
-                    data-role="user"
-                    className="max-w-[75%] self-end rounded-2xl rounded-br-md bg-primary px-4 py-2 type-body text-primary-foreground motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:animate-in motion-safe:duration-300"
+                {messageText(m)}
+              </div>
+            ) : (
+              <div
+                key={m.id ?? i}
+                data-role="assistant"
+                className="type-body-lg motion-safe:fade-in motion-safe:animate-in motion-safe:duration-300"
+              >
+                {stepsBefore !== undefined && <StepsTimeline steps={stepsBefore} />}
+                <div className="space-y-3 [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-2 [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:text-[0.9em] [&_h1]:type-heading [&_h2]:type-heading [&_h3]:type-label [&_li]:ml-5 [&_ol]:list-decimal [&_ol]:space-y-1 [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:space-y-1">
+                  <ReactMarkdown
+                    remarkPlugins={[remarkGfm]}
+                    components={{ table: TableCard, code: MarkdownCode, pre: MarkdownPre }}
                   >
                     {messageText(m)}
-                  </div>
-                ) : (
-                  <div
-                    key={m.id ?? i}
-                    data-role="assistant"
-                    className="type-body motion-safe:fade-in motion-safe:animate-in motion-safe:duration-300"
-                  >
-                    <StepsTimeline steps={steps ?? []} />
-                    <div className="space-y-2.5 [&_a]:underline [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_li]:ml-4 [&_ol]:list-decimal [&_ul]:list-disc">
-                      <ReactMarkdown
-                        remarkPlugins={[remarkGfm]}
-                        components={{ table: TableCard, code: MarkdownCode, pre: MarkdownPre }}
-                      >
-                        {messageText(m)}
-                      </ReactMarkdown>
-                    </div>
-                  </div>
-                ),
-              )}
-              {awaitingReply && (
-                <div data-role="assistant">
-                  <StepsTimeline steps={pendingSteps} activity={activityLabel(stream.messages)} />
+                  </ReactMarkdown>
                 </div>
-              )}
-              {Boolean(stream.error) && (
-                <div data-role="assistant" className="flex items-center gap-2 type-caption">
-                  <span aria-hidden>✦</span>
-                  <span className="text-destructive">{ERROR_REPLY}</span>
-                </div>
-              )}
+                {stepsAfter !== undefined && (
+                  <StepsTimeline
+                    className="mt-2"
+                    steps={stepsAfter}
+                    activity={
+                      stream.isLoading && i === turns.length - 1 && pendingSteps.length === 0
+                        ? activityLabel(stream.messages)
+                        : undefined
+                    }
+                  />
+                )}
+              </div>
+            ),
+          )}
+          {awaitingReply && (
+            <div data-role="assistant">
+              <StepsTimeline steps={pendingSteps} activity={activityLabel(stream.messages)} />
             </div>
-          </div>
-          <div className="sticky bottom-0 bg-gradient-to-t from-background via-background to-transparent pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-            <div className="mx-auto w-full max-w-3xl">{composer}</div>
-          </div>
+          )}
+          {Boolean(stream.error) && (
+            <div data-role="assistant" className="flex items-center gap-2 type-caption">
+              <span aria-hidden>✦</span>
+              <span className="text-destructive">{ERROR_REPLY}</span>
+            </div>
+          )}
         </div>
-      )}
+      </div>
+      <div className="shrink-0 bg-gradient-to-t from-background via-background to-transparent px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6">
+        <div className="mx-auto w-full max-w-3xl">
+          {composerOrGate}
+          {runGate === null && composerHint}
+        </div>
+      </div>
     </div>
   )
 }

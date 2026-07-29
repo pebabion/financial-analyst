@@ -1,8 +1,8 @@
 """LangGraph Server auth: Clerk JWT verification + owner-scoped resources.
 
 ``@auth.authenticate`` verifies the Clerk session token (signature against
-Clerk's JWKS, ``azp`` against the authorized parties) and resolves the user's
-active Teller environment. ``@auth.on`` then stamps ``owner`` metadata onto
+Clerk's JWKS, ``azp`` against the authorized parties). ``@auth.on`` then stamps
+``owner`` metadata onto
 every created resource (threads, runs, crons, assistants) and returns an
 owner filter for every operation — so a user can only ever see or touch their
 own threads. This is the platform-native replacement for an app-level
@@ -16,49 +16,17 @@ import httpx
 from clerk_backend_api import Clerk
 from clerk_backend_api.security.types import AuthenticateRequestOptions
 from langgraph_sdk.auth import Auth
-from sqlalchemy import text
 
 from agent_graph.config import settings
-from agent_graph.db import app_engine
+from agent_graph.db import has_active_enrollment
+from agent_graph.entitlements import can_use_chat
 
 logger = logging.getLogger(__name__)
 
 auth = Auth()
+RUN_PERMISSION = "chat:run"
 
 _clerk = Clerk(bearer_auth=settings.CLERK_SECRET_KEY)
-
-# ── Entitlements ────────────────────────────────────────────────────
-# Mirrors backend/app/core/entitlements.py (the authoritative copy) — the
-# environment clamp must match what the REST API enforces. Keep in sync.
-
-PRO_PLAN = "u:pro"
-LIVE_ENVIRONMENT = "production"
-
-
-def allowed_environments(claims: dict) -> set[str]:
-    """Environments the user may use. Everyone gets sandbox; Pro adds live."""
-    plans = {p for p in (claims.get("pla") or "").split(",") if p}
-    envs = {"sandbox"}
-    if PRO_PLAN in plans:
-        envs.add(LIVE_ENVIRONMENT)
-    return envs
-
-
-def effective_environment(stored: str | None, claims: dict) -> str:
-    """The active environment clamped to what the user is entitled to."""
-    env = stored or "sandbox"
-    return env if env in allowed_environments(claims) else "sandbox"
-
-
-# ── Identity ────────────────────────────────────────────────────────
-
-
-def _stored_environment(user_id: str) -> str | None:
-    with app_engine().connect() as conn:
-        row = conn.execute(
-            text("SELECT environment FROM users WHERE id = :uid"), {"uid": user_id}
-        ).first()
-        return row[0] if row else None
 
 
 def azp_permitted(payload: dict) -> bool:
@@ -108,21 +76,19 @@ def verify_clerk_token(headers: dict) -> dict:
     return state.payload
 
 
-class FinanceUserDict(Auth.types.MinimalUserDict):
-    environment: str
-
-
 @auth.authenticate
-async def authenticate(headers: dict) -> FinanceUserDict:
-    """Clerk user id becomes the identity; the active environment rides along
-    so the graph's SQL tool can scope RLS without another lookup."""
+async def authenticate(headers: dict) -> Auth.types.MinimalUserDict:
+    """Verify identity and carry cost-incurring permissions into authorization.
+
+    Authentication deliberately stays open to every signed-in user so expired
+    customers can read and delete their owner-scoped conversation history.
+    Only run and cron creation checks ``chat:run`` below.
+    """
     claims = await asyncio.to_thread(verify_clerk_token, headers)
-    user_id = claims["sub"]
-    stored = await asyncio.to_thread(_stored_environment, user_id)
     return {
-        "identity": user_id,
-        "environment": effective_environment(stored, claims),
+        "identity": claims["sub"],
         "is_authenticated": True,
+        "permissions": [RUN_PERMISSION] if can_use_chat(claims) else [],
     }
 
 
@@ -140,17 +106,46 @@ async def add_owner(ctx: Auth.types.AuthContext, value: dict) -> dict:
     """Stamp owner metadata on created resources and scope every operation.
 
     Applies to all resources (threads, runs, crons, assistants): on write
-    actions the owner + environment are persisted into resource metadata;
-    the returned filter restricts reads, searches, updates, and deletes to
-    resources whose metadata matches the owner. Filtering is by owner ONLY —
-    environment is attribution (for llm_calls), not an access boundary.
+    actions the owner is persisted into resource metadata; the returned filter
+    restricts reads, searches, updates, and deletes to resources whose metadata
+    matches the owner.
     """
     if ctx.action in _WRITE_ACTIONS:
         metadata = value.setdefault("metadata", {})
         metadata["owner"] = ctx.user.identity
-        environment = getattr(ctx.user, "environment", None)
-        if environment is None and hasattr(ctx.user, "get"):
-            environment = ctx.user.get("environment")
-        if environment:
-            metadata["environment"] = environment
     return {"owner": ctx.user.identity}
+
+
+@auth.on.crons.create
+@auth.on.threads.create_run
+async def authorize_run(ctx: Auth.types.AuthContext, value: dict) -> dict:
+    """Starting a run or scheduled run requires Pro and a linked bank.
+
+    Everything expensive lives behind this one action: model calls, thinking
+    tokens, web search. Reading, listing, and deleting threads cost nothing, so
+    they stay open after a plan expires or the last bank is disconnected.
+
+    The check is not really about entitlement, it is about cost. An account
+    with no bank linked has nothing for the agent to answer from (the SQL tool
+    would return empty and the prompt already says to go link one), so this
+    costs legitimate users nothing — while removing the only way to burn model
+    and search budget without ever handing over real bank credentials.
+
+    ⚠️ The most specific handler *replaces* the global one; LangGraph does not
+    compose them. So this must re-apply ``add_owner`` itself — without that
+    call, runs are created with no owner metadata and escape tenant scoping.
+    ``test_auth.py`` pins it.
+    """
+    if RUN_PERMISSION not in ctx.permissions:
+        logger.info("Run denied for %s: no active Pro plan or trial", ctx.user.identity)
+        raise Auth.exceptions.HTTPException(
+            status_code=403,
+            detail="pro_required: the finance assistant requires an active Pro plan or free trial",
+        )
+    if not await asyncio.to_thread(has_active_enrollment, ctx.user.identity):
+        logger.info("Run denied for %s: no linked bank", ctx.user.identity)
+        raise Auth.exceptions.HTTPException(
+            status_code=403,
+            detail="bank_required: connect a bank account before asking the assistant",
+        )
+    return await add_owner(ctx, value)

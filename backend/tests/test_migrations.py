@@ -87,6 +87,16 @@ def test_upgrade_head_is_idempotent_from_head(migration_engine):
     command.upgrade(cfg, "head")  # no-op re-run must not raise
 
 
+def test_stable_link_migration_can_roll_back_and_reapply(migration_engine):
+    """The reconnect cutover has an operational escape hatch without leaving
+    grants or schema drift behind."""
+    cfg = _alembic_config()
+    command.upgrade(cfg, "head")
+    command.downgrade(cfg, "a4e7c2b91d38")
+    command.upgrade(cfg, "head")
+    assert _drift(migration_engine) == []
+
+
 def test_cutover_migrates_populated_legacy_rows(migration_engine):
     """Run the Stripe-native cutover over a DB holding real Teller-era rows."""
     cfg = _alembic_config()
@@ -127,8 +137,17 @@ def test_cutover_migrates_populated_legacy_rows(migration_engine):
     command.upgrade(cfg, "head")
 
     with migration_engine.connect() as conn:
-        env = conn.execute(text("SELECT environment FROM users WHERE id = 'user_legacy'")).scalar()
-        assert env == "production", "rename must preserve the stored value"
+        # The environment column (Teller-era `teller_environment`, renamed by the
+        # cutover) was dropped entirely by the environment-teardown migration.
+        user_cols = {
+            r[0]
+            for r in conn.execute(
+                text(
+                    "SELECT column_name FROM information_schema.columns WHERE table_name = 'users'"
+                )
+            )
+        }
+        assert "environment" not in user_cols
 
         txn_cols = {
             r[0]
@@ -149,8 +168,24 @@ def test_cutover_migrates_populated_legacy_rows(migration_engine):
                 )
             )
         }
-        assert {"access_token", "provider"}.isdisjoint(enr_cols)
+        assert {"access_token", "provider", "environment"}.isdisjoint(enr_cols)
 
         # The rows themselves survived the column surgery.
         assert conn.execute(text("SELECT count(*) FROM transactions")).scalar() == 1
         assert conn.execute(text("SELECT count(*) FROM enrollments")).scalar() == 1
+        assert conn.execute(text("SELECT count(*) FROM users")).scalar() == 1
+        assert (
+            conn.execute(
+                text("SELECT provider_account_id FROM transactions WHERE id = 'txn_legacy'")
+            ).scalar()
+            == "acc_legacy"
+        )
+        assert (
+            conn.execute(
+                text(
+                    "SELECT account_id FROM provider_accounts "
+                    "WHERE id = 'acc_legacy' AND is_current"
+                )
+            ).scalar()
+            == "acc_legacy"
+        )

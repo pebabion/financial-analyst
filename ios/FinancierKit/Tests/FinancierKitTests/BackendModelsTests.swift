@@ -21,15 +21,22 @@ import Testing
   @Test func decodesMoneyFromStringExactly() throws {
     let balance = try JSONCoding.decoder().decode(
       Balance.self,
-      from: Data(#"{"account_id": "a", "available": "1234.56", "ledger": null}"#.utf8))
+      from: Data(
+        #"{"account_id": "a", "available": "1234.56", "ledger": null, "updated_at": "2026-07-18T10:30:00Z"}"#
+          .utf8
+      ))
     #expect(balance.available == Money(Decimal(string: "1234.56")!))
     #expect(balance.ledger == nil)
+    #expect(balance.updatedAt == JSONCoding.parseDate("2026-07-18T10:30:00Z"))
   }
 
   @Test func decodesMoneyFromNumber() throws {
     let balance = try JSONCoding.decoder().decode(
       Balance.self,
-      from: Data(#"{"account_id": "a", "available": 99.5, "ledger": 0}"#.utf8))
+      from: Data(
+        #"{"account_id": "a", "available": 99.5, "ledger": 0, "updated_at": "2026-07-18T10:30:00Z"}"#
+          .utf8
+      ))
     #expect(balance.available?.amount == Decimal(string: "99.5"))
   }
 
@@ -78,6 +85,7 @@ import Testing
     calendar.timeZone = TimeZone(identifier: "UTC")!
     #expect(calendar.component(.hour, from: enrollment.createdAt) == 10)
     #expect(enrollment.disconnectedAt == nil)
+    #expect(enrollment.state == .active)
   }
 
   @Test func parsesDateVariants() {
@@ -94,13 +102,5 @@ import Testing
       from: Data(#"{"id": "fcsess_1", "client_secret": "fcsess_1_secret"}"#.utf8))
     #expect(session.id == "fcsess_1")
     #expect(session.clientSecret == "fcsess_1_secret")
-  }
-
-  @Test func settingsRoundTrip() throws {
-    let decoded = try JSONCoding.decoder().decode(
-      UserSettings.self, from: Data(#"{"environment": "production"}"#.utf8))
-    #expect(decoded.environment == .production)
-    let encoded = try JSONCoding.encoder().encode(UserSettings(environment: .sandbox))
-    #expect(String(decoding: encoded, as: UTF8.self) == #"{"environment":"sandbox"}"#)
   }
 }

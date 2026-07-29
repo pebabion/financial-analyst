@@ -119,12 +119,14 @@ class TestSyncedRowsServeThroughEveryEndpoint:
         assert single.status_code == 200
         assert float(single.json()["available"]) == 1234.56
         assert float(single.json()["ledger"]) == 1200.00
+        assert datetime.fromisoformat(single.json()["updated_at"]).tzinfo is not None
 
         listing = client.get("/api/banking/balances")
         assert listing.status_code == 200
         (row,) = listing.json()
         assert row["account_id"] == ACCOUNT_ID
         assert float(row["available"]) == 1234.56
+        assert datetime.fromisoformat(row["updated_at"]).tzinfo is not None
 
     def test_null_heavy_balance_serializes(self, client, linked_account, stripe_mock):
         """Stripe omits cash/current for some account types — NULLs must serve."""

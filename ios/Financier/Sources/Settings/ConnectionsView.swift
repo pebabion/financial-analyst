@@ -71,9 +71,8 @@ private struct StripeLinkHost: UIViewControllerRepresentable {
 /// Bank connections, at parity with the web's Connections page: active
 /// enrollments with status badges, a separate grayed section for
 /// disconnected ones, institution initial avatars, and Stripe Financial
-/// Connections linking (Demo/Live and the Pro gate enforced server-side).
+/// Connections linking (the Pro gate enforced server-side).
 struct ConnectionsView: View {
-  @Environment(SessionStore.self) private var session
   @State private var model: ConnectionsViewModel
   @State private var pendingDisconnect: Enrollment?
 
@@ -174,10 +173,7 @@ struct ConnectionsView: View {
     ContentUnavailableView {
       Label("No banks linked", systemImage: "building.columns")
     } description: {
-      Text(
-        session.environment == .sandbox
-          ? "Link a test bank to explore Financier with demo data."
-          : "Connect a bank to start syncing your accounts.")
+      Text("Connect a bank to start syncing your accounts.")
     } actions: {
       Button("Connect a bank") {
         Task { await model.beginLinking() }
@@ -211,10 +207,26 @@ struct ConnectionsView: View {
         }
       }
 
+      if !model.needsAttention.isEmpty {
+        Section("Needs attention") {
+          ForEach(model.needsAttention) { enrollment in
+            EnrollmentRow(enrollment: enrollment) {
+              pendingDisconnect = enrollment
+            } onReconnect: {
+              Task { await model.beginLinking(enrollment: enrollment) }
+            }
+          }
+        }
+      }
+
       if !model.disconnected.isEmpty {
         Section("Disconnected") {
           ForEach(model.disconnected) { enrollment in
-            EnrollmentRow(enrollment: enrollment)
+            EnrollmentRow(
+              enrollment: enrollment,
+              onReconnect: {
+                Task { await model.beginLinking(enrollment: enrollment) }
+              })
               .opacity(0.6)
           }
         }
@@ -231,8 +243,9 @@ struct ConnectionsView: View {
 struct EnrollmentRow: View {
   let enrollment: Enrollment
   var onDisconnect: (() -> Void)?
+  var onReconnect: (() -> Void)?
 
-  private var isActive: Bool { enrollment.disconnectedAt == nil }
+  private var isActive: Bool { enrollment.state == .active }
 
   var body: some View {
     HStack(spacing: 12) {
@@ -241,8 +254,12 @@ struct EnrollmentRow: View {
       VStack(alignment: .leading, spacing: 2) {
         Text(enrollment.institutionName)
           .font(.body.weight(.medium))
-        // The web shows absolute dates (`formatDate` → toLocaleDateString).
-        if let disconnectedAt = enrollment.disconnectedAt {
+        if enrollment.state == .needsAttention {
+          Text("Authentication needs to be renewed")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        } else if let disconnectedAt = enrollment.disconnectedAt {
+          // The web shows absolute dates (`formatDate` → toLocaleDateString).
           Text("Disconnected \(disconnectedAt, format: .dateTime.day().month(.defaultDigits).year())")
             .font(.footnote)
             .foregroundStyle(.secondary)
@@ -263,6 +280,17 @@ struct EnrollmentRow: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
         .background(Theme.positive.opacity(0.12), in: Capsule())
+      }
+      if enrollment.state == .needsAttention {
+        Text("Needs attention")
+          .font(.caption.weight(.medium))
+          .foregroundStyle(.orange)
+      }
+      if let onReconnect {
+        Button(enrollment.state == .disconnected ? "Connect again" : "Reconnect") {
+          onReconnect()
+        }
+        .buttonStyle(.bordered)
       }
       if let onDisconnect {
         Menu {

@@ -1,85 +1,64 @@
 import { render, screen } from "@testing-library/react"
-import userEvent from "@testing-library/user-event"
+import { Route, Routes } from "react-router-dom"
 import { describe, expect, it, vi } from "vitest"
 
-const mockSignOut = vi.fn()
 vi.mock("@clerk/clerk-react", () => ({
-  useClerk: () => ({ signOut: mockSignOut }),
-}))
-
-vi.mock("@/contexts/SettingsContext", () => ({
-  useSettings: () => ({ environment: "sandbox", loading: false }),
-}))
-
-vi.mock("react-router-dom", () => ({
-  NavLink: ({
-    children,
-    to,
-    className,
-  }: {
-    children: React.ReactNode
-    to: string
-    className?: (state: { isActive: boolean }) => string
-  }) => (
-    <a
-      href={to}
-      // Exercise both active and inactive class branches.
-      className={
-        typeof className === "function"
-          ? `${className({ isActive: true })} ${className({ isActive: false })}`
-          : undefined
-      }
-    >
-      {children}
-    </a>
-  ),
-  Link: ({
-    children,
-    to,
-    ...props
-  }: { children: React.ReactNode; to: string } & React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
-    <a href={to} {...props}>
-      {children}
-    </a>
-  ),
-  Outlet: () => <div data-testid="outlet" />,
+  useClerk: () => ({ signOut: vi.fn() }),
+  useUser: () => ({ user: null }),
 }))
 
 import { SettingsLayout } from "@/components/SettingsLayout"
+import { ShellHarness } from "./shellHarness"
+
+function renderAt(path: string) {
+  return render(
+    <ShellHarness initialEntries={[path]}>
+      <Routes>
+        <Route path="/settings" element={<SettingsLayout />}>
+          <Route path="connections" element={<div data-testid="outlet" />} />
+          <Route path="appearance" element={<div data-testid="outlet" />} />
+        </Route>
+      </Routes>
+    </ShellHarness>,
+  )
+}
 
 describe("SettingsLayout", () => {
   it("renders the heading and routed outlet", () => {
-    render(<SettingsLayout />)
+    renderAt("/settings/connections")
     expect(screen.getByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument()
-    expect(
-      screen.getByRole("link", { name: "Demo environment — manage environment" }),
-    ).toHaveAttribute("href", "/settings/environment")
     expect(screen.getByTestId("outlet")).toBeInTheDocument()
   })
 
-  it("links back to the chat", () => {
-    render(<SettingsLayout />)
-    expect(screen.getByRole("link", { name: "Back to chat" })).toHaveAttribute("href", "/")
-  })
-
-  it("renders a tab for each settings sub-route", () => {
-    render(<SettingsLayout />)
-    const tabs: [string, string][] = [
-      ["Accounts", "/settings/accounts"],
+  it("renders a rail link for each settings sub-route", () => {
+    renderAt("/settings/connections")
+    const sections: [string, string][] = [
       ["Connections", "/settings/connections"],
-      ["Environment", "/settings/environment"],
       ["Appearance", "/settings/appearance"],
       ["Subscription", "/settings/subscription"],
     ]
-    for (const [label, href] of tabs) {
-      const link = screen.getByRole("link", { name: label })
-      expect(link).toHaveAttribute("href", href)
+    for (const [label, href] of sections) {
+      expect(screen.getByRole("link", { name: label })).toHaveAttribute("href", href)
     }
   })
 
-  it("signs out from the nav", async () => {
-    render(<SettingsLayout />)
-    await userEvent.click(screen.getByRole("button", { name: "Sign out" }))
-    expect(mockSignOut).toHaveBeenCalled()
+  it("marks the open section as current", () => {
+    renderAt("/settings/appearance")
+    // Base UI renders boolean state as a bare attribute: present when active.
+    expect(screen.getByRole("link", { name: "Appearance" })).toHaveAttribute("data-active")
+    expect(screen.getByRole("link", { name: "Connections" })).not.toHaveAttribute("data-active")
+  })
+
+  it("no longer hosts Accounts, which is a module of its own", () => {
+    renderAt("/settings/connections")
+    expect(screen.queryByRole("link", { name: "Accounts" })).not.toBeInTheDocument()
+  })
+
+  it("leaves navigation and sign-out to the shell", () => {
+    renderAt("/settings/connections")
+    // The rail owns module switching and the account menu owns sign-out, so
+    // Settings no longer ships a "Back to chat" link or its own sign-out.
+    expect(screen.queryByRole("link", { name: "Back to chat" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Sign out" })).not.toBeInTheDocument()
   })
 })

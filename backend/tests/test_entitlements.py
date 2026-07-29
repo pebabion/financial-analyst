@@ -1,84 +1,70 @@
-"""Server-side entitlement enforcement: live (production) requires Pro."""
+"""Plan entitlements derived from verified Clerk claims."""
 
-from fastapi.testclient import TestClient
+import pytest
 
 from app.core.entitlements import (
-    allowed_environments,
-    effective_environment,
-    has_live_access,
+    can_link_bank,
+    can_use_chat,
+    current_plan,
+    has_pro,
+    is_pro_plan,
 )
 
-# ─── unit ───────────────────────────────────────────────────────────
+CAPABILITIES = [has_pro, can_link_bank, can_use_chat]
+IDS = [fn.__name__ for fn in CAPABILITIES]
 
 
-def test_has_live_access_reads_pla_claim():
-    assert has_live_access({"pla": "u:pro"}) is True
-    assert has_live_access({"pla": "u:free"}) is False
-    assert has_live_access({}) is False
+def test_has_pro_reads_pla_claim():
+    assert has_pro({"pla": "u:pro"}) is True
+    assert has_pro({"pla": "u:free"}) is False
+    assert has_pro({}) is False
 
 
-def test_has_live_access_handles_multivalue_pla():
-    assert has_live_access({"pla": "u:pro,o:team"}) is True
+def test_has_pro_handles_multivalue_pla():
+    assert has_pro({"pla": "u:pro,o:team"}) is True
 
 
-def test_allowed_environments():
-    assert allowed_environments({}) == {"sandbox"}
-    assert allowed_environments({"pla": "u:pro"}) == {"sandbox", "production"}
+@pytest.mark.parametrize("capability", CAPABILITIES, ids=IDS)
+def test_capabilities_are_denied_without_a_plan(capability):
+    """Absent or unrecognised claims must fail closed — every capability
+    behind these gates costs us money per use."""
+    assert capability({}) is False
+    assert capability({"pla": ""}) is False
+    assert capability({"pla": "u:free"}) is False
+    assert capability({"sub": "user_1"}) is False
 
 
-def test_effective_environment_clamps_for_free_user():
-    assert effective_environment("production", {}) == "sandbox"
-    assert effective_environment("production", {"pla": "u:pro"}) == "production"
-    assert effective_environment("sandbox", {"pla": "u:pro"}) == "sandbox"
-    assert effective_environment(None, {}) == "sandbox"
+@pytest.mark.parametrize("capability", CAPABILITIES, ids=IDS)
+def test_capabilities_are_granted_on_pro(capability):
+    assert capability({"pla": "u:pro"}) is True
 
 
-# ─── settings enforcement ───────────────────────────────────────────
+@pytest.mark.parametrize("capability", CAPABILITIES, ids=IDS)
+def test_trialing_users_are_treated_as_pro(capability):
+    """Clerk grants a trialing user the plan's paid features, so the trial is
+    indistinguishable from a paid subscription in the claim — deliberately, as
+    nothing server-side needs to tell them apart."""
+    assert capability({"pla": "u:pro", "sub": "user_trialing"}) is True
 
 
-def test_free_user_cannot_switch_to_live(client: TestClient, user_factory):
-    user_factory(environment="sandbox")
-    resp = client.put("/api/settings", json={"environment": "production"})
-    assert resp.status_code == 403
+def test_current_plan_normalizes_for_persistence():
+    assert current_plan({"pla": "u:pro"}) == "pro"
+    assert current_plan({"pla": "u:free"}) == "free"
+    assert current_plan({}) == "free"
 
 
-def test_pro_user_can_switch_to_live(client: TestClient, user_factory, auth_claims):
-    auth_claims["pla"] = "u:pro"
-    user_factory(environment="sandbox")
-    resp = client.put("/api/settings", json={"environment": "production"})
-    assert resp.status_code == 200
+def test_is_pro_plan_reads_persisted_values():
+    assert is_pro_plan("pro") is True
+    assert is_pro_plan("free") is False
 
 
-def test_downgraded_user_settings_fall_back_to_sandbox(client: TestClient, user_factory):
-    # Stored production (subscribed earlier) but no Pro entitlement now.
-    user_factory(environment="production")
-    resp = client.get("/api/settings")
-    assert resp.status_code == 200
-    assert resp.json()["environment"] == "sandbox"
+def test_null_persisted_plan_is_not_pro():
+    """NULL means never-synced (every row predating the column). Reading it as
+    Pro would hand free refreshes and transaction subscriptions to users who
+    never paid — the sweeps must fail closed."""
+    assert is_pro_plan(None) is False
 
 
-# ─── data-access enforcement ────────────────────────────────────────
-
-
-def test_downgraded_user_sees_only_sandbox_accounts(
-    client: TestClient, user_factory, enrollment_factory, account_factory
-):
-    user_factory(environment="production")  # stale active env, no Pro
-    sand = enrollment_factory(id="enr_sand", environment="sandbox")
-    prod = enrollment_factory(id="enr_prod", environment="production")
-    account_factory(sand, id="acc_sand")
-    account_factory(prod, id="acc_prod")
-
-    ids = [a["id"] for a in client.get("/api/banking/accounts").json()]
-    assert ids == ["acc_sand"]
-
-
-def test_downgraded_user_cannot_reach_production_account(
-    client: TestClient, user_factory, enrollment_factory, account_factory
-):
-    user_factory(environment="production")
-    prod = enrollment_factory(id="enr_prod", environment="production")
-    account_factory(prod, id="acc_prod", with_balance=True)
-
-    # authorize_account now filters by effective env -> 404 for a clamped user.
-    assert client.get("/api/banking/accounts/acc_prod/balances").status_code == 404
+def test_unknown_persisted_plan_is_not_pro():
+    assert is_pro_plan("enterprise") is False
+    assert is_pro_plan("") is False

@@ -26,7 +26,7 @@ struct AccountsView: View {
             Text(message)
           } actions: {
             Button("Try again") {
-              Task { await model.load(environment: session.environment) }
+              Task { await model.load() }
             }
             .buttonStyle(.borderedProminent)
           }
@@ -37,38 +37,29 @@ struct AccountsView: View {
         }
       }
       .navigationTitle("Accounts")
-      .toolbar {
-        ToolbarItem(placement: .topBarTrailing) {
-          EnvironmentBadge()
-        }
-      }
       .navigationDestination(for: Account.self) { account in
         AccountDetailView(
           account: account,
           balance: model.balances[account.id],
           backend: session.backend)
       }
-      .task(id: "\(session.loaded)-\(session.environment.rawValue)") {
-        // First load once the session settles, and reload whenever the
-        // Demo/Live environment flips.
-        guard session.loaded else { return }
-        if model.loadedEnvironment != session.environment {
-          await model.load(environment: session.environment)
-          #if DEBUG
-            // Headless verification: deep-link into an account by last four
-            // ("-openAccount 4321"), or the first account with no value.
-            let args = ProcessInfo.processInfo.arguments
-            if let index = args.firstIndex(of: "-openAccount"), path.isEmpty {
-              let wanted = args.indices.contains(index + 1) ? args[index + 1] : ""
-              let match =
-                model.accounts.first { $0.lastFour == wanted } ?? model.accounts.first
-              if let match { path = [match] }
-            }
-          #endif
-        }
+      .task {
+        guard !model.hasLoaded else { return }
+        await model.load()
+        #if DEBUG
+          // Headless verification: deep-link into an account by last four
+          // ("-openAccount 4321"), or the first account with no value.
+          let args = ProcessInfo.processInfo.arguments
+          if let index = args.firstIndex(of: "-openAccount"), path.isEmpty {
+            let wanted = args.indices.contains(index + 1) ? args[index + 1] : ""
+            let match =
+              model.accounts.first { $0.lastFour == wanted } ?? model.accounts.first
+            if let match { path = [match] }
+          }
+        #endif
       }
       .refreshable {
-        await model.load(environment: session.environment, showSpinner: false)
+        await model.load(showSpinner: false)
       }
     }
   }

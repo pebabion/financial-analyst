@@ -20,7 +20,8 @@ private func balance(id: String, available: String?, ledger: String?) -> Balance
   let json = """
     {"account_id":"\(id)",
      "available":\(available.map { "\"\($0)\"" } ?? "null"),
-     "ledger":\(ledger.map { "\"\($0)\"" } ?? "null")}
+     "ledger":\(ledger.map { "\"\($0)\"" } ?? "null"),
+     "updated_at":"2026-07-28T12:00:00Z"}
     """
   return try! JSONCoding.decoder().decode(Balance.self, from: Data(json.utf8))
 }

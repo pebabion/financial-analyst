@@ -40,8 +40,8 @@ def _json_value(value: Any) -> Any:
 
 def _sql_literal(value: str) -> str:
     """A single-quoted SQL string literal with quotes escaped. Used only for
-    the SET LOCAL identity values (which cannot take bind params); inputs are
-    the verified user id and environment, never model output."""
+    the SET LOCAL identity value (which cannot take bind params); the input is
+    the verified user id, never model output."""
     return "'" + value.replace("'", "''") + "'"
 
 
@@ -76,7 +76,7 @@ def chat_engine(database_url: str | None = None) -> Engine:
     return _CHAT_ENGINES[key]
 
 
-def build_sql_tool(user_id: str, environment: str, database_url: str | None = None) -> BaseTool:
+def build_sql_tool(user_id: str, database_url: str | None = None) -> BaseTool:
     """The SQL tool, closed over the authenticated caller's identity.
 
     ``make_graph`` is invoked per run with the run's config, so the identity
@@ -104,16 +104,15 @@ def build_sql_tool(user_id: str, environment: str, database_url: str | None = No
             try:
                 conn.execute(text("SET TRANSACTION READ ONLY"))
                 conn.execute(text(f"SET LOCAL statement_timeout = {_STATEMENT_TIMEOUT_MS}"))
-                # Set tenant identity with SET LOCAL *commands*, out of band from
-                # the model's query — never via set_config(), which the chat
+                # Set tenant identity with a SET LOCAL *command*, out of band
+                # from the model's query — never via set_config(), which the chat
                 # role has had revoked (see backend app.core.rls). SET cannot
                 # appear inside the single SELECT/WITH the model is allowed, so
-                # model-authored SQL has no way to reassign app.current_user_id /
-                # app.current_env and read another tenant's rows. SET takes no
-                # bind params, so the values are inlined as escaped literals;
-                # both come from the verified auth context, not model input.
+                # model-authored SQL has no way to reassign app.current_user_id
+                # and read another tenant's rows. SET takes no bind params, so
+                # the value is inlined as an escaped literal from the verified
+                # auth context, not model input.
                 conn.execute(text(f"SET LOCAL app.current_user_id = {_sql_literal(user_id)}"))
-                conn.execute(text(f"SET LOCAL app.current_env = {_sql_literal(environment)}"))
                 result = conn.execute(text(query))
                 columns = list(result.keys())
                 fetched = result.fetchmany(_MAX_ROWS + 1)

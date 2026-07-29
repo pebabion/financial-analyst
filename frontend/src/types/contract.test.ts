@@ -6,20 +6,14 @@
  * keys) — they ARE the wire. `satisfies` fails to compile if a TS type
  * requires anything the wire doesn't send, so `pnpm tsc --noEmit` (and this
  * suite) breaks when the schemas drift apart.
- *
- * Note: JSON imports widen literals (e.g. "sandbox" → string), so union
- * fields like Settings.environment are locked at runtime instead.
  */
 import { describe, expect, it } from "vitest"
-import type { TellerEnvironment } from "@/contexts/SettingsContext"
 import accountJson from "./__fixtures__/backend/account.json"
 import accountsListJson from "./__fixtures__/backend/accounts-list.json"
 import balanceJson from "./__fixtures__/backend/balance.json"
 import balanceNullsJson from "./__fixtures__/backend/balance-nulls.json"
 import enrollmentJson from "./__fixtures__/backend/enrollment.json"
 import enrollmentNaiveJson from "./__fixtures__/backend/enrollment-naive-datetime.json"
-import settingsProductionJson from "./__fixtures__/backend/settings-production.json"
-import settingsSandboxJson from "./__fixtures__/backend/settings-sandbox.json"
 import transactionJson from "./__fixtures__/backend/transaction.json"
 import transactionNullsJson from "./__fixtures__/backend/transaction-nulls.json"
 import type { Account, Balance, Enrollment, Transaction } from "./banking"
@@ -63,15 +57,5 @@ describe("backend wire contract", () => {
     const naive = enrollmentNaiveJson satisfies Enrollment
     expect(naive.created_at).toBe("2026-07-18T10:30:00")
     expect(naive.disconnected_at).not.toBeNull()
-  })
-
-  it("Settings environment is one of the values SettingsContext models", () => {
-    const environments: TellerEnvironment[] = ["sandbox", "production"]
-    const sandbox = settingsSandboxJson satisfies { environment: string }
-    const production = settingsProductionJson satisfies { environment: string }
-    // JSON imports widen "sandbox" to string, so the union is locked at runtime.
-    expect(environments).toContain(sandbox.environment)
-    expect(environments).toContain(production.environment)
-    expect(sandbox.environment).not.toBe(production.environment)
   })
 })

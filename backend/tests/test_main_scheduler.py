@@ -1,11 +1,12 @@
-"""Units for the in-process daily-refresh scheduler and Stripe money parsing."""
+"""Units for the separate maintenance worker and Stripe money parsing."""
 
 from datetime import UTC, datetime, time
+from unittest.mock import patch
 
 import stripe
 
 from app.core.stripe_fc import usd_minor_units
-from app.main import REFRESH_AT_UTC, seconds_until
+from app.maintenance_worker import MAINTENANCE_AT_UTC, run_cost_maintenance, seconds_until
 
 
 class TestSecondsUntil:
@@ -22,7 +23,35 @@ class TestSecondsUntil:
         assert seconds_until(time(hour=12, minute=30), now) == 24 * 3600
 
     def test_configured_refresh_time(self):
-        assert time(hour=12, minute=30) == REFRESH_AT_UTC
+        assert time(hour=12, minute=30) == MAINTENANCE_AT_UTC
+
+
+class TestCostMaintenanceWorker:
+    """Both daily sweeps bound Stripe spend, so neither may be skipped."""
+
+    @patch("app.maintenance_worker.reconcile_subscription_states")
+    @patch("app.maintenance_worker.refresh_due_balances")
+    def test_runs_both_jobs(self, refresh, reconcile):
+        run_cost_maintenance()
+        refresh.assert_called_once()
+        reconcile.assert_called_once()
+
+    @patch("app.maintenance_worker.reconcile_subscription_states")
+    @patch("app.maintenance_worker.refresh_due_balances")
+    def test_reconciliation_still_runs_when_refresh_blows_up(self, refresh, reconcile):
+        refresh.side_effect = RuntimeError("stripe down")
+
+        run_cost_maintenance()
+
+        reconcile.assert_called_once()
+
+    @patch("app.maintenance_worker.reconcile_subscription_states")
+    @patch("app.maintenance_worker.refresh_due_balances")
+    def test_failing_jobs_never_kill_the_worker(self, refresh, reconcile):
+        refresh.side_effect = RuntimeError("boom")
+        reconcile.side_effect = RuntimeError("boom")
+
+        run_cost_maintenance()  # must not raise
 
 
 class TestUsdMinorUnits:

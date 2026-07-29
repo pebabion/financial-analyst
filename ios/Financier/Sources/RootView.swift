@@ -50,8 +50,8 @@ struct SignedOutView: View {
 struct SignedInView: View {
   enum Tab { case chat, accounts, settings }
 
-  /// App-wide session state (environment + plan), the SettingsContext
-  /// equivalent — created once per signed-in session.
+  /// App-wide session state (the user's plan) — created once per
+  /// signed-in session.
   @State private var session = SessionStore(
     backend: BackendClient(baseURL: AppConfig.backendBaseURL, tokenProvider: ClerkTokenProvider()))
 
@@ -75,9 +75,7 @@ struct SignedInView: View {
   var body: some View {
     TabView(selection: $selection) {
       ChatView(
-        client: AgentClient(baseURL: AppConfig.agentBaseURL, tokenProvider: agentTokens()),
-        backend: BackendClient(
-          baseURL: AppConfig.backendBaseURL, tokenProvider: ClerkTokenProvider())
+        client: AgentClient(baseURL: AppConfig.agentBaseURL, tokenProvider: agentTokens())
       )
       .tabItem { Label("Chat", systemImage: "bubble.left.and.text.bubble.right") }
       .tag(Tab.chat)

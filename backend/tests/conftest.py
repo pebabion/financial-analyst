@@ -12,7 +12,7 @@ from app.core.config import settings
 from app.core.database import Base, get_db
 from app.core.rls import apply_chat_rls
 from app.main import app
-from app.models.banking import Account, Balance, Enrollment, Transaction
+from app.models.banking import Account, Balance, Enrollment, ProviderAccount, Transaction
 from app.models.user import User
 
 TEST_USER_ID = "user_test123"
@@ -89,8 +89,8 @@ def client(db: Session, auth_claims: dict) -> TestClient:
 
 
 # ─── Data factories ────────────────────────────────────────────────
-# Reusable builders so tests can seed users/enrollments/accounts in a
-# chosen environment without re-declaring column boilerplate per file.
+# Reusable builders so tests can seed users/enrollments/accounts without
+# re-declaring column boilerplate per file.
 
 
 def _now() -> datetime.datetime:
@@ -106,13 +106,11 @@ def user_factory(db: Session):
         *,
         email: str | None = None,
         name: str | None = None,
-        environment: str = "sandbox",
     ) -> User:
         user = User(
             id=user_id,
             email=email or f"{user_id}@test.dev",
             name=name,
-            environment=environment,
         )
         db.add(user)
         db.commit()
@@ -124,13 +122,12 @@ def user_factory(db: Session):
 
 @pytest.fixture
 def enrollment_factory(db: Session):
-    """Create an `enrollments` row tagged with an environment."""
+    """Create an `enrollments` row for the test user."""
     counter = {"n": 0}
 
     def _make(
         *,
         user_id: str = TEST_USER_ID,
-        environment: str = "sandbox",
         institution_id: str = "inst_1",
         institution_name: str = "Test Bank",
         disconnected_at: datetime.datetime | None = None,
@@ -143,7 +140,6 @@ def enrollment_factory(db: Session):
             user_id=user_id,
             institution_id=institution_id,
             institution_name=institution_name,
-            environment=environment,
             disconnected_at=disconnected_at,
         )
         db.add(enrollment)
@@ -189,6 +185,15 @@ def account_factory(db: Session):
         )
         db.add(account)
         db.flush()
+        db.add(
+            ProviderAccount(
+                id=acc_id,
+                account_id=acc_id,
+                status=status,
+                is_current=True,
+            )
+        )
+        db.flush()
         if with_balance:
             db.add(Balance(account_id=acc_id, available=1000.00, ledger=1050.00, updated_at=_now()))
         if with_transaction:
@@ -199,6 +204,7 @@ def account_factory(db: Session):
                 Transaction(
                     id=f"txn_{acc_id}",
                     account_id=acc_id,
+                    provider_account_id=acc_id,
                     date=datetime.date(2026, 3, 1),
                     description="COFFEE SHOP",
                     amount=-4.50,

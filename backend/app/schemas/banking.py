@@ -1,5 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -14,6 +15,8 @@ class EnrollmentResponse(BaseModel):
     institution_name: str
     created_at: datetime
     disconnected_at: datetime | None
+    state: Literal["active", "needs_attention", "disconnected"]
+    recovery_action: Literal["relink", "reconnect"] | None
 
 
 class AccountResponse(BaseModel):
@@ -32,6 +35,7 @@ class BalanceResponse(BaseModel):
     account_id: str
     available: Decimal | None
     ledger: Decimal | None
+    updated_at: datetime
 
 
 class TransactionResponse(BaseModel):

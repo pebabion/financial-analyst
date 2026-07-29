@@ -46,12 +46,10 @@ final class ChatViewModel {
 
   private(set) var threadID: String?
   private let client: AgentClient
-  private let backend: BackendClient
   private var streamTask: Task<Void, Never>?
 
-  init(client: AgentClient, backend: BackendClient) {
+  init(client: AgentClient) {
     self.client = client
-    self.backend = backend
   }
 
   /// In-flight status line, port of the web's `activityLabel`: the last tool
@@ -120,11 +118,8 @@ final class ChatViewModel {
 
   func loadHistory() async {
     do {
-      // Scope history to the active environment (server auth filters by
-      // owner only; unscoped search interleaves sandbox and live threads).
-      // If settings can't be fetched, show everything rather than nothing.
-      let environment = try? await backend.settings().environment.rawValue
-      threads = try await client.searchThreads(limit: 30, environment: environment)
+      // Owner filtering happens server-side (the auth handler scopes to owner).
+      threads = try await client.searchThreads(limit: 30)
     } catch {
       errorMessage = friendly(error)
     }

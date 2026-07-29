@@ -4,8 +4,7 @@ import Testing
 @testable import FinancierKit
 
 /// `AgentClient` over `MockURLProtocol`: asserts the exact LangGraph platform
-/// requests (paths, JSON bodies — including the environment metadata scoping
-/// on thread search, the issue-#70 class of logic) and the mapped responses.
+/// requests (paths, JSON bodies) and the mapped responses.
 /// Response bodies reuse the fixtures captured from a real LangGraph server.
 @Suite struct AgentClientTests {
   private let transport: MockTransport
@@ -33,7 +32,7 @@ import Testing
     let thread = try await client.createThread()
 
     #expect(thread.threadId == "019f77a6-97e7-7dc2-a96e-c8238a92ebdb")
-    #expect(thread.metadata?["environment"]?.stringValue == "sandbox")
+    #expect(thread.metadata?["owner"]?.stringValue == "fixture_user")
 
     let request = try #require(transport.requests().first)
     #expect(request.method == "POST")
@@ -44,31 +43,7 @@ import Testing
     #expect(String(decoding: body, as: UTF8.self) == "{}")
   }
 
-  @Test func searchThreadsScopesByEnvironmentMetadata() async throws {
-    transport.stub(body: try fixture("thread-search.json"))
-
-    let threads = try await client.searchThreads(limit: 5, offset: 2, environment: "sandbox")
-    #expect(threads.count == 2)
-
-    let request = try #require(transport.requests().first)
-    #expect(request.method == "POST")
-    #expect(request.url?.path == "/threads/search")
-
-    struct BodyMirror: Decodable {
-      let limit: Int
-      let offset: Int
-      let metadata: [String: String]?
-    }
-    let body = try #require(request.body)
-    let mirror = try JSONCoding.decoder().decode(BodyMirror.self, from: body)
-    #expect(mirror.limit == 5)
-    #expect(mirror.offset == 2)
-    // The server's auth filter is owner-only; this metadata filter is the
-    // client's environment scoping. It must be exactly this key/value.
-    #expect(mirror.metadata == ["environment": "sandbox"])
-  }
-
-  @Test func searchThreadsWithoutEnvironmentOmitsMetadata() async throws {
+  @Test func searchThreadsSendsNoMetadata() async throws {
     transport.stub(body: try fixture("thread-search.json"))
 
     _ = try await client.searchThreads()

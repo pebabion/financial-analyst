@@ -1,4 +1,4 @@
-import { Check, ChevronRight, Database, ListTodo, type LucideIcon, Wrench } from "lucide-react"
+import { Check, ChevronRight, Database, type LucideIcon, Search, Wrench } from "lucide-react"
 import { type ComponentProps, useState } from "react"
 import { cn } from "@/lib/utils"
 
@@ -10,19 +10,11 @@ const TOOL_META: Record<string, { activity: string; step: string; icon: LucideIc
     step: "Querying your financial data",
     icon: Database,
   },
-  // deepagents harness built-ins
-  write_todos: {
-    activity: "Planning the analysis…",
-    step: "Planning the analysis",
-    icon: ListTodo,
+  search_web: {
+    activity: "Searching the web…",
+    step: "Searching the web",
+    icon: Search,
   },
-  task: { activity: "Working on a subtask…", step: "Working on a subtask", icon: Wrench },
-  ls: { activity: "Organizing notes…", step: "Organizing notes", icon: Wrench },
-  read_file: { activity: "Organizing notes…", step: "Organizing notes", icon: Wrench },
-  write_file: { activity: "Organizing notes…", step: "Organizing notes", icon: Wrench },
-  edit_file: { activity: "Organizing notes…", step: "Organizing notes", icon: Wrench },
-  glob: { activity: "Organizing notes…", step: "Organizing notes", icon: Wrench },
-  grep: { activity: "Organizing notes…", step: "Organizing notes", icon: Wrench },
 }
 
 /** Friendly in-flight label for a tool ("Querying your financial data…"). */

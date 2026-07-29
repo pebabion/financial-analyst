@@ -20,7 +20,6 @@ import Testing
     #expect(!thread.threadId.isEmpty)
     #expect(thread.createdAt != nil)
     #expect(thread.metadata?["owner"]?.stringValue == "fixture_user")
-    #expect(thread.metadata?["environment"]?.stringValue == "sandbox")
     #expect(thread.messages.isEmpty)  // values: null
     #expect(thread.title == "New conversation")
   }

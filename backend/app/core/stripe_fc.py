@@ -9,10 +9,23 @@ from stripe import StripeClient
 
 from app.core.config import settings
 
+# Stripe's authorization/relink resources are currently on this documented
+# public-preview version. Keep it isolated from ordinary billing/webhook calls
+# so adopting the preview does not silently change unrelated API responses.
+RELINK_API_VERSION = "2026-06-24.preview"
+
 
 def stripe_client() -> StripeClient:
     """Client instance; use client.v1.financial_connections.*."""
     return StripeClient(settings.STRIPE_SECRET_KEY)
+
+
+def stripe_relink_client() -> StripeClient:
+    """Client pinned to Stripe's Financial Connections relink preview."""
+    return StripeClient(
+        settings.STRIPE_SECRET_KEY,
+        stripe_version=RELINK_API_VERSION,
+    )
 
 
 def is_configured() -> bool:

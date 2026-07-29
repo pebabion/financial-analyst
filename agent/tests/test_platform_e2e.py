@@ -24,10 +24,10 @@ pytestmark = pytest.mark.skipif(
 BASE = os.environ.get("PLATFORM_E2E_URL", "http://localhost:2024")
 
 
-def _client(user: str, environment: str = "sandbox") -> httpx.Client:
+def _client(user: str, plan: str = "pro") -> httpx.Client:
     return httpx.Client(
         base_url=BASE,
-        headers={"Authorization": f"Bearer e2e-{user}:{environment}"},
+        headers={"Authorization": f"Bearer e2e-{user}:{plan}"},
         timeout=30,
     )
 
@@ -41,6 +41,13 @@ def user_a():
 @pytest.fixture
 def user_b():
     with _client(f"user_b_{uuid.uuid4().hex[:8]}") as c:
+        yield c
+
+
+@pytest.fixture
+def free_user():
+    """Authenticated, but with no active Pro plan or trial."""
+    with _client(f"user_free_{uuid.uuid4().hex[:8]}", plan="free") as c:
         yield c
 
 
@@ -64,10 +71,9 @@ class TestThreadLifecycle:
         thread_ids = [t["thread_id"] for t in _search(user_a, {"metadata": {}, "limit": 50})]
         assert created["thread_id"] in thread_ids
 
-    def test_create_stamps_owner_and_environment(self, user_a):
+    def test_create_stamps_owner(self, user_a):
         created = user_a.post("/threads", json={}).json()
         assert created["metadata"].get("owner", "").startswith("user_a_")
-        assert created["metadata"].get("environment") == "sandbox"
 
     def test_threads_are_owner_isolated(self, user_a, user_b):
         created = user_a.post("/threads", json={}).json()
@@ -89,42 +95,91 @@ class TestThreadLifecycle:
             assert anon.post("/threads/search", json={}).status_code in (401, 403)
 
 
-class TestEnvironmentScoping:
-    """The frontend filters the thread list with metadata {environment: env}.
-    Environment is a VIEW filter, never an access boundary (owner is)."""
+class TestChatEntitlement:
+    """Expired users keep history access but cannot incur new model spend."""
 
-    def test_env_filter_partitions_one_users_threads(self):
-        user = f"user_env_{uuid.uuid4().hex[:8]}"
-        with _client(user, "sandbox") as demo, _client(user, "production") as live:
-            demo_tid = demo.post("/threads", json={}).json()["thread_id"]
-            live_tid = live.post("/threads", json={}).json()["thread_id"]
+    def test_free_user_can_create_read_search_and_delete_a_thread(self, free_user):
+        created = free_user.post("/threads", json={})
+        assert created.status_code in (200, 201)
+        tid = created.json()["thread_id"]
 
-            demo_list = [
-                t["thread_id"] for t in _search(demo, {"metadata": {"environment": "sandbox"}})
-            ]
-            live_list = [
-                t["thread_id"] for t in _search(live, {"metadata": {"environment": "production"}})
-            ]
-            assert demo_tid in demo_list and live_tid not in demo_list
-            assert live_tid in live_list and demo_tid not in live_list
+        assert free_user.get(f"/threads/{tid}").status_code == 200
+        assert tid in [t["thread_id"] for t in _search(free_user)]
+        assert free_user.delete(f"/threads/{tid}").status_code in (200, 204)
 
-            # Unfiltered search still shows both — env never hides data outright.
-            all_ids = [t["thread_id"] for t in _search(demo)]
-            assert demo_tid in all_ids and live_tid in all_ids
+    def test_free_user_cannot_start_a_run(self, free_user):
+        """The expensive one: rejection must land before any model call."""
+        resp = free_user.post(
+            "/runs",
+            json={
+                "assistant_id": "finance",
+                "input": {"messages": [{"role": "user", "content": "hi"}]},
+            },
+        )
+        assert resp.status_code == 403
 
-    def test_legacy_threads_without_environment(self):
-        """Threads created before the environment stamp existed (the #70
-        lesson): invisible to an env-filtered list until backfilled, but NEVER
-        lost — unfiltered search always returns them."""
-        user = f"user_legacy_{uuid.uuid4().hex[:8]}"
-        with _client(user, "") as legacy, _client(user, "sandbox") as current:
-            legacy_tid = legacy.post("/threads", json={}).json()["thread_id"]
-            assert "environment" not in legacy.get(f"/threads/{legacy_tid}").json()["metadata"]
+    def test_the_refusal_names_the_reason(self, free_user):
+        """The client renders an upgrade prompt off this, not a generic error."""
+        resp = free_user.post(
+            "/runs",
+            json={
+                "assistant_id": "finance",
+                "input": {"messages": [{"role": "user", "content": "hi"}]},
+            },
+        )
+        assert "pro_required" in resp.text
 
-            filtered = [
-                t["thread_id"] for t in _search(current, {"metadata": {"environment": "sandbox"}})
-            ]
-            assert legacy_tid not in filtered  # why prod needs the backfill
+    def test_free_user_cannot_create_a_scheduled_run(self, free_user):
+        resp = free_user.post(
+            "/runs/crons",
+            json={
+                "assistant_id": "finance",
+                "schedule": "0 9 * * *",
+                "input": {"messages": [{"role": "user", "content": "daily summary"}]},
+            },
+        )
+        assert resp.status_code == 403
+        assert "pro_required" in resp.text
 
-            unfiltered = [t["thread_id"] for t in _search(current)]
-            assert legacy_tid in unfiltered  # data is never lost
+    def test_pro_user_is_unaffected(self, user_a):
+        assert user_a.post("/threads", json={}).status_code in (200, 201)
+
+
+class TestLinkedBankRequirement:
+    """A Pro user with no bank linked may browse, but may not spend money.
+
+    These e2e users have no rows in the app database, so they stand in for
+    exactly that case.
+    """
+
+    def test_pro_user_without_a_bank_cannot_start_a_run(self, user_a):
+        resp = user_a.post(
+            "/runs",
+            json={
+                "assistant_id": "finance",
+                "input": {"messages": [{"role": "user", "content": "hi"}]},
+            },
+        )
+        assert resp.status_code == 403
+        assert "bank_required" in resp.text
+
+    def test_the_cheap_operations_stay_open(self, user_a):
+        """Reading and listing cost nothing, so losing your last bank must not
+        also lose you your history."""
+        created = user_a.post("/threads", json={})
+        assert created.status_code in (200, 201)
+        tid = created.json()["thread_id"]
+
+        assert user_a.get(f"/threads/{tid}").status_code == 200
+        assert user_a.post("/threads/search", json={}).status_code == 200
+
+    def test_a_run_denial_still_leaves_the_thread_owned(self, user_a, user_b):
+        """The run handler replaces the global owner-stamping one, so a thread
+        used for a denied run must still be invisible to everyone else."""
+        tid = user_a.post("/threads", json={}).json()["thread_id"]
+        user_a.post(
+            "/runs",
+            json={"assistant_id": "finance", "input": {"messages": []}, "thread_id": tid},
+        )
+
+        assert user_b.get(f"/threads/{tid}").status_code == 404

@@ -22,12 +22,13 @@ from clerk_backend_api import Clerk
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from app.models.banking import Account, Balance, Enrollment, Transaction
+from app.models.banking import Account, Balance, Enrollment, ProviderAccount, Transaction
 from app.models.user import User
-from app.services.stripe_sync import _upsert_transaction
+from app.services.stripe_sync import _ProviderContext, _upsert_transaction
 
 ENROLLMENT_ID = "fcsess_e2e_seed"
 ACCOUNT_ID = "fca_e2e_checking"
+PROVIDER_ACCOUNT_ID = "fca_e2e_provider"
 
 TRANSACTIONS = [
     {"id": "fctxn_e2e_1", "amount": -1250, "description": "ROCKET RIDES E2E", "status": "posted"},
@@ -50,10 +51,11 @@ def seed(db: Session, user_id: str, email: str) -> None:
     # Idempotent: wipe this script's rows, then rebuild.
     db.query(Transaction).filter(Transaction.account_id == ACCOUNT_ID).delete()
     db.query(Balance).filter(Balance.account_id == ACCOUNT_ID).delete()
+    db.query(ProviderAccount).filter(ProviderAccount.account_id == ACCOUNT_ID).delete()
     db.query(Account).filter(Account.id == ACCOUNT_ID).delete()
     db.query(Enrollment).filter(Enrollment.id == ENROLLMENT_ID).delete()
     if db.get(User, user_id) is None:
-        db.add(User(id=user_id, email=email, name="E2E User", environment="sandbox"))
+        db.add(User(id=user_id, email=email, name="E2E User"))
 
     db.add(
         Enrollment(
@@ -61,26 +63,39 @@ def seed(db: Session, user_id: str, email: str) -> None:
             user_id=user_id,
             institution_id="e2e_bank",
             institution_name="E2E Bank",
-            environment="sandbox",
         )
     )
     db.flush()
-    db.add(
-        Account(
-            id=ACCOUNT_ID,
-            enrollment_id=ENROLLMENT_ID,
-            institution_id="e2e_bank",
-            institution_name="E2E Bank",
-            name="E2E Checking",
-            type="cash",
-            subtype="checking",
-            currency="USD",
-            last_four="4242",
-            status="active",
-            synced_at=now,
-        )
+    account = Account(
+        id=ACCOUNT_ID,
+        enrollment_id=ENROLLMENT_ID,
+        institution_id="e2e_bank",
+        institution_name="E2E Bank",
+        name="E2E Checking",
+        type="cash",
+        subtype="checking",
+        currency="USD",
+        last_four="4242",
+        status="active",
+        synced_at=now,
     )
+    db.add(account)
     db.flush()
+    provider_account = ProviderAccount(
+        id=PROVIDER_ACCOUNT_ID,
+        account_id=ACCOUNT_ID,
+        status="active",
+        is_current=True,
+    )
+    db.add(provider_account)
+    db.flush()
+    enrollment = db.get(Enrollment, ENROLLMENT_ID)
+    assert enrollment is not None
+    context = _ProviderContext(
+        link=provider_account,
+        account=account,
+        enrollment=enrollment,
+    )
 
     # Real write path: the same upsert the webhook handler drives.
     for i, payload in enumerate(TRANSACTIONS):
@@ -92,7 +107,7 @@ def seed(db: Session, user_id: str, email: str) -> None:
             },
             "sk_seed",
         )
-        _upsert_transaction(db, ACCOUNT_ID, txn, now)
+        _upsert_transaction(db, context, txn, now)
 
     # Mirrors sync_balance's math for cash.available/current of $1234.56/$1200.
     db.add(Balance(account_id=ACCOUNT_ID, available=1234.56, ledger=1200.00, updated_at=now))

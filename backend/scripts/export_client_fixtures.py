@@ -29,7 +29,7 @@ from app.schemas.banking import (
     InstitutionResponse,
     TransactionResponse,
 )
-from app.schemas.user import SettingsResponse, UserResponse
+from app.schemas.user import UserResponse
 
 _REPO = Path(__file__).resolve().parent.parent.parent
 FIXTURE_DIRS = [
@@ -55,8 +55,14 @@ FIXTURES: dict[str, BaseModel] = {
         account_id="acc_test123",
         available=Decimal("1234.56"),
         ledger=Decimal("-0.01"),
+        updated_at=datetime(2026, 7, 18, 10, 30, 0, 123456, tzinfo=UTC),
     ),
-    "balance-nulls.json": BalanceResponse(account_id="acc_test123", available=None, ledger=None),
+    "balance-nulls.json": BalanceResponse(
+        account_id="acc_test123",
+        available=None,
+        ledger=None,
+        updated_at=datetime(2026, 7, 18, 10, 30, 0, tzinfo=UTC),
+    ),
     "transaction.json": TransactionResponse(
         id="txn_test123",
         account_id="acc_test123",
@@ -82,6 +88,8 @@ FIXTURES: dict[str, BaseModel] = {
         institution_name="Chase",
         created_at=datetime(2026, 7, 18, 10, 30, 0, 123456, tzinfo=UTC),
         disconnected_at=None,
+        state="active",
+        recovery_action=None,
     ),
     # Naive datetime — what a plain DB timestamp serializes to (no tz suffix).
     "enrollment-naive-datetime.json": EnrollmentResponse(
@@ -89,11 +97,11 @@ FIXTURES: dict[str, BaseModel] = {
         institution_name="Wells Fargo",
         created_at=datetime(2026, 7, 18, 10, 30, 0),
         disconnected_at=datetime(2026, 7, 19, 8, 0, 0),
+        state="disconnected",
+        recovery_action="reconnect",
     ),
     "user.json": UserResponse(id="user_test123", email="kelvin@example.com", name="Kelvin"),
     "user-null-name.json": UserResponse(id="user_test456", email="k@example.com", name=None),
-    "settings-sandbox.json": SettingsResponse(environment="sandbox"),
-    "settings-production.json": SettingsResponse(environment="production"),
     # List endpoints return JSON arrays.
     "accounts-list.json": RootModel[list[AccountResponse]](
         [

@@ -21,7 +21,13 @@ sys.path.insert(0, str(_BACKEND_DIR))
 
 from app.core.database import Base  # noqa: E402
 from app.core.rls import apply_chat_rls  # noqa: E402
-from app.models.banking import Account, Balance, Enrollment, Transaction  # noqa: E402
+from app.models.banking import (  # noqa: E402
+    Account,
+    Balance,
+    Enrollment,
+    ProviderAccount,
+    Transaction,
+)
 from app.models.user import User  # noqa: E402
 
 from agent_graph.config import settings  # noqa: E402
@@ -77,10 +83,10 @@ def _now() -> datetime.datetime:
 
 @pytest.fixture
 def seed_user(db):
-    """Insert a `users` row (defaults to the test user in sandbox)."""
+    """Insert a `users` row (defaults to the test user)."""
 
-    def _make(user_id: str = TEST_USER_ID, environment: str = "sandbox") -> None:
-        db.add(User(id=user_id, email=f"{user_id}@test.dev", environment=environment))
+    def _make(user_id: str = TEST_USER_ID) -> None:
+        db.add(User(id=user_id, email=f"{user_id}@test.dev"))
         db.commit()
 
     return _make
@@ -88,13 +94,12 @@ def seed_user(db):
 
 @pytest.fixture
 def seed_finances(db):
-    """One enrollment + account (+balance, +transactions) for a user/env."""
+    """One enrollment + account (+balance, +transactions) for a user."""
     counter = {"n": 0}
 
     def _make(
         user_id: str = TEST_USER_ID,
         *,
-        environment: str = "sandbox",
         disconnected: bool = False,
         transactions: list[tuple[str, float, str | None]] = (),
     ) -> Account:
@@ -105,7 +110,6 @@ def seed_finances(db):
             user_id=user_id,
             institution_id="inst_1",
             institution_name="Test Bank",
-            environment=environment,
             disconnected_at=_now() if disconnected else None,
         )
         account = Account(
@@ -125,12 +129,22 @@ def seed_finances(db):
         db.flush()
         db.add(account)
         db.flush()
+        db.add(
+            ProviderAccount(
+                id=account.id,
+                account_id=account.id,
+                status=account.status,
+                is_current=True,
+            )
+        )
+        db.flush()
         db.add(Balance(account_id=account.id, available=1000.00, ledger=1050.00, updated_at=_now()))
         for i, (desc, amount, category) in enumerate(transactions):
             db.add(
                 Transaction(
                     id=f"txn_{n}_{i}",
                     account_id=account.id,
+                    provider_account_id=account.id,
                     date=datetime.date(2026, 6, 1 + i),
                     description=desc,
                     amount=amount,
