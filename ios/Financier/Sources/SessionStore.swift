@@ -31,8 +31,10 @@ final class SessionStore {
     }
     if let settings = try? await backend.settings() {
       environment = settings.environment
-      loaded = true
     }
+    // Settle even when the fetch fails (sandbox default, like the web's
+    // provider) — otherwise every skeleton stays redacted forever.
+    loaded = true
   }
 
   func setEnvironment(_ new: BankingEnvironment) async -> EnvironmentChange {

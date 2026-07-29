@@ -1,49 +1,72 @@
 import SwiftUI
 import UIKit
 
-/// Financier brand carried into native iOS. Values come from the web design
-/// system (`frontend/src/styles/primitives.css` + the app icon): mint #A0F8AB
-/// on ink #08090E, monochrome neutrals, and gain/loss/caution finance hues.
-/// Change them here once, matching the web's primitives → semantic layering.
+/// Financier's design tokens, ported from the web design system
+/// (`frontend/src/styles/tokens.css`, light `:root` / dark `.dark`).
+/// The brand is neutral grayscale with a near-black primary; the only
+/// saturated colors are the finance semantics (green/red/amber) and the
+/// blue chart ramp. Change values here to match the web's tokens layer.
 enum Theme {
-  // ── Brand primitives ────────────────────────────────────────────
-  static let mint = Color(red: 160 / 255, green: 248 / 255, blue: 171 / 255)
-  static let ink = Color(red: 8 / 255, green: 9 / 255, blue: 14 / 255)
-
-  /// App-wide tint: brand mint in dark mode; a deeper accessible green
-  /// (the web's --green-500 territory) on light surfaces where mint washes out.
-  static let tint = Color(
+  // ── Core neutrals ───────────────────────────────────────────────
+  static let background = dynamic(light: 0xFFFFFF, dark: 0x0A0A0A)
+  static let card = dynamic(light: 0xFFFFFF, dark: 0x171717)
+  static let muted = dynamic(light: 0xF5F5F5, dark: 0x262626)
+  static let mutedForeground = dynamic(light: 0x737373, dark: 0xA1A1A1)
+  static let border = Color(
     uiColor: UIColor { traits in
       traits.userInterfaceStyle == .dark
-        ? UIColor(red: 160 / 255, green: 248 / 255, blue: 171 / 255, alpha: 1)
-        : UIColor(red: 0.09, green: 0.51, blue: 0.29, alpha: 1)
-    })
-
-  // ── Finance semantics (── primitives.css) ───────────────────────
-  static let gain = Color(
-    uiColor: UIColor { traits in
-      traits.userInterfaceStyle == .dark
-        ? UIColor(red: 0.44, green: 0.80, blue: 0.55, alpha: 1)  // green-400
-        : UIColor(red: 0.13, green: 0.60, blue: 0.33, alpha: 1)  // green-500
-    })
-  static let loss = Color(
-    uiColor: UIColor { traits in
-      traits.userInterfaceStyle == .dark
-        ? UIColor(red: 0.91, green: 0.49, blue: 0.42, alpha: 1)  // red-400
-        : UIColor(red: 0.76, green: 0.27, blue: 0.19, alpha: 1)  // red-500
+        ? UIColor(white: 1, alpha: 0.10)
+        : UIColor(rgb: 0xE5E5E5)
     })
 
-  // ── Chat surfaces ───────────────────────────────────────────────
-  /// User bubble fill: mint family in both modes, with ink text — the
-  /// icon's own pairing, and it reads as "you" against neutral assistant text.
-  static let userBubble = Color(
-    uiColor: UIColor { traits in
-      traits.userInterfaceStyle == .dark
-        ? UIColor(red: 160 / 255, green: 248 / 255, blue: 171 / 255, alpha: 1)
-        : UIColor(red: 0.78, green: 0.95, blue: 0.82, alpha: 1)
-    })
-  static let userBubbleText = Color(
-    uiColor: UIColor { _ in
-      UIColor(red: 8 / 255, green: 9 / 255, blue: 14 / 255, alpha: 1)
-    })
+  // ── Primary (interactive accent — near-black / near-white) ──────
+  static let primary = dynamic(light: 0x171717, dark: 0xE5E5E5)
+  static let primaryForeground = dynamic(light: 0xFAFAFA, dark: 0x171717)
+
+  /// App-wide tint = the web's `--primary`.
+  static let tint = primary
+
+  // ── Finance semantics ───────────────────────────────────────────
+  static let positive = dynamic(light: 0x03A14A, dark: 0x4AC06C)
+  static let negative = dynamic(light: 0xDB2B33, dark: 0xFF645F)
+  static let warning = dynamic(light: 0xDFA11A, dark: 0xDFA11A)
+  static let warningForeground = dynamic(light: 0x171717, dark: 0x171717)
+  static let destructive = dynamic(light: 0xE7000B, dark: 0xFF6467)
+
+  // ── Chart ramp (same in both modes) ─────────────────────────────
+  static let chart: [Color] = [
+    Color(uiColor: UIColor(rgb: 0x8EC5FF)),
+    Color(uiColor: UIColor(rgb: 0x2B7FFF)),
+    Color(uiColor: UIColor(rgb: 0x155DFC)),
+    Color(uiColor: UIColor(rgb: 0x1447E6)),
+    Color(uiColor: UIColor(rgb: 0x193CB8)),
+  ]
+
+  // ── Chat surfaces (web: user bubble = bg-primary) ───────────────
+  static let userBubble = primary
+  static let userBubbleText = primaryForeground
+
+  // ── Radii (web: --radius 10px, cards rounded-xl 14, bubbles 18) ─
+  enum Radius {
+    static let control: CGFloat = 10
+    static let card: CGFloat = 14
+    static let bubble: CGFloat = 18
+  }
+
+  private static func dynamic(light: UInt32, dark: UInt32) -> Color {
+    Color(
+      uiColor: UIColor { traits in
+        UIColor(rgb: traits.userInterfaceStyle == .dark ? dark : light)
+      })
+  }
+}
+
+extension UIColor {
+  fileprivate convenience init(rgb: UInt32) {
+    self.init(
+      red: CGFloat((rgb >> 16) & 0xFF) / 255,
+      green: CGFloat((rgb >> 8) & 0xFF) / 255,
+      blue: CGFloat(rgb & 0xFF) / 255,
+      alpha: 1)
+  }
 }

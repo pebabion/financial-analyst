@@ -95,6 +95,7 @@ public struct AgentMessage: Sendable, Equatable, Decodable, Identifiable {
 public struct AgentThread: Sendable, Decodable, Identifiable {
   public let threadId: String
   public let createdAt: Date?
+  public let updatedAt: Date?
   public let metadata: [String: JSONValue]?
   public let values: ThreadValues?
 

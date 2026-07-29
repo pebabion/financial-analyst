@@ -3,9 +3,8 @@ import ClerkKitUI
 import FinancierKit
 import SwiftUI
 
-/// Auth gate + M1 tab shell. Signed out → Clerk's prebuilt AuthView; signed
-/// in → the app tabs. Feature placeholders name their milestone (M2 dashboard,
-/// M4 chat).
+/// Auth gate + tab shell. Signed out → Clerk's prebuilt AuthView; signed
+/// in → the app tabs (Chat, Accounts, Settings — the web app's surfaces).
 struct RootView: View {
   @Environment(Clerk.self) private var clerk
 
@@ -49,13 +48,14 @@ struct SignedOutView: View {
 }
 
 struct SignedInView: View {
-  enum Tab { case dashboard, chat, settings }
+  enum Tab { case chat, accounts, settings }
 
   /// App-wide session state (environment + plan), the SettingsContext
   /// equivalent — created once per signed-in session.
   @State private var session = SessionStore(
     backend: BackendClient(baseURL: AppConfig.backendBaseURL, tokenProvider: ClerkTokenProvider()))
 
+  /// Chat first: it's the web app's landing surface (`/` → ChatPage).
   @State private var selection: Tab = {
     #if DEBUG
       // Headless verification: land where the harness asks.
@@ -63,25 +63,17 @@ struct SignedInView: View {
       if args.contains("-chatAutosend") { return .chat }
       if let index = args.firstIndex(of: "-initialTab"), args.indices.contains(index + 1) {
         switch args[index + 1] {
-        case "chat": return .chat
+        case "accounts", "dashboard": return .accounts
         case "settings": return .settings
-        default: return .dashboard
+        default: return .chat
         }
       }
     #endif
-    return .dashboard
+    return .chat
   }()
 
   var body: some View {
     TabView(selection: $selection) {
-      PlaceholderView(
-        title: "Dashboard",
-        systemImage: "chart.pie",
-        note: "Accounts, balances, and recent transactions arrive in M2."
-      )
-      .tabItem { Label("Dashboard", systemImage: "chart.pie") }
-      .tag(Tab.dashboard)
-
       ChatView(
         client: AgentClient(baseURL: AppConfig.agentBaseURL, tokenProvider: agentTokens()),
         backend: BackendClient(
@@ -89,6 +81,10 @@ struct SignedInView: View {
       )
       .tabItem { Label("Chat", systemImage: "bubble.left.and.text.bubble.right") }
       .tag(Tab.chat)
+
+      AccountsView(backend: session.backend)
+        .tabItem { Label("Accounts", systemImage: "creditcard") }
+        .tag(Tab.accounts)
 
       SettingsView()
         .tabItem { Label("Settings", systemImage: "gearshape") }
@@ -109,23 +105,6 @@ struct SignedInView: View {
       }
     #endif
     return ClerkTokenProvider()
-  }
-}
-
-struct PlaceholderView: View {
-  let title: String
-  let systemImage: String
-  let note: String
-
-  var body: some View {
-    NavigationStack {
-      ContentUnavailableView {
-        Label(title, systemImage: systemImage)
-      } description: {
-        Text(note)
-      }
-      .navigationTitle(title)
-    }
   }
 }
 

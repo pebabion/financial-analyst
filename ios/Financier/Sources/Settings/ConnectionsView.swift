@@ -142,7 +142,7 @@ struct ConnectionsView: View {
       if let error = model.actionError {
         Label(error, systemImage: "exclamationmark.triangle.fill")
           .font(.footnote)
-          .foregroundStyle(Theme.loss)
+          .foregroundStyle(Theme.negative)
           .padding(12)
           .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
           .padding()
@@ -191,7 +191,7 @@ struct ConnectionsView: View {
       if model.syncTriggered {
         Label("Bank linked — syncing your accounts now.", systemImage: "checkmark.circle.fill")
           .font(.footnote)
-          .foregroundStyle(Theme.gain)
+          .foregroundStyle(Theme.positive)
       }
 
       if !model.active.isEmpty {
@@ -207,7 +207,7 @@ struct ConnectionsView: View {
             }
           }
         } footer: {
-          Text("Balances and transactions sync on a schedule.")
+          Text("Securely linked bank accounts. Balances and transactions stay in sync automatically.")
         }
       }
 
@@ -223,46 +223,31 @@ struct ConnectionsView: View {
   }
 }
 
-/// One enrollment: initial avatar, name, status line, Active badge — the
-/// native translation of the web's connection row + InstitutionLogo fallback.
-/// `onDisconnect` (active rows only) adds a visible affordance — an ellipsis
-/// menu — because swipe actions alone are undiscoverable (the web shows an
-/// explicit Disconnect button).
+/// One enrollment: institution logo (bundled SVG or monogram, like the web's
+/// InstitutionLogo), name, status line, Active badge. `onDisconnect` (active
+/// rows only) adds a visible affordance — an ellipsis menu — because swipe
+/// actions alone are undiscoverable (the web shows an explicit Disconnect
+/// button).
 struct EnrollmentRow: View {
   let enrollment: Enrollment
   var onDisconnect: (() -> Void)?
 
   private var isActive: Bool { enrollment.disconnectedAt == nil }
 
-  private static let stopWords: Set<String> = ["of", "the", "and", "for", "&"]
-
-  /// Up to two initials, skipping connector words: "Bank of America" → "BA".
-  private var initials: String {
-    let words = enrollment.institutionName.split(separator: " ").map(String.init)
-    let meaningful = words.filter { !Self.stopWords.contains($0.lowercased()) }
-    let source = meaningful.isEmpty ? words : meaningful
-    return source.prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
-  }
-
   var body: some View {
     HStack(spacing: 12) {
-      RoundedRectangle(cornerRadius: 8)
-        .fill(isActive ? Theme.tint.opacity(0.12) : Color.gray.opacity(0.15))
-        .frame(width: 36, height: 36)
-        .overlay {
-          Text(initials.isEmpty ? "•" : initials)
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(isActive ? Theme.tint : Color.secondary)
-        }
+      InstitutionLogoView(name: enrollment.institutionName)
+        .grayscale(isActive ? 0 : 1)
       VStack(alignment: .leading, spacing: 2) {
         Text(enrollment.institutionName)
           .font(.body.weight(.medium))
+        // The web shows absolute dates (`formatDate` → toLocaleDateString).
         if let disconnectedAt = enrollment.disconnectedAt {
-          Text("Disconnected \(disconnectedAt, format: .relative(presentation: .named))")
+          Text("Disconnected \(disconnectedAt, format: .dateTime.day().month(.defaultDigits).year())")
             .font(.footnote)
             .foregroundStyle(.secondary)
         } else {
-          Text("Connected \(enrollment.createdAt, format: .relative(presentation: .named))")
+          Text("Connected \(enrollment.createdAt, format: .dateTime.day().month(.defaultDigits).year())")
             .font(.footnote)
             .foregroundStyle(.secondary)
         }
@@ -270,14 +255,14 @@ struct EnrollmentRow: View {
       Spacer()
       if isActive {
         HStack(spacing: 5) {
-          Circle().fill(Theme.gain).frame(width: 6, height: 6)
+          Circle().fill(Theme.positive).frame(width: 6, height: 6)
           Text("Active")
             .font(.caption.weight(.medium))
-            .foregroundStyle(Theme.gain)
+            .foregroundStyle(Theme.positive)
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
-        .background(Theme.gain.opacity(0.12), in: Capsule())
+        .background(Theme.positive.opacity(0.12), in: Capsule())
       }
       if let onDisconnect {
         Menu {

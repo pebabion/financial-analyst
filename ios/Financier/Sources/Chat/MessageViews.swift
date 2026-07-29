@@ -1,7 +1,11 @@
+import FinancierKit
 import SwiftUI
 
 struct MessageRow: View {
   let message: DisplayMessage
+  /// True only for the assistant message currently being streamed.
+  var isRunning = false
+  var activity: String = "Thinking…"
 
   var body: some View {
     switch message.role {
@@ -12,103 +16,206 @@ struct MessageRow: View {
           .foregroundStyle(Theme.userBubbleText)
           .padding(.horizontal, 14)
           .padding(.vertical, 10)
-          .background(Theme.userBubble, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+          .background(
+            Theme.userBubble,
+            in: RoundedRectangle(cornerRadius: Theme.Radius.bubble, style: .continuous))
       }
     case .assistant:
-      VStack(alignment: .leading, spacing: 8) {
-        if !message.thinking.isEmpty {
-          ThinkingDisclosure(steps: message.thinking)
+      VStack(alignment: .leading, spacing: 10) {
+        if !message.steps.isEmpty || isRunning {
+          StepsTimeline(
+            steps: message.steps,
+            activity: isRunning ? activity : nil,
+            toolStepCount: message.toolStepCount)
         }
-        ForEach(message.toolCalls) { call in
-          ToolCallChip(call: call)
-        }
-        if !message.text.isEmpty {
-          Text(markdown: message.text)
-            .textSelection(.enabled)
-        }
+        MessageBody(text: message.text)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
     }
   }
 }
 
-/// Collapsed by default: reasoning is a peek-behind-the-curtain, not the
-/// content. Mirrors the web chat's summarized-thinking timeline.
-struct ThinkingDisclosure: View {
-  let steps: [String]
-  @State private var expanded = false
+/// Block-level markdown: paragraphs and lists as inline-styled text, GFM
+/// tables as cards, ```chart fences as native Swift Charts — the native
+/// translation of the web's ReactMarkdown + TableCard + ChartBlock stack.
+struct MessageBody: View {
+  let text: String
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      Button {
-        withAnimation(.snappy) { expanded.toggle() }
-      } label: {
-        Label(
-          expanded ? "Hide reasoning" : "Reasoned for \(steps.count) step\(steps.count == 1 ? "" : "s")",
-          systemImage: "sparkles"
-        )
-        .font(.footnote.weight(.medium))
-        .foregroundStyle(.secondary)
-      }
-      .buttonStyle(.plain)
-
-      if expanded {
-        VStack(alignment: .leading, spacing: 8) {
-          ForEach(Array(steps.enumerated()), id: \.offset) { _, step in
-            Text(step)
-              .font(.footnote)
-              .foregroundStyle(.secondary)
+    let blocks = MessageBlockParser.parse(text)
+    VStack(alignment: .leading, spacing: 10) {
+      ForEach(blocks) { block in
+        switch block {
+        case .paragraph(let content):
+          Text(markdown: content)
+            .textSelection(.enabled)
+        case .heading(let level, let content):
+          Text(markdown: content)
+            .font(headingFont(level))
+            .padding(.top, 2)
+        case .listItem(let marker, let content):
+          HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(marker)
+              .foregroundStyle(Theme.mutedForeground)
+              .monospacedDigit()
+            Text(markdown: content)
+              .textSelection(.enabled)
           }
-        }
-        .padding(.leading, 12)
-        .overlay(alignment: .leading) {
-          Rectangle().fill(.quaternary).frame(width: 2).clipShape(Capsule())
+          .padding(.leading, 4)
+        case .code(let language, let content):
+          CodeBlock(language: language, content: content)
+        case .chart(let spec):
+          ChartBlockView(spec: spec)
+        case .chartPending:
+          ChartPlaceholder()
+        case .table(let table):
+          TableCard(table: table)
         }
       }
     }
   }
+
+  private func headingFont(_ level: Int) -> Font {
+    switch level {
+    case 1: return .title3.bold()
+    case 2: return .headline
+    default: return .subheadline.weight(.semibold)
+    }
+  }
 }
 
-/// "The agent looked at your data" — expandable to the exact SQL it ran.
-/// Transparency for a tool that reads financial data.
-struct ToolCallChip: View {
-  let call: DisplayMessage.ToolCall
-  @State private var expanded = false
+// ── Steps timeline ──────────────────────────────────────────────────
 
-  private var title: String {
-    call.name == "execute_postgres_sql_query" ? "Queried your data" : call.name
-  }
+/// Port of the web's StepsTimeline: while running it's always expanded with
+/// a pulsing "✦ {activity}" row; finished it collapses behind
+/// "Done · n queries".
+struct StepsTimeline: View {
+  let steps: [DisplayMessage.Step]
+  /// Non-nil while the agent is working — the in-flight status line.
+  let activity: String?
+  let toolStepCount: Int
+
+  @State private var expanded = false
+  @State private var pulsing = false
+
+  private var isRunning: Bool { activity != nil }
 
   var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      if !isRunning {
+        Button {
+          withAnimation(.easeInOut(duration: 0.2)) { expanded.toggle() }
+        } label: {
+          HStack(spacing: 5) {
+            Text(doneLabel)
+            Image(systemName: "chevron.right")
+              .font(.caption2.weight(.bold))
+              .rotationEffect(.degrees(expanded ? 90 : 0))
+          }
+          .font(.caption)
+          .foregroundStyle(Theme.mutedForeground)
+        }
+        .buttonStyle(.plain)
+      }
+
+      if isRunning || expanded {
+        VStack(alignment: .leading, spacing: 10) {
+          ForEach(steps) { step in
+            stepRow(step)
+          }
+          if !isRunning {
+            HStack(spacing: 8) {
+              Image(systemName: "checkmark")
+                .font(.caption2.weight(.semibold))
+              Text("Done")
+            }
+            .font(.caption)
+            .foregroundStyle(Theme.mutedForeground)
+          }
+        }
+        .padding(.leading, 14)
+        .overlay(alignment: .leading) {
+          Rectangle()
+            .fill(Theme.border)
+            .frame(width: 1)
+            .padding(.vertical, 2)
+        }
+      }
+
+      if let activity {
+        HStack(spacing: 6) {
+          Image(systemName: "sparkle")
+            .font(.caption2)
+          Text(activity)
+        }
+        .font(.caption)
+        .foregroundStyle(Theme.mutedForeground)
+        .opacity(pulsing ? 0.45 : 1)
+        .animation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true), value: pulsing)
+        .onAppear { pulsing = true }
+        .accessibilityLabel("Agent is working: \(activity)")
+      }
+    }
+  }
+
+  private var doneLabel: String {
+    guard toolStepCount > 0 else { return "Done" }
+    return "Done · \(toolStepCount) \(toolStepCount == 1 ? "query" : "queries")"
+  }
+
+  @ViewBuilder
+  private func stepRow(_ step: DisplayMessage.Step) -> some View {
+    switch step {
+    case .thinking(_, let text):
+      HStack(alignment: .firstTextBaseline, spacing: 8) {
+        Text("•")
+        Text(text)
+      }
+      .font(.caption)
+      .foregroundStyle(Theme.mutedForeground)
+    case .tool(_, let name, let detail):
+      ToolStepRow(name: name, detail: detail)
+    }
+  }
+}
+
+/// One tool step: the web shows only the friendly label; native keeps the
+/// tap-to-reveal SQL as a transparency extra for the data tool.
+struct ToolStepRow: View {
+  let name: String
+  let detail: String?
+  @State private var expanded = false
+
+  var body: some View {
+    let info = ToolStepInfo.lookup(name)
     VStack(alignment: .leading, spacing: 6) {
       Button {
-        withAnimation(.snappy) { expanded.toggle() }
+        withAnimation(.easeInOut(duration: 0.2)) { expanded.toggle() }
       } label: {
-        HStack(spacing: 6) {
-          Image(systemName: "cylinder.split.1x2")
-          Text(title)
-          if call.detail != nil {
+        HStack(spacing: 8) {
+          Image(systemName: info.symbol)
+            .font(.caption2)
+          Text(info.step)
+          if detail != nil {
             Image(systemName: "chevron.right")
               .font(.caption2.weight(.bold))
               .rotationEffect(.degrees(expanded ? 90 : 0))
           }
         }
-        .font(.footnote.weight(.medium))
-        .foregroundStyle(Theme.tint)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(Theme.tint.opacity(0.12), in: Capsule())
+        .font(.caption)
+        .foregroundStyle(Theme.mutedForeground)
       }
       .buttonStyle(.plain)
-      .disabled(call.detail == nil)
+      .disabled(detail == nil)
 
-      if expanded, let sql = call.detail {
+      if expanded, let detail {
         ScrollView(.horizontal) {
-          Text(sql)
+          Text(detail)
             .font(.system(.caption, design: .monospaced))
             .padding(10)
         }
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+        .background(
+          Theme.muted, in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
       }
     }
   }
@@ -134,6 +241,24 @@ struct TypingIndicator: View {
       }
     }
     .accessibilityLabel("Agent is thinking")
+  }
+}
+
+// ── Code block ──────────────────────────────────────────────────────
+
+struct CodeBlock: View {
+  let language: String?
+  let content: String
+
+  var body: some View {
+    ScrollView(.horizontal) {
+      Text(content)
+        .font(.system(.caption, design: .monospaced))
+        .textSelection(.enabled)
+        .padding(12)
+    }
+    .background(
+      Theme.muted, in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
   }
 }
 

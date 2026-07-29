@@ -9,7 +9,7 @@ public struct Institution: Codable, Sendable, Equatable, Hashable {
   public let name: String
 }
 
-public struct Account: Codable, Sendable, Equatable, Identifiable {
+public struct Account: Codable, Sendable, Equatable, Hashable, Identifiable {
   public let id: String
   public let enrollmentId: String
   public let institution: Institution

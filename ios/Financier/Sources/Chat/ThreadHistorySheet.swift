@@ -16,39 +16,31 @@ struct ThreadHistorySheet: View {
           ContentUnavailableView(
             "No conversations yet",
             systemImage: "clock.arrow.circlepath",
-            description: Text("Your past chats will appear here."))
+            description: Text("Your conversations will appear here."))
         } else {
+          // Grouped like the web rail: Today / Yesterday / Previous 7 days /
+          // Earlier, empty buckets dropped.
           List {
-            ForEach(model.threads) { thread in
-              Button {
-                dismiss()
-                Task { await model.open(thread) }
-              } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                  Text(thread.title)
-                    .lineLimit(1)
-                    .foregroundStyle(.primary)
-                  if let created = thread.createdAt {
-                    Text(created, format: .relative(presentation: .named))
-                      .font(.footnote)
-                      .foregroundStyle(.secondary)
+            ForEach(groupThreads(model.threads)) { group in
+              Section(group.label) {
+                ForEach(group.threads) { thread in
+                  row(thread)
+                }
+                .onDelete { offsets in
+                  let doomed = offsets.map { group.threads[$0] }
+                  Task {
+                    for thread in doomed {
+                      await model.delete(thread)
+                    }
                   }
                 }
               }
             }
-            .onDelete { offsets in
-              let doomed = offsets.map { model.threads[$0] }
-              Task {
-                for thread in doomed {
-                  await model.delete(thread)
-                }
-              }
-            }
           }
-          .listStyle(.plain)
+          .listStyle(.insetGrouped)
         }
       }
-      .navigationTitle("History")
+      .navigationTitle("Chats")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .topBarTrailing) {
@@ -61,6 +53,30 @@ struct ThreadHistorySheet: View {
       loading = true
       await model.loadHistory()
       loading = false
+    }
+  }
+
+  private func row(_ thread: AgentThread) -> some View {
+    Button {
+      dismiss()
+      Task { await model.open(thread) }
+    } label: {
+      HStack {
+        Text(thread.title)
+          .lineLimit(1)
+          .foregroundStyle(.primary)
+        Spacer()
+        if let stamp = thread.updatedAt ?? thread.createdAt {
+          Text(stamp, format: .relative(presentation: .named))
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        }
+      }
+    }
+    .swipeActions {
+      Button("Delete", role: .destructive) {
+        Task { await model.delete(thread) }
+      }
     }
   }
 }
