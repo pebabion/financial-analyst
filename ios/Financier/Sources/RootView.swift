@@ -1,10 +1,10 @@
 import ClerkKit
-import ClerkKitUI
 import FinancierKit
 import SwiftUI
 
-/// Auth gate + tab shell. Signed out → Clerk's prebuilt AuthView; signed
-/// in → the app tabs (Chat, Accounts, Settings — the web app's surfaces).
+/// Auth gate + tab shell. Signed out → `SignedOutView` (which presents Clerk's
+/// prebuilt AuthView); signed in → the app tabs (Chat, Accounts, Settings — the
+/// web app's surfaces).
 struct RootView: View {
   @Environment(Clerk.self) private var clerk
 
@@ -13,36 +13,6 @@ struct RootView: View {
       SignedInView()
     } else {
       SignedOutView()
-    }
-  }
-}
-
-struct SignedOutView: View {
-  @State private var authIsPresented = false
-
-  var body: some View {
-    VStack(spacing: 16) {
-      Spacer()
-      Image(systemName: "chart.pie.fill")
-        .font(.system(size: 56))
-        .foregroundStyle(.tint)
-      Text("Financier")
-        .font(.largeTitle.bold())
-      Text("Your accounts, balances, and a finance agent that knows your data.")
-        .font(.callout)
-        .foregroundStyle(.secondary)
-        .multilineTextAlignment(.center)
-        .padding(.horizontal, 32)
-      Spacer()
-      Button("Sign in") {
-        authIsPresented = true
-      }
-      .buttonStyle(.borderedProminent)
-      .controlSize(.large)
-      .padding(.bottom, 32)
-    }
-    .sheet(isPresented: $authIsPresented) {
-      AuthView()
     }
   }
 }
