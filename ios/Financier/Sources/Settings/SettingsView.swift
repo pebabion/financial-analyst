@@ -193,16 +193,18 @@ struct SettingsView: View {
 
 // ── Components ────────────────────────────────────────────────────
 
+/// Plan pill, using the web's badge colors: Pro on the amber warning fill,
+/// Free on the muted secondary fill.
 struct PlanBadge: View {
   let hasPro: Bool
 
   var body: some View {
     Text(hasPro ? "PRO" : "FREE")
       .font(.caption2.weight(.bold))
-      .foregroundStyle(hasPro ? Theme.userBubbleText : Color.secondary)
+      .foregroundStyle(hasPro ? Theme.warningForeground : Color.secondary)
       .padding(.horizontal, 8)
       .padding(.vertical, 4)
-      .background(hasPro ? AnyShapeStyle(Theme.mint) : AnyShapeStyle(.quaternary), in: Capsule())
+      .background(hasPro ? AnyShapeStyle(Theme.warning) : AnyShapeStyle(.quaternary), in: Capsule())
       .accessibilityLabel(hasPro ? "Pro plan" : "Free plan")
   }
 }

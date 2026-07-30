@@ -55,4 +55,24 @@ extension JSONValue {
     if case .string(let value) = self { return value }
     return nil
   }
+
+  /// Numeric reading, tolerating numbers sent as strings ("1234.5").
+  public var doubleValue: Double? {
+    switch self {
+    case .number(let value): return value
+    case .string(let value): return Double(value)
+    default: return nil
+    }
+  }
+
+  /// Axis-label reading: strings verbatim, numbers without a trailing ".0".
+  public var displayText: String? {
+    switch self {
+    case .string(let value): return value
+    case .number(let value):
+      return value == value.rounded() ? String(Int(value)) : String(value)
+    case .bool(let value): return String(value)
+    default: return nil
+    }
+  }
 }

@@ -68,18 +68,23 @@ final class ConnectionsViewModel {
 
   // ── Bank linking (Stripe Financial Connections) ─────────────────
 
-  /// Mint a session and hand its client secret to the sheet. Demo/Live and the
-  /// Pro gate are enforced server-side, so the client passes no environment — a
-  /// 403 means Live was requested without Pro. Mirrors web `useStripeLink.open`.
+  /// Mint a session and hand its client secret to the sheet. The Pro gate is
+  /// enforced server-side — a 403 means linking without Pro. Passing an
+  /// enrollment relinks that bank (the web's Reconnect / Connect again).
+  /// Mirrors web `useStripeLink.open`.
   func beginLinking(enrollment: Enrollment? = nil) async {
     guard pendingLink == nil, !linking else { return }
+    let reconnecting = enrollment != nil
     do {
       let session = try await backend.createLinkSession(enrollmentID: enrollment?.id)
       pendingLink = PendingLink(id: session.id, clientSecret: session.clientSecret)
     } catch APIError.http(403, _) {
-      actionError = "Live banks need Pro. Switch to Demo, or upgrade on the web."
+      actionError = "Connecting a bank requires Pro. Upgrade on the web to resume syncing."
     } catch {
-      actionError = "Couldn't start bank linking. Is the backend reachable?"
+      actionError =
+        reconnecting
+        ? "We couldn't reconnect this bank. Please try again."
+        : "We couldn't connect this bank. Please try again."
     }
   }
 

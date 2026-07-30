@@ -9,17 +9,31 @@ import Observation
 struct DisplayMessage: Identifiable, Equatable {
   enum Role { case user, assistant }
 
+  /// One agent-work step, in arrival order — the web's StepsTimeline
+  /// interleaves thinking summaries and tool calls the same way.
+  enum Step: Identifiable, Equatable {
+    case thinking(id: String, text: String)
+    case tool(id: String, name: String, detail: String?)
+
+    var id: String {
+      switch self {
+      case .thinking(let id, _): return id
+      case .tool(let id, _, _): return id
+      }
+    }
+
+    var isTool: Bool {
+      if case .tool = self { return true }
+      return false
+    }
+  }
+
   let id: String
   let role: Role
   var text: String
-  var thinking: [String] = []
-  var toolCalls: [ToolCall] = []
+  var steps: [Step] = []
 
-  struct ToolCall: Identifiable, Equatable {
-    let id: String
-    let name: String
-    var detail: String?
-  }
+  var toolStepCount: Int { steps.filter(\.isTool).count }
 }
 
 @MainActor
@@ -32,12 +46,24 @@ final class ChatViewModel {
 
   private(set) var threadID: String?
   private let client: AgentClient
-  private let backend: BackendClient
   private var streamTask: Task<Void, Never>?
 
-  init(client: AgentClient, backend: BackendClient) {
+  init(client: AgentClient) {
     self.client = client
-    self.backend = backend
+  }
+
+  /// In-flight status line, port of the web's `activityLabel`: the last tool
+  /// call's activity, else "Thinking…".
+  var activityLabel: String {
+    for message in messages.reversed() where message.role == .assistant {
+      for step in message.steps.reversed() {
+        if case .tool(_, let name, _) = step {
+          return ToolStepInfo.lookup(name).activity
+        }
+      }
+      break
+    }
+    return "Thinking…"
   }
 
   // ── Sending & streaming ─────────────────────────────────────────
@@ -93,7 +119,7 @@ final class ChatViewModel {
   func loadHistory() async {
     do {
       // Owner filtering happens server-side (the auth handler scopes to owner).
-      threads = try await client.searchThreads(limit: 50)
+      threads = try await client.searchThreads(limit: 30)
     } catch {
       errorMessage = friendly(error)
     }
@@ -152,12 +178,17 @@ final class ChatViewModel {
       for block in blocks {
         switch block {
         case .thinking(let delta) where !delta.isEmpty:
-          if last.thinking.isEmpty { last.thinking = [""] }
-          last.thinking[last.thinking.count - 1] += delta
+          // Deltas of one reasoning block extend the trailing thinking step;
+          // a tool call in between starts a fresh step (order preserved).
+          if case .thinking(let id, let text) = last.steps.last {
+            last.steps[last.steps.count - 1] = .thinking(id: id, text: text + delta)
+          } else {
+            last.steps.append(.thinking(id: UUID().uuidString, text: delta))
+          }
         case .toolUse(let id, let name, _) where !name.isEmpty:
-          let call = DisplayMessage.ToolCall(id: id ?? UUID().uuidString, name: name)
-          if !last.toolCalls.contains(where: { $0.id == call.id }) {
-            last.toolCalls.append(call)
+          let stepID = id ?? UUID().uuidString
+          if !last.steps.contains(where: { $0.id == stepID }) {
+            last.steps.append(.tool(id: stepID, name: name, detail: nil))
           }
         default:
           break
@@ -175,24 +206,31 @@ final class ChatViewModel {
       return DisplayMessage(
         id: message.id ?? UUID().uuidString, role: .user, text: message.text)
     case "ai":
-      var toolCalls: [DisplayMessage.ToolCall] = []
+      var steps: [DisplayMessage.Step] = []
       if case .blocks(let blocks) = message.content {
-        for case .toolUse(let id, let name, let input) in blocks {
-          toolCalls.append(
-            DisplayMessage.ToolCall(
-              id: id ?? UUID().uuidString,
-              name: name,
-              detail: input?["sql"]?.stringValue))
+        for block in blocks {
+          switch block {
+          case .thinking(let text)
+          where !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty:
+            steps.append(.thinking(id: "t\(steps.count)", text: text))
+          case .toolUse(let id, let name, let input):
+            steps.append(
+              .tool(
+                id: id ?? "s\(steps.count)",
+                name: name,
+                detail: input?["sql"]?.stringValue))
+          default:
+            break
+          }
         }
       }
       let display = DisplayMessage(
         id: message.id ?? UUID().uuidString,
         role: .assistant,
         text: message.text,
-        thinking: message.thinkingTexts,
-        toolCalls: toolCalls)
-      // Pure tool-call turns (no prose) still render for their chips.
-      return display.text.isEmpty && toolCalls.isEmpty && display.thinking.isEmpty ? nil : display
+        steps: steps)
+      // Pure step turns (no prose) still render for their timeline.
+      return display.text.isEmpty && steps.isEmpty ? nil : display
     default:
       return nil  // tool results & system messages don't render as bubbles
     }

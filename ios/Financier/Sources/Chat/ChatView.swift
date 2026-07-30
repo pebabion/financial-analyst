@@ -1,13 +1,16 @@
+import ClerkKit
 import FinancierKit
 import SwiftUI
 
 struct ChatView: View {
+  @Environment(Clerk.self) private var clerk
+  @Environment(SessionStore.self) private var session
   @State private var model: ChatViewModel
   @State private var draft = ""
   @State private var historyPresented = false
 
-  init(client: AgentClient, backend: BackendClient) {
-    _model = State(initialValue: ChatViewModel(client: client, backend: backend))
+  init(client: AgentClient) {
+    _model = State(initialValue: ChatViewModel(client: client))
   }
 
   var body: some View {
@@ -41,7 +44,7 @@ struct ChatView: View {
         }
       }
       .safeAreaInset(edge: .bottom) {
-        composer
+        footer
       }
       .sheet(isPresented: $historyPresented) {
         ThreadHistorySheet(model: model)
@@ -64,11 +67,23 @@ struct ChatView: View {
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 16) {
           ForEach(model.messages) { message in
-            MessageRow(message: message)
-              .id(message.id)
+            MessageRow(
+              message: message,
+              isRunning: model.isStreaming && message.id == model.messages.last?.id
+                && message.role == .assistant,
+              activity: model.activityLabel
+            )
+            .id(message.id)
           }
           if model.isStreaming, model.messages.last?.role == .user {
-            TypingIndicator()
+            // No assistant output yet — show the activity line alone,
+            // like the web's bare StepsTimeline.
+            HStack(spacing: 6) {
+              Image(systemName: "sparkle").font(.caption2)
+              Text(model.activityLabel)
+            }
+            .font(.caption)
+            .foregroundStyle(Theme.mutedForeground)
           }
           if let error = model.errorMessage {
             errorBanner(error)
@@ -90,58 +105,122 @@ struct ChatView: View {
   private func errorBanner(_ message: String) -> some View {
     Label(message, systemImage: "exclamationmark.triangle.fill")
       .font(.footnote)
-      .foregroundStyle(Theme.loss)
+      .foregroundStyle(Theme.negative)
       .padding(12)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .background(Theme.loss.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+      .background(
+        Theme.negative.opacity(0.1),
+        in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
   }
 
   // ── Empty state ─────────────────────────────────────────────────
 
+  /// The web's suggestion pills, verbatim.
   private static let suggestions = [
-    "What's my total balance across accounts?",
-    "What did I spend the most on last month?",
-    "Any transactions that look unusual?",
+    "How much did I spend last month?",
+    "How has my net worth changed over time?",
+    "What's safe to spend before my next paycheck?",
+    "Summarize my account balances.",
   ]
+
+  /// "Good morning" / "Good afternoon" / "Good evening" by local hour,
+  /// port of the web's `greetingForHour`.
+  static func greeting(hour: Int) -> String {
+    if hour < 12 { return "Good morning" }
+    if hour < 18 { return "Good afternoon" }
+    return "Good evening"
+  }
 
   private var emptyState: some View {
     VStack(spacing: 12) {
       Spacer()
-      Image(systemName: "bubble.left.and.text.bubble.right.fill")
-        .font(.system(size: 40))
-        .foregroundStyle(Theme.tint)
-      Text("Ask about your money")
-        .font(.title3.bold())
-      Text("The agent answers from your synced accounts and transactions.")
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
+      Text("\(Self.greeting(hour: Calendar.current.component(.hour, from: Date()))), \(firstName)")
+        .font(.title.weight(.semibold))
         .multilineTextAlignment(.center)
-        .padding(.horizontal, 40)
+      Text(
+        session.canStartRun
+          ? "Ask anything about your accounts, spending, or what's safe to spend."
+          : "Your previous conversations are still available."
+      )
+      .font(.body)
+      .foregroundStyle(Theme.mutedForeground)
+      .multilineTextAlignment(.center)
+      .padding(.horizontal, 24)
       if let error = model.errorMessage {
         errorBanner(error).padding(.horizontal)
       }
       Spacer()
-      VStack(spacing: 8) {
-        ForEach(Self.suggestions, id: \.self) { suggestion in
-          Button {
-            model.send(suggestion)
-          } label: {
-            Text(suggestion)
-              .font(.subheadline)
-              .frame(maxWidth: .infinity, alignment: .leading)
-              .padding(.horizontal, 14)
-              .padding(.vertical, 12)
-              .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 14))
+      if session.canStartRun {
+        VStack(spacing: 8) {
+          ForEach(Self.suggestions, id: \.self) { suggestion in
+            Button {
+              model.send(suggestion)
+            } label: {
+              Text(suggestion)
+                .font(.subheadline)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .background(
+                  RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                    .strokeBorder(Theme.border, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
           }
-          .buttonStyle(.plain)
         }
+        .padding(.horizontal)
+        .padding(.bottom, 4)
       }
-      .padding(.horizontal)
-      .padding(.bottom, 4)
     }
   }
 
-  // ── Composer ────────────────────────────────────────────────────
+  private var firstName: String {
+    clerk.user?.firstName ?? "there"
+  }
+
+  // ── Composer / run gate ─────────────────────────────────────────
+
+  /// The web gates only NEW runs — history stays readable. Free users and
+  /// bank-less users see an explainer panel instead of the composer.
+  @ViewBuilder
+  private var footer: some View {
+    if !session.loaded {
+      gatePanel(title: nil, message: "Checking your plan…")
+        .redacted(reason: .placeholder)
+    } else if !session.hasPro {
+      gatePanel(
+        title: "Your finance assistant is a Pro feature",
+        message:
+          "Your conversation history stays available. Upgrade on the web to ask new questions grounded in your accounts and transactions.")
+    } else if session.hasAccounts != true {
+      gatePanel(
+        title: "Connect a bank to ask a new question",
+        message:
+          "Your conversation history stays available. Link a bank in Settings › Bank connections before asking a new question.")
+    } else {
+      composer
+    }
+  }
+
+  private func gatePanel(title: String?, message: String) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      if let title {
+        Text(title)
+          .font(.subheadline.weight(.medium))
+      }
+      Text(message)
+        .font(.footnote)
+        .foregroundStyle(Theme.mutedForeground)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(14)
+    .background(
+      RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+        .strokeBorder(Theme.border, style: StrokeStyle(lineWidth: 1, dash: [4, 4])))
+    .padding(.horizontal)
+    .padding(.vertical, 8)
+    .background(.bar)
+  }
 
   private var composer: some View {
     HStack(alignment: .bottom, spacing: 10) {
@@ -149,7 +228,8 @@ struct ChatView: View {
         .lineLimit(1...4)
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 20))
+        .background(
+          Theme.muted, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .onSubmit(sendDraft)
 
       if model.isStreaming {
@@ -158,7 +238,7 @@ struct ChatView: View {
         } label: {
           Image(systemName: "stop.circle.fill")
             .font(.system(size: 30))
-            .foregroundStyle(Theme.tint)
+            .foregroundStyle(Theme.primary)
         }
         .accessibilityLabel("Stop generating")
       } else {
@@ -167,7 +247,7 @@ struct ChatView: View {
             .font(.system(size: 30))
             .foregroundStyle(
               draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ? AnyShapeStyle(.tertiary) : AnyShapeStyle(Theme.tint))
+                ? AnyShapeStyle(.tertiary) : AnyShapeStyle(Theme.primary))
         }
         .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         .accessibilityLabel("Send")
