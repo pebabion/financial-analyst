@@ -76,9 +76,11 @@ _ENROLLMENT_PREDICATE = f"""
 # adds it here, and the agent's prompt/grant drift-lock says so out loud.
 EXPOSED_TABLES: dict[str, set[str] | None] = {
     # Also enumerated, for the same reason as enrollments: accounts carries
-    # sync bookkeeping (balance_refresh_requested_at — when we last *asked*
-    # Stripe for a balance) that is ours, not the user's financial data. The
-    # agent has no question it could answer with it.
+    # sync bookkeeping (balance_refresh_requested_at /
+    # transactions_refresh_requested_at — when we last *asked* Stripe to
+    # refresh) that is ours, not the user's financial data. The agent has no
+    # question it could answer with it, and it triggers refreshes through the
+    # backend's internal API rather than by reading these stamps.
     "accounts": {
         "id",
         "enrollment_id",

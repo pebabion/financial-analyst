@@ -10,7 +10,13 @@ import pytest
 import app.services.stripe_refresh as refresh_module
 from app.core.config import settings
 from app.models.banking import Account, Balance, Enrollment, ProviderAccount
-from app.services.stripe_refresh import ACTIVE_WITHIN, BALANCE_TTL, refresh_due_balances
+from app.services.stripe_refresh import (
+    ACTIVE_WITHIN,
+    BALANCE_TTL,
+    TRANSACTIONS_TTL,
+    refresh_due_balances,
+    refresh_user_data,
+)
 from tests.conftest import TEST_USER_ID, TestSession
 
 
@@ -32,6 +38,16 @@ def _refreshed(stripe_mock) -> set[str]:
     return {call.args[0] for call in calls}
 
 
+def _refreshed_features(stripe_mock) -> set[tuple[str, str]]:
+    """(provider_account_id, feature) pairs actually asked of Stripe."""
+    calls = stripe_mock.v1.financial_connections.accounts.refresh.call_args_list
+    return {
+        (call.args[0], feature)
+        for call in calls
+        for feature in call.kwargs["params"]["features"]
+    }
+
+
 @pytest.fixture
 def seed(db, user_factory):
     """Build a user with accounts in a given plan/activity/freshness state."""
@@ -44,6 +60,8 @@ def seed(db, user_factory):
         last_active_ago=timedelta(minutes=5),
         balance_age=None,
         requested_ago=None,
+        transactions_requested_ago=None,
+        transactions_subscribed=True,
         disconnected=False,
         accounts=1,
     ) -> list[str]:
@@ -61,6 +79,7 @@ def seed(db, user_factory):
                 institution_id="inst",
                 institution_name="Bank",
                 disconnected_at=now if disconnected else None,
+                transactions_subscribed=transactions_subscribed,
             )
         )
         db.flush()
@@ -85,6 +104,11 @@ def seed(db, user_factory):
                     synced_at=now,
                     balance_refresh_requested_at=(
                         None if requested_ago is None else now - requested_ago
+                    ),
+                    transactions_refresh_requested_at=(
+                        None
+                        if transactions_requested_ago is None
+                        else now - transactions_requested_ago
                     ),
                 )
             )
@@ -248,3 +272,140 @@ class TestAtomicClaims:
 
         db.expire_all()
         assert db.get(Account, logical_account_id).balance_refresh_requested_at is not None
+
+
+class TestUserInitiatedRefresh:
+    """`refresh_user_data` — the path behind the chat assistant's refresh tool.
+
+    The property under test throughout: a user who asks repeatedly must not be
+    able to spend more than the worker would have. Same TTLs, same claim.
+    """
+
+    def test_asks_for_both_balances_and_transactions(self, db, seed, stripe_mock):
+        ids = seed(balance_age=BALANCE_TTL * 2)
+
+        outcome = refresh_user_data(db, TEST_USER_ID)
+
+        assert outcome.balances_requested == 1
+        assert outcome.transactions_requested == 1
+        assert outcome.accounts == 1
+        assert outcome.retry_after_minutes is None
+        assert _refreshed_features(stripe_mock) == {
+            (ids[0], "balance"),
+            (ids[0], "transactions"),
+        }
+
+    def test_ignores_recent_activity_because_the_user_just_asked(self, db, seed, stripe_mock):
+        """The worker skips dormant users to save money; an explicit request is
+        proof of activity, so the same user must not be skipped here."""
+        seed(last_active_ago=ACTIVE_WITHIN * 3, balance_age=BALANCE_TTL * 2)
+
+        assert refresh_due_balances() == 0
+        assert refresh_user_data(db, TEST_USER_ID).balances_requested == 1
+
+    def test_scopes_strictly_to_the_asking_user(self, db, seed, stripe_mock):
+        mine = seed(TEST_USER_ID, balance_age=BALANCE_TTL * 2)
+        seed("user_someone_else", balance_age=BALANCE_TTL * 2)
+
+        refresh_user_data(db, TEST_USER_ID)
+
+        assert _refreshed(stripe_mock) == set(mine)
+
+    def test_asking_five_times_bills_one_round(self, db, seed, stripe_mock):
+        seed(balance_age=BALANCE_TTL * 2)
+
+        outcomes = [refresh_user_data(db, TEST_USER_ID) for _ in range(5)]
+
+        assert sum(o.requested for o in outcomes) == 2  # one balance, one transactions
+        assert stripe_mock.v1.financial_connections.accounts.refresh.call_count == 2
+
+    def test_already_fresh_reports_when_to_try_again(self, db, seed, stripe_mock):
+        seed(
+            balance_age=timedelta(minutes=30),
+            requested_ago=timedelta(minutes=30),
+            transactions_requested_ago=timedelta(minutes=30),
+        )
+
+        outcome = refresh_user_data(db, TEST_USER_ID)
+
+        assert outcome.requested == 0
+        assert outcome.accounts == 1
+        # 24h TTL minus the 30 minutes since we last asked, give or take a tick.
+        assert outcome.retry_after_minutes == pytest.approx(23 * 60 + 30, abs=2)
+        stripe_mock.v1.financial_connections.accounts.refresh.assert_not_called()
+
+    def test_transactions_are_not_refreshed_when_unsubscribed(self, db, seed, stripe_mock):
+        """An unsubscribed connection is a plan problem, not a staleness one —
+        refreshing transactions there is a call Stripe will not answer."""
+        ids = seed(balance_age=BALANCE_TTL * 2, transactions_subscribed=False)
+
+        outcome = refresh_user_data(db, TEST_USER_ID)
+
+        assert outcome.transactions_requested == 0
+        assert outcome.balances_requested == 1
+        assert _refreshed_features(stripe_mock) == {(ids[0], "balance")}
+
+    def test_the_two_features_claim_independently(self, db, seed, stripe_mock):
+        """A balance asked for an hour ago must not suppress a transactions ask
+        that is genuinely due — one shared stamp would have done exactly that."""
+        ids = seed(balance_age=BALANCE_TTL * 2, requested_ago=timedelta(hours=1))
+
+        outcome = refresh_user_data(db, TEST_USER_ID)
+
+        assert outcome.balances_requested == 0
+        assert outcome.transactions_requested == 1
+        assert _refreshed_features(stripe_mock) == {(ids[0], "transactions")}
+
+    def test_transactions_retry_once_their_ttl_lapses(self, db, seed, stripe_mock):
+        seed(transactions_requested_ago=TRANSACTIONS_TTL + timedelta(hours=1))
+        assert refresh_user_data(db, TEST_USER_ID).transactions_requested == 1
+
+    @pytest.mark.parametrize("plan", ["free", None])
+    def test_non_pro_users_spend_nothing(self, db, seed, stripe_mock, plan):
+        """Belt to the agent's braces: run authorization already requires Pro,
+        so this should be unreachable — but the cost guard lives here."""
+        seed(plan=plan, balance_age=BALANCE_TTL * 10)
+
+        outcome = refresh_user_data(db, TEST_USER_ID)
+
+        assert outcome.requested == 0
+        stripe_mock.v1.financial_connections.accounts.refresh.assert_not_called()
+
+    def test_disconnected_enrollments_are_left_alone(self, db, seed, stripe_mock):
+        seed(disconnected=True, balance_age=BALANCE_TTL * 10)
+
+        outcome = refresh_user_data(db, TEST_USER_ID)
+
+        assert outcome.accounts == 0
+        assert outcome.requested == 0
+        stripe_mock.v1.financial_connections.accounts.refresh.assert_not_called()
+
+    def test_user_with_no_accounts_is_distinguishable_from_already_fresh(self, db, stripe_mock):
+        outcome = refresh_user_data(db, "user_with_nothing")
+
+        assert outcome.accounts == 0
+        assert outcome.requested == 0
+        assert outcome.retry_after_minutes is None
+
+    def test_unconfigured_stripe_is_reported_not_silently_swallowed(
+        self, db, seed, stripe_mock, monkeypatch
+    ):
+        seed(balance_age=BALANCE_TTL * 2)
+        monkeypatch.setattr(settings, "STRIPE_SECRET_KEY", "")
+
+        outcome = refresh_user_data(db, TEST_USER_ID)
+
+        assert outcome.provider_configured is False
+        assert outcome.requested == 0
+        stripe_mock.v1.financial_connections.accounts.refresh.assert_not_called()
+
+    def test_a_provider_failure_still_backs_off(self, db, seed, stripe_mock):
+        """The claim is committed before the call, so a failure must not become
+        a retry loop a user can drive by asking again."""
+        seed(balance_age=BALANCE_TTL * 2)
+        stripe_mock.v1.financial_connections.accounts.refresh.side_effect = RuntimeError("boom")
+
+        for _ in range(5):
+            refresh_user_data(db, TEST_USER_ID)
+
+        assert stripe_mock.v1.financial_connections.accounts.refresh.call_count == 2

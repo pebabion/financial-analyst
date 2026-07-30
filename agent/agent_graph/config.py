@@ -36,6 +36,14 @@ class Settings(BaseSettings):
     # Role + RLS policies are owned and migrated by backend/ (app.core.rls).
     CHAT_DB_PASSWORD: str = ""
 
+    # Backend base URL for the internal service API, used by the refresh tool.
+    # Never public: `/internal/*` is not proxied by Caddy, so this must address
+    # the backend directly (http://backend:8000 in Compose).
+    BACKEND_INTERNAL_URL: str = "http://localhost:8000"
+    # Shared secret the backend checks (backend app.core.internal_auth). Empty
+    # disables the refresh tool rather than calling an endpoint that will 503.
+    INTERNAL_API_TOKEN: str = ""
+
     model_config = {"env_file": str(_ENV_FILE), "extra": "ignore"}
 
 

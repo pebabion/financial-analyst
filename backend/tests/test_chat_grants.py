@@ -80,11 +80,17 @@ def test_enumerated_tables_grant_exactly_their_allowlist(conn, table):
     assert _granted_columns(conn, table) == EXPOSED_TABLES[table]
 
 
-def test_sync_bookkeeping_is_not_readable_by_the_agent(conn):
-    """`balance_refresh_requested_at` records when we last asked Stripe for a
-    balance — our cost bookkeeping, not the user's financial data."""
-    assert "balance_refresh_requested_at" in _all_columns(conn, "accounts")
-    assert "balance_refresh_requested_at" not in _granted_columns(conn, "accounts")
+@pytest.mark.parametrize(
+    "column",
+    ["balance_refresh_requested_at", "transactions_refresh_requested_at"],
+)
+def test_sync_bookkeeping_is_not_readable_by_the_agent(conn, column):
+    """These record when we last *asked* Stripe to refresh — our cost
+    bookkeeping, not the user's financial data. The agent triggers refreshes
+    through the backend's internal API, which enforces the TTL itself; letting
+    it read the stamps would only invite it to reason about our billing."""
+    assert column in _all_columns(conn, "accounts")
+    assert column not in _granted_columns(conn, "accounts")
 
 
 def test_supersession_bookkeeping_is_not_readable_by_the_agent(conn):

@@ -79,11 +79,18 @@ services:
       # App database: auth-time environment lookup (as postgres) and finance
       # queries (re-connected as the restricted chat_readonly role).
       - DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD}@db:5432/app
+      # Backend's internal API, for the chat refresh tool. Service name, not the
+      # public host: Caddy does not proxy /internal, so this never leaves the
+      # Compose network. INTERNAL_API_TOKEN comes from .env (shared with the
+      # backend, which verifies it).
+      - BACKEND_INTERNAL_URL=http://backend:8000
     depends_on:
       db:
         condition: service_healthy
       redis:
         condition: service_started
+      backend:
+        condition: service_healthy
 
   db:
     image: postgres:16-alpine

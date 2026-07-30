@@ -38,6 +38,13 @@ class Settings(BaseSettings):
     # set it wherever Postgres requires a password (e.g. prod Docker Compose).
     CHAT_DB_PASSWORD: str = ""
 
+    # Shared secret for the service-to-service internal API (`/internal/*`,
+    # not proxied by Caddy — see app/core/internal_auth.py). The agent presents
+    # it to trigger a user-initiated Stripe refresh. Empty means the internal
+    # API is DISABLED, never open: an unset secret must not match an empty
+    # header.
+    INTERNAL_API_TOKEN: str = ""
+
     model_config = {"env_file": str(_ENV_FILE), "extra": "ignore"}
 
 
