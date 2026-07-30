@@ -42,9 +42,7 @@ def _refreshed_features(stripe_mock) -> set[tuple[str, str]]:
     """(provider_account_id, feature) pairs actually asked of Stripe."""
     calls = stripe_mock.v1.financial_connections.accounts.refresh.call_args_list
     return {
-        (call.args[0], feature)
-        for call in calls
-        for feature in call.kwargs["params"]["features"]
+        (call.args[0], feature) for call in calls for feature in call.kwargs["params"]["features"]
     }
 
 

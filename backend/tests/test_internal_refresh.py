@@ -159,9 +159,7 @@ class TestInternalAuth:
 
 class TestRefreshEndpoint:
     def _post(self, client, user_id=TEST_USER_ID):
-        return client.post(
-            _URL, json={"user_id": user_id}, headers={INTERNAL_TOKEN_HEADER: _TOKEN}
-        )
+        return client.post(_URL, json={"user_id": user_id}, headers={INTERNAL_TOKEN_HEADER: _TOKEN})
 
     def test_reports_what_it_asked_for(self, internal_client, linked_account, stripe_mock):
         linked_account()
