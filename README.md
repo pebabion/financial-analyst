@@ -1,99 +1,94 @@
-# Fullstack Template
+# Financier
 
-A production-ready fullstack application template.
+Link a bank once, and ask your accounts anything. Financier keeps read-only bank
+data in sync and puts a Claude agent in front of it that answers from your own
+transactions by writing SQL against them.
 
-| Layer    | Tech                                          |
-|----------|-----------------------------------------------|
-| Frontend | Vite, React, TypeScript, Tailwind, shadcn/ui  |
-| Backend  | Python, FastAPI, SQLAlchemy, Alembic           |
-| Database | PostgreSQL                                     |
-| Auth     | Clerk                                          |
-| Lint     | Biome (frontend), Ruff (backend)               |
-| Test     | Vitest + Playwright (frontend), pytest (backend)|
-| CI/CD    | GitHub Actions                                 |
+Four surfaces share one Postgres database and one Clerk identity:
+
+| Surface  | What it is                                                  | Port |
+|----------|-------------------------------------------------------------|------|
+| Backend  | FastAPI — bank sync, accounts, connections, billing         | 8000 |
+| Agent    | LangGraph Server — the chat assistant and its read-only SQL | 2024 |
+| Frontend | Vite + React 19 + TypeScript + Tailwind 4 + shadcn/ui       | 5173 |
+| iOS      | Native SwiftUI app on `ios/FinancierKit`, a pure-Swift core | —    |
+
+Bank data arrives read-only through Stripe Financial Connections and is upserted
+from webhooks. The agent reaches it as a dedicated `chat_readonly` Postgres role
+under row-level security, so tenant isolation is enforced by the database rather
+than by the model — see `backend/app/core/rls.py`.
 
 ## Prerequisites
 
-- Node.js 22+
-- pnpm 10+
+- Node.js 22+ and pnpm 10+
 - Python 3.11+
-- No Docker required (database runs via [pgserver](https://github.com/orm011/pgserver))
-- [Just](https://github.com/casey/just) command runner
+- [Just](https://github.com/casey/just)
+- Xcode 26+ for the iOS app (the Swift core builds with Command Line Tools alone)
 
-## Getting Started
+No Docker for local work: Postgres runs via
+[pgserver](https://github.com/orm011/pgserver) and keeps its data in `pgdata/`.
+Redis is a production-only dependency of the LangGraph server.
 
-```bash
-# Clone and install
-git clone <repo-url> && cd fullstack-template
-cp .env.example .env    # Fill in your keys
-just install             # Install all dependencies
-
-# Start database, run migrations, then dev servers
-just db-start
-just backend-migrate
-just dev
-```
-
-### Clerk Setup
-
-1. Create a free account at [clerk.com](https://clerk.com)
-2. Create an application
-3. Copy your keys into `.env`:
-   - `VITE_CLERK_PUBLISHABLE_KEY` — from Clerk dashboard
-   - `CLERK_SECRET_KEY` — from Clerk dashboard
-
-### Database
-
-PostgreSQL runs locally via [pgserver](https://github.com/orm011/pgserver) — a pip-installable package that bundles Postgres binaries. No Docker or system Postgres install needed. Data persists in the `pgdata/` directory.
+## Getting started
 
 ```bash
-just db-start    # Start PostgreSQL and create DB
-just db-stop     # Stop PostgreSQL (data persists)
-just db-reset    # Stop and wipe all data
+git clone git@github.com:pebabion/financial-analyst.git && cd financial-analyst
+cp .env.example .env    # fill in your keys
+just install            # frontend, backend, and agent dependencies
+just dev                # database, migrations, then the dev servers
 ```
+
+`just dev` runs the frontend, backend, maintenance worker, and agent together.
+Run `just` on its own to list every recipe.
+
+You need keys for Clerk (auth), Stripe (bank linking), and Anthropic (the agent);
+`LINKUP_API_KEY` enables the agent's web search. `.env.example` lists all of them,
+and both `backend/` and `agent/` read that one file.
 
 ## Commands
 
-Run `just` to see all available commands. Key ones:
+| Command                        | Description                               |
+|--------------------------------|-------------------------------------------|
+| `just dev`                     | Everything: db, migrations, all servers    |
+| `just check`                   | Lint, typecheck, and test everything       |
+| `just test`                    | Frontend, backend, and agent tests         |
+| `just db-start` / `-stop` / `-reset` | Local Postgres                       |
+| `just backend-migrate`         | `alembic upgrade head`                     |
+| `just backend-migration "msg"` | New migration                              |
+| `just client-fixtures`         | Regenerate the iOS + frontend drift locks  |
+| `just ios-project`             | Regenerate the Xcode project (xcodegen)    |
+| `just ios-release <team-id>`   | Signed .ipa for TestFlight                 |
 
-| Command              | Description                        |
-|----------------------|------------------------------------|
-| `just dev`           | Start frontend + backend           |
-| `just test`          | Run all tests                      |
-| `just lint`          | Run all linters                    |
-| `just check`         | Lint + typecheck + test            |
-| `just db-start`      | Start local PostgreSQL             |
-| `just db-stop`       | Stop local PostgreSQL              |
-| `just db-reset`      | Stop and wipe all database data    |
-| `just backend-migrate` | Run database migrations          |
-| `just backend-migration "msg"` | Create new migration    |
+Lint is Biome for the frontend and Ruff for the backend and agent. Tests are
+Vitest and Playwright, pytest in both Python services, and swift-testing on iOS.
+Install the pre-commit hook with `git config core.hooksPath .githooks`.
 
-## API Documentation
-
-With the backend running, visit:
-- Swagger UI: http://localhost:8000/api/docs
-- ReDoc: http://localhost:8000/api/redoc
-- OpenAPI JSON: http://localhost:8000/api/openapi.json
-
-## Project Structure
+## Layout
 
 ```
-├── frontend/           # Vite + React + TypeScript
-│   ├── src/
-│   │   ├── components/ # React components
-│   │   ├── pages/      # Page components
-│   │   ├── hooks/      # Custom hooks
-│   │   └── lib/        # Utilities
-│   ├── e2e/            # Playwright tests
-│   └── biome.json      # Linter config
-├── backend/            # FastAPI + Python
-│   ├── app/
-│   │   ├── api/        # Route handlers
-│   │   ├── core/       # Config, auth, database
-│   │   ├── models/     # SQLAlchemy models
-│   │   └── schemas/    # Pydantic schemas
-│   ├── tests/          # pytest tests
-│   └── alembic/        # Database migrations
-├── .github/workflows/  # CI/CD
-└── justfile            # Task runner
+├── backend/      FastAPI: routes, models, Stripe sync, RLS DDL, migrations
+├── agent/        LangGraph Server: the graph, the SQL tool, custom auth
+├── frontend/     React app; design system in src/components/ui + src/styles
+├── ios/          FinancierKit (Swift core) + Financier (app target)
+├── docs/         Deployment, design system, iOS release, registry
+├── Caddyfile     Production reverse proxy
+└── docker-compose.yml
 ```
+
+Wire schemas are drift-locked across all three clients: change a Pydantic schema
+and regenerate with `just client-fixtures`, or CI fails.
+
+## API documentation
+
+With the backend running:
+
+- Swagger UI — http://localhost:8000/api/docs
+- ReDoc — http://localhost:8000/api/redoc
+- OpenAPI JSON — http://localhost:8000/api/openapi.json
+
+## Further reading
+
+- `CLAUDE.md` — architecture in depth, and the merge guardrails
+- `docs/deployment.md` — production topology
+- `docs/design-system.md` — frontend tokens and component conventions
+- `docs/ios-release.md` — archiving and TestFlight
