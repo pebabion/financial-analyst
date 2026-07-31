@@ -61,6 +61,15 @@ class Account(Base):
     # and every page load bills another one. Worse, an account whose webhook
     # never arrives would look stale forever.
     balance_refresh_requested_at: Mapped[datetime.datetime | None] = mapped_column(nullable=True)
+    # Same idea for the transaction feed, with one asymmetry: there is no
+    # "answer arrived" clock to pair with it. A successful transactions refresh
+    # that finds no new activity writes no rows, so max(transactions.synced_at)
+    # would never advance and the account would look stale forever — re-asking
+    # (and re-billing) every TTL. So for transactions the ask-clock alone is
+    # what bounds cost, which is why it must be stamped before the call.
+    transactions_refresh_requested_at: Mapped[datetime.datetime | None] = mapped_column(
+        nullable=True
+    )
     # Duplicate logical accounts remain as audit tombstones instead of being
     # deleted. Their live data is moved to the canonical account first.
     superseded_by_account_id: Mapped[str | None] = mapped_column(
