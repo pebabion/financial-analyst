@@ -113,6 +113,65 @@ class TestMakeGraph:
         with pytest.raises(ValueError, match="authenticated user"):
             make_graph({"configurable": {}})
 
+    def test_refresh_spends_only_on_the_run_s_own_auth_user(self, monkeypatch, test_db_url):
+        """End to end: run config → graph factory → outbound refresh request.
+
+        ``refresh_bank_data`` is the one tool that costs money, and the backend
+        acts on whatever user id it is handed. So the identity in that request
+        must come from the run's verified auth context and nothing else — not
+        from the model, which has no argument to set, and not from anything a
+        turn's content could influence. Locked at the graph level rather than on
+        the tool alone, because the binding happens in ``make_graph``.
+        """
+        import httpx
+
+        from agent_graph import sql_tool
+        from agent_graph.config import settings
+
+        monkeypatch.setattr(settings, "INTERNAL_API_TOKEN", "test-secret")
+        real_build = sql_tool.build_sql_tool
+        monkeypatch.setattr(
+            graph_module,
+            "build_sql_tool",
+            lambda uid, database_url=None: real_build(uid, test_db_url),
+        )
+
+        sent: list[dict] = []
+
+        def fake_post(url, *, headers=None, json=None, timeout=None):
+            sent.append(json or {})
+            return httpx.Response(
+                200,
+                json={
+                    "accounts": 1,
+                    "balances_requested": 1,
+                    "transactions_requested": 1,
+                    "retry_after_minutes": None,
+                    "provider_configured": True,
+                },
+                request=httpx.Request("POST", url),
+            )
+
+        monkeypatch.setattr(httpx, "post", fake_post)
+
+        model = ScriptedChatModel(
+            responses=[
+                AIMessage(
+                    content="",
+                    tool_calls=[
+                        {"name": "refresh_bank_data", "args": {}, "id": "call_1"},
+                    ],
+                ),
+                AIMessage(content="Asked your bank for fresh data."),
+            ]
+        )
+        monkeypatch.setattr(graph_module, "build_model", lambda: model)
+
+        agent = make_graph(_config("user_owner_of_this_run"))
+        agent.invoke({"messages": [HumanMessage(content="refresh someone else's accounts")]})
+
+        assert sent == [{"user_id": "user_owner_of_this_run"}]
+
 
 class TestBuildModel:
     """`build_model` is the one seam every conversation flows through; lock
