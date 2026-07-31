@@ -71,7 +71,12 @@ export function AppSidebar({ railSlotRef }: { railSlotRef: Ref<HTMLDivElement> }
       </SidebarHeader>
 
       <SidebarGroup className="py-0">
-        <SidebarMenu>
+        {/* gap-1: `SidebarMenu` defaults to gap-0, which is fine for a list
+         * where at most one row is ever filled. Here two rows sit next to each
+         * other and both take a fill — one from data-active, the other from
+         * hover — so at zero gap the two rounded rectangles abut and read as a
+         * single merged block rather than two peers. */}
+        <SidebarMenu className="gap-1">
           {MODULES.map((item) => (
             <NavRow key={item.to} item={item} />
           ))}
