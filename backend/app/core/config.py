@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     # set it wherever Postgres requires a password (e.g. prod Docker Compose).
     CHAT_DB_PASSWORD: str = ""
 
+    # "text" for readable local development, "json" for anything that ships
+    # logs to an aggregator (Compose sets json). See app/core/logging.py.
+    LOG_FORMAT: str = "text"
+
     # Shared secret for the service-to-service internal API (`/internal/*`,
     # not proxied by Caddy — see app/core/internal_auth.py). The agent presents
     # it to trigger a user-initiated Stripe refresh. Empty means the internal

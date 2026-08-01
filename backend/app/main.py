@@ -1,5 +1,3 @@
-import logging
-
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -11,10 +9,12 @@ from app.api.stripe_fc import router as stripe_fc_router
 from app.api.stripe_webhook import router as stripe_webhook_router
 from app.api.users import router as users_router
 from app.core.config import settings
+from app.core.logging import configure_logging
 
-# Uvicorn only configures its own loggers; without this, app-level INFO
-# lines (webhook sync results, refresh counts) never reach `docker logs`.
-logging.basicConfig(level=logging.INFO, format="%(levelname)s:%(name)s:%(message)s")
+# Uvicorn only configures its own loggers; without this, app-level INFO lines
+# (webhook sync results, refresh counts) never reach `docker logs` — and they
+# reach it timestamped and parseable rather than as bare text.
+configure_logging(settings.LOG_FORMAT)
 
 
 app = FastAPI(

@@ -1,5 +1,17 @@
+# Docker's json-file driver keeps logs forever by default, so on a small VPS
+# the failure mode is a full disk taking the whole stack down — including
+# Postgres. Cap every service: 5 × 20MB, so ~100MB each, ~600MB total worst
+# case. Applied per service rather than in the host's /etc/docker/daemon.json
+# so it travels with the repo and survives a rebuilt host.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 services:
   caddy:
+    logging: *default-logging
     image: caddy:2-alpine
     restart: unless-stopped
     ports:
@@ -14,6 +26,7 @@ services:
       - backend
 
   backend:
+    logging: *default-logging
     build:
       context: ./backend
     restart: unless-stopped
@@ -22,6 +35,8 @@ services:
     environment:
       - DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD}@db:5432/app
       - REDIS_URL=redis://redis:6379/0
+      # Structured lines for the log aggregator; `text` is the local default.
+      - LOG_FORMAT=json
     volumes:
       - ./certs:/certs:ro
     depends_on:
@@ -44,6 +59,7 @@ services:
   # Paid Stripe operations run independently from dashboard/API reads.
   # Atomic balance claims prevent duplicate paid calls across overlapping workers.
   maintenance-worker:
+    logging: *default-logging
     build:
       context: ./backend
     # The healthy backend has already applied migrations through the image
@@ -55,6 +71,7 @@ services:
       - .env
     environment:
       - DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD}@db:5432/app
+      - LOG_FORMAT=json
     depends_on:
       db:
         condition: service_healthy
@@ -66,6 +83,7 @@ services:
   # (self-hosted lite license) and a `langgraph` database in Postgres:
   #   docker compose exec db psql -U postgres -c 'CREATE DATABASE langgraph'
   agent:
+    logging: *default-logging
     build:
       context: ./agent
     restart: unless-stopped
@@ -93,6 +111,7 @@ services:
         condition: service_healthy
 
   db:
+    logging: *default-logging
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
@@ -108,6 +127,7 @@ services:
       retries: 5
 
   redis:
+    logging: *default-logging
     image: redis:7-alpine
     restart: unless-stopped
     volumes:
