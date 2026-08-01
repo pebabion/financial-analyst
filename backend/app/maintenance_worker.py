@@ -10,11 +10,16 @@ import asyncio
 import logging
 from datetime import UTC, datetime, time, timedelta
 
+from app.core.config import settings
 from app.core.database import SessionLocal
+from app.core.logging import configure_logging
 from app.services.stripe_refresh import refresh_due_balances
 from app.services.stripe_subscriptions import reconcile_subscription_states
 
-logging.basicConfig(level=logging.INFO, format="%(levelname)s:%(name)s:%(message)s")
+# Its own process, so it needs its own configuration — it does not inherit the
+# API's. This is the process that spends money, so its lines are the ones you
+# most want timestamped and searchable after the fact.
+configure_logging(settings.LOG_FORMAT)
 logger = logging.getLogger(__name__)
 
 MAINTENANCE_AT_UTC = time(hour=12, minute=30)

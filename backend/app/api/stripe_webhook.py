@@ -47,6 +47,11 @@ async def stripe_webhook(request: Request, db: Session = CurrentDB) -> Response:
             logger.info("Stripe webhook: synced %d transactions for %s", count, account_id)
         elif action == "refreshed_balance":
             sync_balance(db, account_id)
+            # Logged for the same reason as transactions: without it this
+            # branch is silent, so a run of balance webhooks is indistinguishable
+            # from no webhooks at all — which is exactly the ambiguity that made
+            # a "my account is still stale" report hard to diagnose.
+            logger.info("Stripe webhook: synced balance for %s", account_id)
         elif action in ("deactivated", "disconnected", "reactivated"):
             set_connection_state(db, account_id, action)
         # created / upcoming_deactivation / refreshed_ownership: nothing to do.
