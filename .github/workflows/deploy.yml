@@ -37,6 +37,9 @@ jobs:
           VITE_CLERK_PUBLISHABLE_KEY: ${{ secrets.VITE_CLERK_PUBLISHABLE_KEY }}
           VITE_STRIPE_PUBLISHABLE_KEY: ${{ secrets.VITE_STRIPE_PUBLISHABLE_KEY }}
           VITE_CLERK_PRO_PLAN_ID: ${{ secrets.VITE_CLERK_PRO_PLAN_ID }}
+          # Vite inlines this at build time, so it has to be present here
+          # rather than in the server's .env. Absent secret = Sentry stays off.
+          VITE_SENTRY_DSN: ${{ secrets.VITE_SENTRY_DSN }}
 
       - name: Deploy
         run: |
