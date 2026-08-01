@@ -10,11 +10,15 @@ from app.api.stripe_webhook import router as stripe_webhook_router
 from app.api.users import router as users_router
 from app.core.config import settings
 from app.core.logging import configure_logging
+from app.core.sentry import configure_sentry
 
 # Uvicorn only configures its own loggers; without this, app-level INFO lines
 # (webhook sync results, refresh counts) never reach `docker logs` — and they
 # reach it timestamped and parseable rather than as bare text.
 configure_logging(settings.LOG_FORMAT)
+
+# Before the app exists, so that anything raised during startup is reported.
+configure_sentry()
 
 
 app = FastAPI(

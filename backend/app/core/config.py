@@ -38,6 +38,12 @@ class Settings(BaseSettings):
     # set it wherever Postgres requires a password (e.g. prod Docker Compose).
     CHAT_DB_PASSWORD: str = ""
 
+    # Error reporting. Empty DSN disables it entirely (dev, CI, and any
+    # deployment that hasn't opted in). See app/core/sentry.py for the
+    # privacy settings that apply when it is on.
+    SENTRY_DSN: str = ""
+    SENTRY_ENVIRONMENT: str = "development"
+
     # "text" for readable local development, "json" for anything that ships
     # logs to an aggregator (Compose sets json). See app/core/logging.py.
     LOG_FORMAT: str = "text"
