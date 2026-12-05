@@ -62,8 +62,8 @@ jobs:
       - name: Run migrations
         run: cd backend && alembic upgrade head
 
-      # Stripe-shaped rows for the E2E test user, written through the real
-      # sync upsert, so the data specs exercise real serialization paths.
+      # Sync-shaped rows for the E2E test user, so the data specs exercise
+      # real serialization paths.
       - name: Seed E2E data
         run: cd backend && python scripts/seed_e2e.py
 

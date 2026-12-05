@@ -20,7 +20,6 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { useApi } from "@/hooks/useApi"
 import { useEntitlements } from "@/hooks/useEntitlements"
 import { usePageTitle } from "@/hooks/usePageTitle"
-import { useStripeLink } from "@/hooks/useStripeLink"
 import { apiFetch } from "@/lib/api"
 import { formatDate } from "@/lib/formatters"
 import { cn } from "@/lib/utils"
@@ -42,7 +41,6 @@ export function ConnectionsPage() {
   const refresh = useCallback(() => setRefreshKey((k) => k + 1), [])
 
   const { isPro, isLoaded: entitlementsLoaded } = useEntitlements()
-  const { open, linking, linkError } = useStripeLink(refresh)
 
   const disconnect = useCallback(
     async (enrollmentId: string) => {
@@ -84,15 +82,12 @@ export function ConnectionsPage() {
         }
         // Nothing until the plan is known: rendering the default (not-Pro)
         // branch first would flash "Upgrade to Pro" at a paying customer on
-        // every visit.
+        // every visit. Linking a bank is unavailable while the app moves from
+        // one bank-data provider to another, so Pro users get no action here.
         action={
-          !entitlementsLoaded ? null : isPro ? (
-            <Button onClick={() => void open()} disabled={linking}>
-              {linking ? "Connecting…" : "Connect a bank"}
-            </Button>
-          ) : (
+          entitlementsLoaded && !isPro ? (
             <UpgradePrompt compact title="" description="" onComplete={refresh} />
-          )
+          ) : null
         }
       />
 
@@ -111,19 +106,12 @@ export function ConnectionsPage() {
       ) : error ? (
         <ErrorState title="Couldn't load connections" message={error} onRetry={refresh} />
       ) : isEmpty ? (
-        isPro || !entitlementsLoaded ? (
-          <div className="flex flex-col items-center rounded-xl border border-dashed py-12 text-center">
-            <p className="max-w-sm type-body text-muted-foreground">
-              No bank connections yet. Connect a bank to start syncing your accounts.
-            </p>
-          </div>
-        ) : (
-          <UpgradePrompt
-            title="Connect your first bank"
-            description="Link an account to see your balances, transactions and net worth in one place, and ask the assistant anything about them."
-            onComplete={refresh}
-          />
-        )
+        <div className="flex flex-col items-center rounded-xl border border-dashed py-12 text-center">
+          <p className="max-w-sm type-body text-muted-foreground">
+            No bank connections yet. Linking a bank is unavailable for now while we move to a new
+            bank-data provider.
+          </p>
+        </div>
       ) : (
         <div className="enter-fade flex flex-col gap-6">
           {active.length > 0 && (
@@ -177,16 +165,6 @@ export function ConnectionsPage() {
                       <span className="size-1.5 rounded-full bg-warning" />
                       Needs attention
                     </Badge>
-                    {isPro && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={linking}
-                        onClick={() => void open(enrollment.id)}
-                      >
-                        {linking ? "Reconnecting…" : "Reconnect"}
-                      </Button>
-                    )}
                   </div>
                 ))}
               </Card>
@@ -217,28 +195,12 @@ export function ConnectionsPage() {
                         Disconnected {formatDate(enrollment.disconnected_at!)}
                       </div>
                     </div>
-                    {isPro && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={linking}
-                        onClick={() => void open(enrollment.id)}
-                      >
-                        {linking ? "Reconnecting…" : "Connect again"}
-                      </Button>
-                    )}
                   </div>
                 ))}
               </Card>
             </div>
           )}
         </div>
-      )}
-
-      {linkError && (
-        <p className="text-sm text-destructive" role="alert">
-          {linkError}
-        </p>
       )}
 
       <AlertDialog

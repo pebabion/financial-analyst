@@ -1,4 +1,4 @@
-"""Bank data models (provider: Stripe Financial Connections)."""
+"""Bank data models, independent of the aggregator that supplies them."""
 
 import datetime
 
@@ -20,18 +20,6 @@ class Enrollment(Base):
         nullable=False, default=lambda: datetime.datetime.now(datetime.UTC)
     )
     disconnected_at: Mapped[datetime.datetime | None] = mapped_column(nullable=True)
-    # Whether this connection's accounts are subscribed to Stripe transaction
-    # refreshes — a recurring per-institution monthly charge, so it is turned
-    # off when a user stops paying and back on when they return. Distinct from
-    # `disconnected_at`: unsubscribing is reversible and keeps all synced data,
-    # disconnecting is the user throwing the connection away.
-    transactions_subscribed: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, server_default=text("true"), default=True
-    )
-    # Stable Stripe authorization behind the current provider links. This is
-    # available on the Financial Connections preview API and lets an inactive
-    # connection relink in place instead of collecting replacement accounts.
-    provider_authorization_id: Mapped[str | None] = mapped_column(String, nullable=True)
 
 
 class Account(Base):
@@ -54,7 +42,7 @@ class Account(Base):
     last_four: Mapped[str] = mapped_column(String(4), nullable=False)
     status: Mapped[str] = mapped_column(String, nullable=False)
     synced_at: Mapped[datetime.datetime] = mapped_column(nullable=False)
-    # When we last *asked* Stripe to refresh this account's balance — distinct
+    # When we last *asked* the provider to refresh this account's balance — distinct
     # from balances.updated_at, which records when an answer came back.
     # Refreshes are billed per call and answered asynchronously by webhook, so
     # without this the account still looks stale while a refresh is in flight
@@ -83,11 +71,11 @@ class Account(Base):
 
 
 class ProviderAccount(Base):
-    """Replaceable Stripe identity for one stable logical account.
+    """The provider's id for one stable logical account.
 
-    ``Account.id`` belongs to our app and remains stable across reconnects.
-    Stripe may mint a new ``fca_`` id each time the user authenticates, so
-    provider-facing operations and webhooks resolve through this table.
+    ``Account.id`` belongs to our app and stays stable even if the provider
+    issues a new account id on reconnect, so provider-facing operations and
+    webhooks resolve through this table.
     """
 
     __tablename__ = "provider_accounts"
@@ -110,29 +98,6 @@ class ProviderAccount(Base):
     created_at: Mapped[datetime.datetime] = mapped_column(
         nullable=False, default=lambda: datetime.datetime.now(datetime.UTC)
     )
-
-
-class FinancialConnectionSession(Base):
-    """Audit record tying a Stripe session to an app connection and intent."""
-
-    __tablename__ = "financial_connection_sessions"
-    __table_args__ = (
-        CheckConstraint(
-            "mode IN ('initial', 'reconnect', 'relink')",
-            name="ck_financial_connection_sessions_mode",
-        ),
-    )
-
-    id: Mapped[str] = mapped_column(String, primary_key=True)
-    user_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
-    enrollment_id: Mapped[str | None] = mapped_column(
-        String, ForeignKey("enrollments.id"), nullable=True
-    )
-    mode: Mapped[str] = mapped_column(String, nullable=False)
-    created_at: Mapped[datetime.datetime] = mapped_column(
-        nullable=False, default=lambda: datetime.datetime.now(datetime.UTC)
-    )
-    completed_at: Mapped[datetime.datetime | None] = mapped_column(nullable=True)
 
 
 class Balance(Base):

@@ -1,21 +1,19 @@
-"""Cost-per-user report: what the chat agent and Stripe actually cost us.
+"""Cost-per-user report: what the chat agent actually costs us.
 
-``llm_calls`` has recorded per-call token usage since migration e5f8a2c4b7d1 and
-nothing has ever read it. This script is that reader. It answers the two
-questions any tier or pricing decision depends on:
+``llm_calls`` has recorded per-call token usage since migration e5f8a2c4b7d1.
+This script reads it to answer the question any tier or pricing decision
+depends on: what does an active user cost us per month in LLM spend?
 
-  1. What does an active user cost us per month in LLM spend?
-  2. What does that same user cost us per month in Stripe Financial Connections?
-
-Run it before and after a change to the refresh cadence or the model to see the
-effect on real data.
+Bank-data provider fees are not covered yet; Plaid's are added with its sync
+and refresh work. Run it before and after a model change to see the effect on
+real data.
 
     cd backend && .venv/bin/python scripts/cost_report.py --days 30
     .venv/bin/python scripts/cost_report.py --since 2026-07-01 --user user_abc
     .venv/bin/python scripts/cost_report.py --rates my_rates.json
 
 ⚠️  The rate tables below are hand-maintained defaults, not an API. Verify them
-against your Anthropic and Stripe rate cards before treating any number here as
+against your Anthropic rate card before treating any number here as
 authoritative — ``--rates`` takes a JSON file so you never have to edit code to
 correct them.
 """
@@ -31,15 +29,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import select
 
-from app.core.clock import naive_utcnow
 from app.core.database import SessionLocal
-from app.core.entitlements import PLAN_PRO
-from app.models.banking import Account, Enrollment
 from app.models.llm_call import LLMCall
 from app.models.user import User
-from app.services.stripe_refresh import ACTIVE_WITHIN
 
 # ── Rate cards ──────────────────────────────────────────────────────
 # USD per million tokens, matched by longest model-name prefix. Anthropic
@@ -50,17 +44,6 @@ _MODEL_RATES: dict[str, dict[str, float]] = {
     "claude-haiku": {"input": 1.00, "cache_read": 0.10, "cache_write": 1.25, "output": 5.00},
 }
 _FALLBACK_RATE = {"input": 15.00, "cache_read": 1.50, "cache_write": 18.75, "output": 75.00}
-
-# Stripe Financial Connections. Balances bill per successful API call, so the
-# monthly cost is a function of refresh *cadence*, not of account count alone —
-# which is the whole point of the report.
-_STRIPE_RATES = {
-    "balance_refresh_per_call": 0.10,
-    "transactions_per_institution_month": 0.30,
-    # Refreshes per account per month under the current cadence. The daily
-    # cron in services/stripe_refresh.py makes this 30.
-    "balance_refreshes_per_account_month": 30.0,
-}
 
 _MILLION = Decimal(1_000_000)
 
@@ -150,70 +133,6 @@ def _accumulate(usage: Usage, row: LLMCall) -> None:
     usage.cost += _row_cost(row)
 
 
-@dataclass
-class StripeExposure:
-    """Per-user Stripe FC footprint.
-
-    Only what we can actually be billed for counts. Balance refreshes are
-    skipped entirely for non-Pro users (their data is frozen), and the
-    transactions charge only accrues while an enrollment stays subscribed —
-    so a downgraded or dormant user shows up here at zero, which is the whole
-    point of the change this report measures.
-    """
-
-    accounts: int = 0
-    institutions: int = 0
-    refreshable_accounts: int = 0
-    subscribed_institutions: int = 0
-
-    def monthly_cost(self, rates: dict[str, float]) -> Decimal:
-        balances = (
-            Decimal(self.refreshable_accounts)
-            * Decimal(str(rates["balance_refreshes_per_account_month"]))
-            * Decimal(str(rates["balance_refresh_per_call"]))
-        )
-        transactions = Decimal(self.subscribed_institutions) * Decimal(
-            str(rates["transactions_per_institution_month"])
-        )
-        return balances + transactions
-
-
-def _load_stripe_exposure(db) -> dict[str, StripeExposure]:
-    """Live accounts/institutions per user, and how many still cost us money."""
-    is_pro = User.plan == PLAN_PRO
-    is_refresh_active = and_(
-        is_pro,
-        User.last_active_at >= naive_utcnow() - ACTIVE_WITHIN,
-    )
-    subscribed = Enrollment.transactions_subscribed.is_(True)
-    rows = db.execute(
-        select(
-            Enrollment.user_id,
-            func.count(Account.id),
-            func.count(func.distinct(Enrollment.institution_id)),
-            # The worker only refreshes recently-active Pro users.
-            func.count(Account.id).filter(is_refresh_active),
-            func.count(func.distinct(Enrollment.institution_id)).filter(subscribed),
-        )
-        .join(Account, Account.enrollment_id == Enrollment.id)
-        .join(User, Enrollment.user_id == User.id)
-        .where(
-            Enrollment.disconnected_at.is_(None),
-            Account.superseded_by_account_id.is_(None),
-        )
-        .group_by(Enrollment.user_id)
-    ).all()
-    return {
-        row[0]: StripeExposure(
-            accounts=row[1],
-            institutions=row[2],
-            refreshable_accounts=row[3],
-            subscribed_institutions=row[4],
-        )
-        for row in rows
-    }
-
-
 def _fmt_money(value: Decimal) -> str:
     return f"${value:,.2f}"
 
@@ -255,8 +174,7 @@ def _print_table(headers: list[str], rows: list[list[str]]) -> None:
         print("  " + line(row))
 
 
-def build_report(since: datetime, until: datetime, only_user: str | None, rates: dict) -> None:
-    stripe_rates = {**_STRIPE_RATES, **rates.get("stripe", {})}
+def build_report(since: datetime, until: datetime, only_user: str | None) -> None:
     days = max((until - since).days, 1)
 
     with SessionLocal() as db:
@@ -265,7 +183,6 @@ def build_report(since: datetime, until: datetime, only_user: str | None, rates:
             query = query.where(LLMCall.user_id == only_user)
         calls = db.execute(query).scalars().all()
 
-        stripe_exposure = _load_stripe_exposure(db)
         emails = dict(db.execute(select(User.id, User.email)).all())
 
     overall = Usage()
@@ -314,16 +231,11 @@ def build_report(since: datetime, until: datetime, only_user: str | None, rates:
 
     # ── Per user ─────────────────────────────────────────────────────
     print()
-    print("Per user (monthly figures are the window's LLM spend scaled to 30 days,")
-    print("plus the Stripe footprint priced at the CURRENT refresh cadence)")
+    print("Per user (monthly figure is the window's LLM spend scaled to 30 days)")
     print()
 
     rows = []
-    total_stripe = Decimal(0)
     for user_id, usage in sorted(per_user.items(), key=lambda kv: kv[1].cost, reverse=True):
-        exposure = stripe_exposure.get(user_id, StripeExposure())
-        stripe_monthly = exposure.monthly_cost(stripe_rates)
-        total_stripe += stripe_monthly
         llm_monthly = usage.cost / Decimal(days) * Decimal(30)
         rows.append(
             [
@@ -331,32 +243,11 @@ def build_report(since: datetime, until: datetime, only_user: str | None, rates:
                 str(usage.turns),
                 _fmt_money(usage.cost),
                 _fmt_money(usage.cost_per_turn),
-                f"{exposure.refreshable_accounts}/{exposure.accounts}",
-                f"{exposure.subscribed_institutions}/{exposure.institutions}",
-                _fmt_money(stripe_monthly),
-                _fmt_money(llm_monthly + stripe_monthly),
+                _fmt_money(llm_monthly),
             ]
         )
 
-    _print_table(
-        ["user", "turns", "llm $", "$/turn", "accts", "insts", "stripe $/mo", "est $/mo"],
-        rows,
-    )
-    print()
-    print("  accts/insts show billable/total — the gap is what the plan gating saves.")
-
-    # Users with linked accounts but no chat usage still cost Stripe money.
-    silent = set(stripe_exposure) - set(per_user)
-    if silent:
-        silent_cost = sum(
-            (stripe_exposure[u].monthly_cost(stripe_rates) for u in silent), Decimal(0)
-        )
-        total_stripe += silent_cost
-        print()
-        print(
-            f"  + {len(silent)} user(s) with linked accounts but no chat usage in this "
-            f"window: {_fmt_money(silent_cost)}/mo in Stripe fees alone"
-        )
+    _print_table(["user", "turns", "llm $", "$/turn", "llm $/mo"], rows)
 
     # ── Bottom line ──────────────────────────────────────────────────
     llm_monthly_total = overall.cost / Decimal(days) * Decimal(30)
@@ -364,12 +255,9 @@ def build_report(since: datetime, until: datetime, only_user: str | None, rates:
     print("Estimated run-rate")
     print("-" * 78)
     print(f"  LLM:              {_fmt_money(llm_monthly_total)}/mo")
-    print(f"  Stripe FC:        {_fmt_money(total_stripe)}/mo")
-    print(f"  Total:            {_fmt_money(llm_monthly_total + total_stripe)}/mo")
-    all_users = set(per_user) | set(stripe_exposure)
-    if all_users:
-        per_head = (llm_monthly_total + total_stripe) / Decimal(len(all_users))
-        print(f"  Per user:         {_fmt_money(per_head)}/mo  across {len(all_users)} user(s)")
+    if per_user:
+        per_head = llm_monthly_total / Decimal(len(per_user))
+        print(f"  Per user:         {_fmt_money(per_head)}/mo  across {len(per_user)} user(s)")
     print()
 
 
@@ -404,7 +292,7 @@ def main() -> None:
     if "models" in rates:
         _MODEL_RATES.update(rates["models"])
 
-    build_report(since, until, args.user, rates)
+    build_report(since, until, args.user)
 
 
 if __name__ == "__main__":

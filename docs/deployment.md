@@ -26,7 +26,7 @@ Internet
 **Services:**
 - **Caddy** — Reverse proxy, static file server, auto HTTPS
 - **Backend** — FastAPI (uvicorn), runs migrations on startup
-- **Maintenance worker** — Daily Stripe balance/subscription maintenance, separate from API reads
+- **Maintenance worker** — Daily bank-provider jobs that cost money, separate from API reads
 - **Agent** — LangGraph Server for owner-scoped chat history and finance runs
 - **DB** — PostgreSQL 16 Alpine
 - **Redis** — Redis 7 Alpine (LangGraph platform state)
@@ -87,11 +87,6 @@ LINKUP_API_KEY=...
 LANGSMITH_API_KEY=lsv2_...
 # Password for the restricted chat_readonly database role.
 CHAT_DB_PASSWORD=<generate-a-strong-password>
-
-# Stripe Financial Connections
-STRIPE_SECRET_KEY=sk_live_...
-STRIPE_WEBHOOK_SECRET=whsec_...
-VITE_STRIPE_PUBLISHABLE_KEY=pk_live_...
 
 # Database (used by docker-compose to set Postgres password)
 POSTGRES_PASSWORD=<generate-a-strong-password>
@@ -155,7 +150,6 @@ Set these in repo Settings → Secrets and variables → Actions:
 |--------|-------------|
 | `SSH_PRIVATE_KEY` | Private key for SSH access to the VPS (deploy user) |
 | `VITE_CLERK_PUBLISHABLE_KEY` | Clerk production publishable key |
-| `VITE_STRIPE_PUBLISHABLE_KEY` | Stripe publishable key used by Financial Connections |
 | `VITE_CLERK_PRO_PLAN_ID` | Clerk Pro plan ID (production) |
 
 Server-only secrets such as `ANTHROPIC_API_KEY`, `LINKUP_API_KEY`,
@@ -189,7 +183,6 @@ If you need to deploy without CI:
 # On your local machine
 cd frontend
 VITE_CLERK_PUBLISHABLE_KEY=pk_live_... \
-VITE_STRIPE_PUBLISHABLE_KEY=pk_live_... \
 VITE_CLERK_PRO_PLAN_ID=cplan_... \
 pnpm build
 
@@ -253,15 +246,12 @@ docker compose up -d --build
 | Variable | Used by | Description |
 |----------|---------|-------------|
 | `VITE_CLERK_PUBLISHABLE_KEY` | Frontend | Clerk publishable key (baked into JS at build time) |
-| `VITE_STRIPE_PUBLISHABLE_KEY` | Frontend | Stripe Financial Connections publishable key |
 | `VITE_CLERK_PRO_PLAN_ID` | Frontend | Clerk Pro plan ID for billing gate |
 | `CLERK_SECRET_KEY` | Backend | Clerk secret key for server-side API |
 | `ANTHROPIC_API_KEY` | Agent | Anthropic API key for the finance chat model |
 | `LINKUP_API_KEY` | Agent | Linkup API key for public-web search |
 | `LANGSMITH_API_KEY` | Agent | LangGraph Server license and LangSmith tracing key |
 | `CHAT_DB_PASSWORD` | Backend, Agent | Password for the restricted `chat_readonly` database role |
-| `STRIPE_SECRET_KEY` | Backend, maintenance worker | Stripe server API key |
-| `STRIPE_WEBHOOK_SECRET` | Backend | Stripe webhook signature secret |
 | `POSTGRES_PASSWORD` | Docker Compose | PostgreSQL password |
 | `DATABASE_URL` | Backend | Auto-set by docker-compose to point to `db` service |
 | `REDIS_URI` | Agent | Auto-set by docker-compose to point to the agent Redis database |

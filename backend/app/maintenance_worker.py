@@ -1,23 +1,25 @@
-"""Dedicated worker for paid Stripe maintenance.
+"""Dedicated worker for paid bank-provider maintenance.
 
 The web API only reads stored financial data. This separate process owns the
-provider calls that refresh balances and reconcile transaction subscriptions.
-Durable database state makes retries safe, and the balance-refresh claim
-prevents overlapping worker instances from duplicating paid refresh calls.
+provider calls that cost money (refreshes, cleanup of billed connections), on
+a daily schedule. Each job is independent: one failing never skips the rest.
+
+Stripe's jobs were removed with Stripe; Plaid's are registered in ``JOBS`` as
+they land.
 """
 
 import asyncio
 import logging
+from collections.abc import Callable
 from datetime import UTC, datetime, time, timedelta
-
-from app.core.database import SessionLocal
-from app.services.stripe_refresh import refresh_due_balances
-from app.services.stripe_subscriptions import reconcile_subscription_states
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s:%(name)s:%(message)s")
 logger = logging.getLogger(__name__)
 
 MAINTENANCE_AT_UTC = time(hour=12, minute=30)
+
+# (name, job) pairs run in order by run_cost_maintenance.
+JOBS: list[tuple[str, Callable[[], None]]] = []
 
 
 def seconds_until(target: time, now: datetime) -> float:
@@ -29,17 +31,12 @@ def seconds_until(target: time, now: datetime) -> float:
 
 
 def run_cost_maintenance() -> None:
-    """Run independent jobs so one provider failure never skips the other."""
-    try:
-        refresh_due_balances()
-    except Exception:
-        logger.exception("Balance-refresh job failed")
-
-    try:
-        with SessionLocal() as db:
-            reconcile_subscription_states(db)
-    except Exception:
-        logger.exception("Transaction-subscription reconciliation failed")
+    """Run every job; log and continue past failures."""
+    for name, job in JOBS:
+        try:
+            job()
+        except Exception:
+            logger.exception("Maintenance job %s failed", name)
 
 
 async def run_worker() -> None:

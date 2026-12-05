@@ -13,9 +13,8 @@ const PRO: Entitlements = {
  * Mutable entitlements for page tests.
  *
  * Plan state now decides what most pages render at all, so it is a seam every
- * page test needs — the same way `useStripeLink` already is. Defaults to Pro
- * so existing tests describe the paid experience; call `setFree()` to assert
- * the paywall.
+ * page test needs. Defaults to Pro so existing tests describe the paid
+ * experience; call `setFree()` to assert the paywall.
  */
 export const mockEntitlements: Entitlements = { ...PRO }
 

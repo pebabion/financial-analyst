@@ -26,12 +26,6 @@ class Settings(BaseSettings):
         "https://financier.pebabion.com",
     ]
 
-    # Stripe Financial Connections (bank data; replaces Teller, which is
-    # shutting down). Test keys in dev .env, live keys in prod .env.
-    STRIPE_SECRET_KEY: str = ""
-    STRIPE_PUBLISHABLE_KEY: str = ""
-    STRIPE_WEBHOOK_SECRET: str = ""
-
     # Password for the restricted `chat_readonly` DB login the agent's SQL
     # tool uses (role + RLS created by migration b7c1d9e2f4a8; the agent
     # service is the consumer). Empty is fine under local trust/peer auth;
@@ -40,7 +34,7 @@ class Settings(BaseSettings):
 
     # Shared secret for the service-to-service internal API (`/internal/*`,
     # not proxied by Caddy — see app/core/internal_auth.py). The agent presents
-    # it to trigger a user-initiated Stripe refresh. Empty means the internal
+    # it to trigger a user-initiated bank-data refresh. Empty means the internal
     # API is DISABLED, never open: an unset secret must not match an empty
     # header.
     INTERNAL_API_TOKEN: str = ""

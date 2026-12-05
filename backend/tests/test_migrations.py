@@ -22,6 +22,7 @@ from tests.conftest import _test_db_url
 
 MIGRATION_DB = "app_migration_test"
 PRE_CUTOVER_REV = "f2a7c9e1d3b5"  # last revision with teller_environment/access_token/type
+PRE_STRIPE_REMOVAL_REV = "c1f5b8d3e740"  # last revision before bank data was wiped
 
 # Tables owned by migrations for another service (no backend ORM model).
 MIGRATION_OWNED_TABLES = {"llm_calls"}
@@ -134,7 +135,7 @@ def test_cutover_migrates_populated_legacy_rows(migration_engine):
             )
         )
 
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, PRE_STRIPE_REMOVAL_REV)
 
     with migration_engine.connect() as conn:
         # The environment column (Teller-era `teller_environment`, renamed by the
@@ -189,3 +190,30 @@ def test_cutover_migrates_populated_legacy_rows(migration_engine):
             ).scalar()
             == "acc_legacy"
         )
+
+    # The Stripe removal (2026-12-04) wipes bank data on purpose: nobody used
+    # the app yet and Plaid cannot reuse Stripe's authorizations. Users stay.
+    command.upgrade(cfg, "head")
+    with migration_engine.connect() as conn:
+        for table in ("transactions", "balances", "provider_accounts", "accounts", "enrollments"):
+            assert conn.execute(text(f"SELECT count(*) FROM {table}")).scalar() == 0, table
+        assert conn.execute(text("SELECT count(*) FROM users")).scalar() == 1
+        tables = {
+            r[0]
+            for r in conn.execute(
+                text("SELECT table_name FROM information_schema.tables WHERE table_schema='public'")
+            )
+        }
+        assert "financial_connection_sessions" not in tables
+        columns = {
+            (r[0], r[1])
+            for r in conn.execute(
+                text(
+                    "SELECT table_name, column_name FROM information_schema.columns "
+                    "WHERE table_schema = 'public'"
+                )
+            )
+        }
+        assert ("users", "stripe_customer_id") not in columns
+        assert ("enrollments", "transactions_subscribed") not in columns
+        assert ("enrollments", "provider_authorization_id") not in columns

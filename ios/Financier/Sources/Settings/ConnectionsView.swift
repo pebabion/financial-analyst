@@ -1,79 +1,11 @@
 import FinancierKit
-import StripeFinancialConnections
 import SwiftUI
-import UIKit
-
-/// Presents the Stripe Financial Connections sheet for one linking session.
-/// Mounted (via ConnectionsView.background) only while a session is pending
-/// and keyed by `.id(pending.id)` so each session gets a fresh presentation.
-///
-/// The sheet is presented from the window's top-most view controller, not from
-/// this representable's own controller: a UIViewControllerRepresentable placed
-/// in `.background` isn't reliably in the presentation hierarchy, so presenting
-/// from it silently no-ops.
-private struct StripeLinkHost: UIViewControllerRepresentable {
-  let pending: ConnectionsViewModel.PendingLink
-  let onResult: (ConnectionsViewModel.LinkOutcome) -> Void
-
-  func makeCoordinator() -> Coordinator { Coordinator() }
-
-  func makeUIViewController(context: Context) -> UIViewController {
-    context.coordinator.present(clientSecret: pending.clientSecret, onResult: onResult)
-    return UIViewController()
-  }
-
-  func updateUIViewController(_ controller: UIViewController, context: Context) {}
-
-  @MainActor final class Coordinator {
-    // Retained for the flow's lifetime; the sheet is otherwise deallocated.
-    private var sheet: FinancialConnectionsSheet?
-
-    func present(
-      clientSecret: String,
-      onResult: @escaping (ConnectionsViewModel.LinkOutcome) -> Void
-    ) {
-      guard sheet == nil else { return }
-      let sheet = FinancialConnectionsSheet(
-        financialConnectionsSessionClientSecret: clientSecret,
-        returnURL: AppConfig.stripeReturnURL)
-      self.sheet = sheet
-      // Defer a run loop so the presenting controller is settled in the window.
-      DispatchQueue.main.async {
-        guard let presenter = Self.topViewController() else {
-          onResult(.failed("Couldn't open the bank-linking screen."))
-          return
-        }
-        sheet.present(from: presenter) { result in
-          switch result {
-          case .completed(let session):
-            onResult(.completed(accountsLinked: !session.accounts.data.isEmpty))
-          case .canceled:
-            onResult(.canceled)
-          case .failed(let error):
-            onResult(.failed(error.localizedDescription))
-          }
-        }
-      }
-    }
-
-    /// Top-most presented controller of the active foreground window scene.
-    private static func topViewController() -> UIViewController? {
-      let scene = UIApplication.shared.connectedScenes
-        .compactMap { $0 as? UIWindowScene }
-        .first { $0.activationState == .foregroundActive }
-      var top = scene?.windows.first(where: \.isKeyWindow)?.rootViewController
-      while let presented = top?.presentedViewController { top = presented }
-      return top
-    }
-  }
-}
 
 /// Bank connections, at parity with the web's Connections page: active
 /// enrollments with status badges, a separate grayed section for
-/// disconnected ones, institution initial avatars, and Stripe Financial
-/// Connections linking (the Pro gate enforced server-side).
+/// disconnected ones, and institution logos. Linking a bank arrives with
+/// Plaid Link; until then this screen lists and disconnects connections.
 struct ConnectionsView: View {
-  @Environment(SessionStore.self) private var session
   @State private var model: ConnectionsViewModel
   @State private var pendingDisconnect: Enrollment?
 
@@ -104,24 +36,6 @@ struct ConnectionsView: View {
       }
     }
     .navigationTitle("Connections")
-    .toolbar {
-      ToolbarItem(placement: .topBarTrailing) {
-        Button {
-          Task { await model.beginLinking() }
-        } label: {
-          Image(systemName: "plus")
-        }
-        .accessibilityLabel("Connect a bank")
-      }
-    }
-    .background {
-      if let pending = model.pendingLink {
-        StripeLinkHost(pending: pending) { outcome in
-          Task { await model.handleLinkResult(outcome) }
-        }
-        .id(pending.id)
-      }
-    }
     .task { await model.load() }
     .refreshable { await model.load() }
     .alert(
@@ -153,7 +67,6 @@ struct ConnectionsView: View {
           }
       }
     }
-    .sensoryFeedback(.success, trigger: model.syncTriggered)
   }
 
   // ── States ──────────────────────────────────────────────────────
@@ -171,39 +84,16 @@ struct ConnectionsView: View {
     .disabled(true)
   }
 
-  @ViewBuilder
   private var emptyState: some View {
-    if session.loaded && !session.hasPro {
-      // The web shows an upgrade prompt here; iOS has no purchase flow
-      // (App Store rules), so it explains instead.
-      ContentUnavailableView {
-        Label("Connect your first bank", systemImage: "building.columns")
-      } description: {
-        Text(
-          "Link an account to see your balances, transactions and net worth in one place, and ask the assistant anything about them. Connecting banks requires Pro — upgrade on the web.")
-      }
-    } else {
-      ContentUnavailableView {
-        Label("No banks linked", systemImage: "building.columns")
-      } description: {
-        Text("No bank connections yet. Connect a bank to start syncing your accounts.")
-      } actions: {
-        Button("Connect a bank") {
-          Task { await model.beginLinking() }
-        }
-        .buttonStyle(.borderedProminent)
-      }
+    ContentUnavailableView {
+      Label("No banks linked", systemImage: "building.columns")
+    } description: {
+      Text("Bank linking is moving to a new provider and will be back in the app soon.")
     }
   }
 
   private var list: some View {
     List {
-      if model.syncTriggered {
-        Label("Bank linked — syncing your accounts now.", systemImage: "checkmark.circle.fill")
-          .font(.footnote)
-          .foregroundStyle(Theme.positive)
-      }
-
       if !model.active.isEmpty {
         Section {
           ForEach(model.active) { enrollment in
@@ -224,12 +114,9 @@ struct ConnectionsView: View {
       if !model.needsAttention.isEmpty {
         Section("Needs attention") {
           ForEach(model.needsAttention) { enrollment in
-            // Recovery is Pro-only, like the web's Reconnect buttons.
-            EnrollmentRow(
-              enrollment: enrollment,
-              onDisconnect: { pendingDisconnect = enrollment },
-              onReconnect: session.hasPro
-                ? { Task { await model.beginLinking(enrollment: enrollment) } } : nil)
+            EnrollmentRow(enrollment: enrollment) {
+              pendingDisconnect = enrollment
+            }
           }
         }
       }
@@ -237,10 +124,7 @@ struct ConnectionsView: View {
       if !model.disconnected.isEmpty {
         Section("Disconnected") {
           ForEach(model.disconnected) { enrollment in
-            EnrollmentRow(
-              enrollment: enrollment,
-              onReconnect: session.hasPro
-                ? { Task { await model.beginLinking(enrollment: enrollment) } } : nil)
+            EnrollmentRow(enrollment: enrollment)
               .opacity(0.6)
           }
         }
@@ -257,7 +141,6 @@ struct ConnectionsView: View {
 struct EnrollmentRow: View {
   let enrollment: Enrollment
   var onDisconnect: (() -> Void)?
-  var onReconnect: (() -> Void)?
 
   private var isActive: Bool { enrollment.state == .active }
 
@@ -305,12 +188,6 @@ struct EnrollmentRow: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
         .background(Theme.warning.opacity(0.15), in: Capsule())
-      }
-      if let onReconnect {
-        Button(enrollment.state == .disconnected ? "Connect again" : "Reconnect") {
-          onReconnect()
-        }
-        .buttonStyle(.bordered)
       }
       if let onDisconnect {
         Menu {

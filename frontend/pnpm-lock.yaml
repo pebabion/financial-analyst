@@ -26,9 +26,6 @@ importers:
       '@langchain/langgraph-sdk':
         specifier: ^1.9.25
         version: 1.9.25(@langchain/core@1.2.2(ws@8.21.0))(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
-      '@stripe/stripe-js':
-        specifier: ^9.12.0
-        version: 9.12.0
       '@tailwindcss/vite':
         specifier: ^4.2.1
         version: 4.2.1(vite@7.3.1(@types/node@24.12.0)(jiti@2.6.1)(lightningcss@1.31.1))
@@ -1341,10 +1338,6 @@ packages:
         optional: true
       typescript:
         optional: true
-
-  '@stripe/stripe-js@9.12.0':
-    resolution: {integrity: sha512-wCUYZNYo7E/6B3Rv2i/g/Rmj2mTiOX6HEwWYUWUuNUKwEhzTo/SXuQ1IoNo3mknWIHUQyqdakv1Nl2SiYPrCrw==}
-    engines: {node: '>=12.16'}
 
   '@tailwindcss/node@4.2.1':
     resolution: {integrity: sha512-jlx6sLk4EOwO6hHe1oCGm1Q4AN/s0rSrTTPBGPM0/RQ6Uylwq17FuU8IeJJKEjtc6K6O07zsvP+gDO6MMWo7pg==}
@@ -4952,8 +4945,6 @@ snapshots:
       typescript: 5.9.3
     transitivePeerDependencies:
       - supports-color
-
-  '@stripe/stripe-js@9.12.0': {}
 
   '@tailwindcss/node@4.2.1':
     dependencies:

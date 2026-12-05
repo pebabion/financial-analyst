@@ -1,18 +1,20 @@
 """The agent's one write-ish tool: ask the user's bank for fresh data.
 
 Everything else the model can do is a read. This tool does not write either —
-it asks the backend to ask Stripe — but it is the one tool that *spends money*,
-so it is built to make that hard to do twice:
+it asks the backend to ask the bank-data provider — but it is the one tool
+that *spends money*, so it is built to make that hard to do twice:
 
 * it takes **no arguments**. The user it acts for is closed over from the
   verified auth context, exactly like ``sql_tool``, so the model cannot aim it
   at another user, and there is no knob for it to turn to force a re-refresh;
-* the TTL and the atomic per-account claim live in the backend
-  (``services/stripe_refresh.py``), shared with the maintenance worker. Calling
-  this ten times costs one round of provider calls;
-* it reports asks, not answers. Stripe replies asynchronously by webhook, so a
-  successful call means "in flight", and the tool description says so — the
-  model must not re-query and present stored numbers as refreshed.
+* the spend guards (TTL, claim-before-call) live in the backend
+  (``services/refresh.py``), not here, so calling this ten times can cost no
+  more than one round of provider calls. Until the Plaid refresh is built the
+  backend reports refreshing as unavailable, and the tool says so;
+* it reports asks, not answers. The provider replies asynchronously by
+  webhook, so a successful call means "in flight", and the tool description
+  says so — the model must not re-query and present stored numbers as
+  refreshed.
 """
 
 import json
@@ -70,7 +72,7 @@ def build_refresh_tool(user_id: str) -> BaseTool:
             )
             response.raise_for_status()
         except httpx.TimeoutException:
-            # Ambiguous: the backend may already have asked Stripe. Say so
+            # Ambiguous: the backend may already have asked the provider. Say so
             # rather than inviting a retry that the TTL would refuse anyway.
             return json.dumps(
                 {

@@ -157,7 +157,7 @@ class TestFailures:
         assert calls == []
 
     def test_a_timeout_is_reported_as_unknown_not_failed(self, captured):
-        """The backend may already have asked Stripe, so claiming failure would
+        """The backend may already have asked the provider, so claiming failure would
         be wrong and inviting a retry would be worse."""
         _, reply = captured
         reply["raise"] = httpx.TimeoutException("too slow")

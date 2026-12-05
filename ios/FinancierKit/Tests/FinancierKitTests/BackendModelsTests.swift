@@ -96,11 +96,4 @@ import Testing
     #expect(JSONCoding.parseDate("not a date") == nil)
   }
 
-  @Test func decodesLinkSession() throws {
-    let session = try JSONCoding.decoder().decode(
-      LinkSession.self,
-      from: Data(#"{"id": "fcsess_1", "client_secret": "fcsess_1_secret"}"#.utf8))
-    #expect(session.id == "fcsess_1")
-    #expect(session.clientSecret == "fcsess_1_secret")
-  }
 }

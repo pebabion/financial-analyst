@@ -13,12 +13,6 @@ vi.mock("@clerk/clerk-react", () => ({
   useAuth: () => ({ getToken: mockGetToken }),
 }))
 
-let mockLinking = false
-const mockOpen = vi.fn()
-vi.mock("@/hooks/useStripeLink", () => ({
-  useStripeLink: () => ({ open: mockOpen, linking: mockLinking, linkError: null }),
-}))
-
 vi.mock("react-router-dom", () => ({
   Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
     <a href={to}>{children}</a>
@@ -35,7 +29,6 @@ describe("ConnectionsPage", () => {
   beforeEach(() => {
     resetEntitlements()
     mockFetch.mockReset()
-    mockOpen.mockReset()
   })
 
   it("renders empty state", async () => {
@@ -112,55 +105,7 @@ describe("ConnectionsPage", () => {
     expect(screen.getByText("Bank of America")).toBeInTheDocument()
   })
 
-  it("reconnects the selected durable connection instead of creating an unrelated one", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: () =>
-        Promise.resolve([
-          {
-            id: "enr_amex",
-            institution_name: "American Express",
-            created_at: "2026-01-01T00:00:00",
-            disconnected_at: "2026-02-01T00:00:00",
-            state: "disconnected",
-            recovery_action: "reconnect",
-          },
-        ]),
-    })
-    render(<ConnectionsPage />)
-
-    await userEvent.click(await screen.findByRole("button", { name: "Connect again" }))
-
-    expect(mockOpen).toHaveBeenCalledWith("enr_amex")
-  })
-
-  it("offers relinking when a connection needs renewed authentication", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: () =>
-        Promise.resolve([
-          {
-            id: "enr_chase",
-            institution_name: "Chase",
-            created_at: "2026-01-01T00:00:00",
-            disconnected_at: null,
-            state: "needs_attention",
-            recovery_action: "relink",
-          },
-        ]),
-    })
-    render(<ConnectionsPage />)
-
-    await userEvent.click(await screen.findByRole("button", { name: "Reconnect" }))
-
-    expect(screen.getByText("Authentication needs to be renewed")).toBeInTheDocument()
-    expect(mockOpen).toHaveBeenCalledWith("enr_chase")
-  })
-
-  it("disables both recovery actions while Stripe linking is in progress", async () => {
-    mockLinking = true
+  it("shows recovery states without offering a link flow", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       status: 200,
@@ -186,13 +131,11 @@ describe("ConnectionsPage", () => {
     })
     render(<ConnectionsPage />)
 
-    const recoveryButtons = await screen.findAllByRole("button", { name: "Reconnecting…" })
-    expect(recoveryButtons).toHaveLength(2)
-    expect(recoveryButtons.every((button) => button.hasAttribute("disabled"))).toBe(true)
-    mockLinking = false
+    expect(await screen.findByText("Authentication needs to be renewed")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /reconnect|connect again/i })).toBeNull()
   })
 
-  it("shows a single connect button in the header", async () => {
+  it("offers no way to link a bank while linking is unavailable", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       status: 200,
@@ -201,7 +144,8 @@ describe("ConnectionsPage", () => {
 
     render(<ConnectionsPage />)
 
-    expect(await screen.findAllByRole("button", { name: /connect a bank/i })).toHaveLength(1)
+    expect(await screen.findByText(/linking a bank is unavailable/i)).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /connect a bank/i })).toBeNull()
   })
 
   it("shows a recoverable error state when the load fails", async () => {
@@ -296,36 +240,17 @@ describe("ConnectionsPage", () => {
   })
 })
 
-describe("connect button linking state", () => {
-  it("disables and relabels the button while linking", async () => {
-    mockLinking = true
-    mockFetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => [] })
-    render(<ConnectionsPage />)
-    const button = await screen.findByRole("button", { name: "Connecting…" })
-    expect(button).toBeDisabled()
-    mockLinking = false
-  })
-
-  it("opens the Stripe link flow on click", async () => {
-    mockFetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => [] })
-    render(<ConnectionsPage />)
-    await userEvent.click(await screen.findByRole("button", { name: "Connect a bank" }))
-    expect(mockOpen).toHaveBeenCalled()
-  })
-})
-
 describe("plan gating", () => {
   beforeEach(() => {
     resetEntitlements()
     mockFetch.mockResolvedValue({ ok: true, status: 200, json: async () => [] })
   })
 
-  it("offers the trial instead of a connect button to a never-trialed user", async () => {
+  it("offers the trial to a never-trialed user", async () => {
     setFree({ canStartTrial: true })
     render(<ConnectionsPage />)
 
     expect(await screen.findByRole("button", { name: "Start free trial" })).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: "Connect a bank" })).not.toBeInTheDocument()
   })
 
   it("offers an upgrade to a lapsed user", async () => {
@@ -340,14 +265,6 @@ describe("plan gating", () => {
     render(<ConnectionsPage />)
 
     expect(await screen.findByText(/Syncing resumes when you upgrade/i)).toBeInTheDocument()
-  })
-
-  it("never offers linking to a free user, even with no connections yet", async () => {
-    setFree()
-    render(<ConnectionsPage />)
-
-    await screen.findByRole("button", { name: /trial|Upgrade/ })
-    expect(screen.queryByRole("button", { name: "Connect a bank" })).not.toBeInTheDocument()
   })
 })
 
