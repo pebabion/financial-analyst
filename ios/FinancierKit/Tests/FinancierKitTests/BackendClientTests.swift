@@ -120,51 +120,6 @@ import Testing
     #expect(request.body == nil)
   }
 
-  // MARK: - Bank linking (Stripe Financial Connections)
-
-  @Test func createLinkSessionPostsAndDecodesSecret() async throws {
-    transport.stub(body: Data(#"{"id": "fcsess_1", "client_secret": "fcsess_1_secret"}"#.utf8))
-
-    let session = try await client.createLinkSession()
-
-    #expect(session.id == "fcsess_1")
-    #expect(session.clientSecret == "fcsess_1_secret")
-
-    let request = try #require(transport.requests().first)
-    #expect(request.method == "POST")
-    #expect(request.url?.path == "/api/stripe/link-session")
-    #expect(request.header("Authorization") == "Bearer test-token")
-    #expect(request.body == nil)
-  }
-
-  @Test func reconnectSessionTargetsExistingEnrollment() async throws {
-    transport.stub(body: Data(#"{"id": "fcsess_2", "client_secret": "secret_2"}"#.utf8))
-
-    _ = try await client.createLinkSession(enrollmentID: "enr_amex")
-
-    let request = try #require(transport.requests().first)
-    #expect(request.method == "POST")
-    #expect(request.url?.path == "/api/stripe/link-session")
-    #expect(request.header("Content-Type") == "application/json")
-    let body = try #require(request.body)
-    #expect(String(decoding: body, as: UTF8.self) == #"{"enrollment_id":"enr_amex"}"#)
-  }
-
-  @Test func completeLinkSessionPostsSessionIdAndDecodesEnrollment() async throws {
-    transport.stub(status: 201, body: try fixture("enrollment.json"))
-
-    let enrollment = try await client.completeLinkSession(sessionID: "fcsess_1")
-
-    #expect(enrollment.disconnectedAt == nil)
-
-    let request = try #require(transport.requests().first)
-    #expect(request.method == "POST")
-    #expect(request.url?.path == "/api/stripe/link-session/complete")
-    #expect(request.header("Content-Type") == "application/json")
-    let body = try #require(request.body)
-    #expect(String(decoding: body, as: UTF8.self) == #"{"session_id":"fcsess_1"}"#)
-  }
-
   // MARK: - Error mapping
 
   @Test func non2xxThrowsHTTPErrorWithBody() async throws {
@@ -175,11 +130,11 @@ import Testing
     }
   }
 
-  @Test func serverErrorOnPostThrows() async throws {
+  @Test func serverErrorOnDeleteThrows() async throws {
     transport.stub(status: 500, body: Data("boom".utf8))
 
     await #expect(throws: APIError.http(status: 500, body: "boom")) {
-      _ = try await client.completeLinkSession(sessionID: "fcsess_1")
+      try await client.deleteConnection(id: "enr_test123")
     }
   }
 }

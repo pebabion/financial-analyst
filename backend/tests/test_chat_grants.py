@@ -52,16 +52,9 @@ def test_enrollments_is_enumerated_rather_than_granted_wholesale(conn):
     not ``None``, a column added to this table later is invisible to the SQL
     tool until someone deliberately adds it here."""
     assert isinstance(EXPOSED_TABLES["enrollments"], set)
-    assert EXPOSED_TABLES["enrollments"] < _all_columns(conn, "enrollments")
-
-
-def test_billing_state_is_not_readable_by_the_agent(conn):
-    """`transactions_subscribed` records whether we are paying Stripe to sync a
-    connection. It is our billing plumbing, not the user's financial data —
-    the agent has no question it could answer with it, and surfacing it in a
-    chat answer would be confusing at best."""
-    assert "transactions_subscribed" in _all_columns(conn, "enrollments")
-    assert "transactions_subscribed" not in _granted_columns(conn, "enrollments")
+    # Today every enrollments column is exposed; the set still matters, since
+    # it keeps the next column added here hidden by default.
+    assert EXPOSED_TABLES["enrollments"] <= _all_columns(conn, "enrollments")
 
 
 @pytest.mark.parametrize("table", ["balances"])
@@ -85,7 +78,7 @@ def test_enumerated_tables_grant_exactly_their_allowlist(conn, table):
     ["balance_refresh_requested_at", "transactions_refresh_requested_at"],
 )
 def test_sync_bookkeeping_is_not_readable_by_the_agent(conn, column):
-    """These record when we last *asked* Stripe to refresh — our cost
+    """These record when we last *asked* the provider to refresh — our cost
     bookkeeping, not the user's financial data. The agent triggers refreshes
     through the backend's internal API, which enforces the TTL itself; letting
     it read the stamps would only invite it to reason about our billing."""

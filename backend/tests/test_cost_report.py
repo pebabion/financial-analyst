@@ -6,17 +6,14 @@ from — a silent error there is expensive in a way a broken dev script is not.
 """
 
 import sys
-from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 from cost_report import (  # noqa: E402
-    StripeExposure,
     Usage,
     _accumulate,
-    _load_stripe_exposure,
     _rate_for,
     _row_cost,
     _split_tokens,
@@ -96,74 +93,3 @@ def test_usage_tracks_errored_calls():
     _accumulate(usage, FakeCall(status="success"))
     assert usage.calls == 2
     assert usage.errors == 1
-
-
-RATES = {
-    "balance_refresh_per_call": 0.10,
-    "transactions_per_institution_month": 0.30,
-    "balance_refreshes_per_account_month": 30.0,
-}
-
-
-def test_stripe_exposure_prices_refresh_cadence_not_just_accounts():
-    """The whole point of the report: balances bill per call, so cadence —
-    not account count — is what drives the bill."""
-    exposure = StripeExposure(
-        accounts=4, institutions=2, refreshable_accounts=4, subscribed_institutions=2
-    )
-    # 4 accounts * 30 refreshes * $0.10 + 2 institutions * $0.30
-    assert exposure.monthly_cost(RATES) == Decimal("12.60")
-
-    # Dropping the cadence to weekly is the lever, and it dominates.
-    weekly = {**RATES, "balance_refreshes_per_account_month": 4.0}
-    assert exposure.monthly_cost(weekly) == Decimal("2.20")
-
-
-def test_a_downgraded_user_costs_nothing_despite_linked_accounts():
-    """Free users are not refreshed and get unsubscribed, so their accounts
-    stay visible in the report while contributing zero spend."""
-    exposure = StripeExposure(
-        accounts=4, institutions=2, refreshable_accounts=0, subscribed_institutions=0
-    )
-    assert exposure.monthly_cost(RATES) == Decimal(0)
-
-
-def test_partially_billable_user_is_priced_on_the_billable_part_only():
-    exposure = StripeExposure(
-        accounts=4, institutions=2, refreshable_accounts=4, subscribed_institutions=0
-    )
-    assert exposure.monthly_cost(RATES) == Decimal("12.00")
-
-
-def test_stripe_exposure_is_zero_without_accounts():
-    assert StripeExposure().monthly_cost(RATES) == Decimal(0)
-
-
-def test_report_counts_only_recently_active_pro_accounts_as_refreshable(
-    db, user_factory, enrollment_factory, account_factory
-):
-    now = datetime.now(UTC)
-    active = user_factory("active_pro")
-    active.plan = "pro"
-    active.last_active_at = now
-    active_enrollment = enrollment_factory(user_id=active.id, id="enr_active")
-    account_factory(active_enrollment, id="acc_active")
-
-    dormant = user_factory("dormant_pro")
-    dormant.plan = "pro"
-    dormant.last_active_at = now - timedelta(days=30)
-    dormant_enrollment = enrollment_factory(user_id=dormant.id, id="enr_dormant")
-    account_factory(dormant_enrollment, id="acc_dormant")
-
-    free = user_factory("active_free")
-    free.plan = "free"
-    free.last_active_at = now
-    free_enrollment = enrollment_factory(user_id=free.id, id="enr_free")
-    account_factory(free_enrollment, id="acc_free")
-    db.commit()
-
-    exposure = _load_stripe_exposure(db)
-
-    assert exposure[active.id].refreshable_accounts == 1
-    assert exposure[dormant.id].refreshable_accounts == 0
-    assert exposure[free.id].refreshable_accounts == 0

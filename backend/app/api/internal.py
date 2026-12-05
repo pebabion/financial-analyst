@@ -3,8 +3,7 @@
 Mounted *without* the ``/api`` prefix on purpose: ``Caddyfile`` proxies only
 ``/api/*`` and ``/agent/*``, so these routes exist solely on the Compose
 network. Authentication is the shared secret in ``core/internal_auth.py``, not
-Clerk — this is the second non-Clerk route in the app, after the Stripe webhook,
-and like that one it is a security surface.
+Clerk — this is the only non-Clerk route in the app, and a security surface.
 
 The caller (the agent's ``refresh_bank_data`` tool) names the user it is acting
 for. It may do that because it has already verified that user's Clerk token
@@ -18,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import CurrentDB
 from app.core.internal_auth import require_internal_token
-from app.services.stripe_refresh import refresh_user_data
+from app.services.refresh import refresh_user_data
 
 router = APIRouter(
     prefix="/internal",
@@ -34,9 +33,9 @@ class RefreshRequest(BaseModel):
 
 
 class RefreshResponse(BaseModel):
-    """Counts are *asks*, not answers. Stripe refreshes are asynchronous and
-    land via ``api/stripe_webhook.py``, so a nonzero count means a refresh is
-    in flight — never that fresh data is already readable."""
+    """Counts are *asks*, not answers. Provider refreshes are asynchronous and
+    land by webhook, so a nonzero count means a refresh is in flight — never
+    that fresh data is already readable."""
 
     accounts: int
     balances_requested: int

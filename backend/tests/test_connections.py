@@ -1,6 +1,3 @@
-from unittest.mock import MagicMock
-
-import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
@@ -83,51 +80,3 @@ def test_delete_connection_wrong_user(client: TestClient, db: Session):
     _create_enrollment(db, user_id="other_user")
     resp = client.delete("/api/connections/enr_test1")
     assert resp.status_code == 404
-
-
-class TestDeleteDisconnectsStripeSide:
-    """Disconnect must propagate to Stripe or the accounts stay subscribed
-    (and billed) forever — the July 2026 duplicate-session cleanup lesson."""
-
-    @pytest.fixture
-    def stripe_disconnect(self, monkeypatch):
-        import app.api.connections as connections
-
-        stripe = MagicMock()
-        monkeypatch.setattr(connections, "stripe_client", lambda: stripe)
-        monkeypatch.setattr(connections, "is_configured", lambda: True)
-        return stripe.v1.financial_connections.accounts.disconnect
-
-    def test_disconnects_every_account(self, client, db, account_factory, stripe_disconnect):
-        enrollment = _create_enrollment(db)
-        account_factory(enrollment, id="fca_d1")
-        account_factory(enrollment, id="fca_d2")
-
-        assert client.delete("/api/connections/enr_test1").status_code == 204
-        disconnected = {call.args[0] for call in stripe_disconnect.call_args_list}
-        assert disconnected == {"fca_d1", "fca_d2"}
-
-    def test_local_disconnect_survives_stripe_errors(
-        self, client, db, account_factory, stripe_disconnect
-    ):
-        enrollment = _create_enrollment(db)
-        account_factory(enrollment, id="fca_d1")
-        stripe_disconnect.side_effect = RuntimeError("stripe down")
-
-        assert client.delete("/api/connections/enr_test1").status_code == 204
-        db.refresh(enrollment)
-        assert enrollment.disconnected_at is not None
-
-    def test_no_stripe_calls_when_unconfigured(self, client, db, account_factory, monkeypatch):
-        import app.api.connections as connections
-
-        monkeypatch.setattr(connections, "is_configured", lambda: False)
-        stripe = MagicMock()
-        monkeypatch.setattr(connections, "stripe_client", lambda: stripe)
-        enrollment = _create_enrollment(db)
-        account = account_factory(enrollment, id="fca_local")
-
-        assert client.delete("/api/connections/enr_test1").status_code == 204
-        stripe.v1.financial_connections.accounts.disconnect.assert_not_called()
-        db.refresh(account)
-        assert account.status == "disconnected"

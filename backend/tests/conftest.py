@@ -197,9 +197,9 @@ def account_factory(db: Session):
         if with_balance:
             db.add(Balance(account_id=acc_id, available=1000.00, ledger=1050.00, updated_at=_now()))
         if with_transaction:
-            # Stripe-shaped: no type column; enrichment fields NULL, exactly
-            # as stripe_sync writes them. Keep this faithful to the sync
-            # output — divergent test fixtures are how the 2026-07 500 hid.
+            # Shaped like real sync output: no type column, enrichment fields
+            # NULL. Keep this faithful to what the provider sync writes —
+            # divergent test fixtures are how the 2026-07 500 hid.
             db.add(
                 Transaction(
                     id=f"txn_{acc_id}",

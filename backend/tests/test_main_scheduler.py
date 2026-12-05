@@ -1,11 +1,8 @@
-"""Units for the separate maintenance worker and Stripe money parsing."""
+"""Units for the separate maintenance worker."""
 
 from datetime import UTC, datetime, time
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
-import stripe
-
-from app.core.stripe_fc import usd_minor_units
 from app.maintenance_worker import MAINTENANCE_AT_UTC, run_cost_maintenance, seconds_until
 
 
@@ -27,45 +24,18 @@ class TestSecondsUntil:
 
 
 class TestCostMaintenanceWorker:
-    """Both daily sweeps bound Stripe spend, so neither may be skipped."""
+    """Each daily job bounds provider spend, so none may skip another."""
 
-    @patch("app.maintenance_worker.reconcile_subscription_states")
-    @patch("app.maintenance_worker.refresh_due_balances")
-    def test_runs_both_jobs(self, refresh, reconcile):
-        run_cost_maintenance()
-        refresh.assert_called_once()
-        reconcile.assert_called_once()
+    def test_runs_every_job(self):
+        first, second = MagicMock(), MagicMock()
+        with patch("app.maintenance_worker.JOBS", [("a", first), ("b", second)]):
+            run_cost_maintenance()
+        first.assert_called_once()
+        second.assert_called_once()
 
-    @patch("app.maintenance_worker.reconcile_subscription_states")
-    @patch("app.maintenance_worker.refresh_due_balances")
-    def test_reconciliation_still_runs_when_refresh_blows_up(self, refresh, reconcile):
-        refresh.side_effect = RuntimeError("stripe down")
-
-        run_cost_maintenance()
-
-        reconcile.assert_called_once()
-
-    @patch("app.maintenance_worker.reconcile_subscription_states")
-    @patch("app.maintenance_worker.refresh_due_balances")
-    def test_failing_jobs_never_kill_the_worker(self, refresh, reconcile):
-        refresh.side_effect = RuntimeError("boom")
-        reconcile.side_effect = RuntimeError("boom")
-
-        run_cost_maintenance()  # must not raise
-
-
-class TestUsdMinorUnits:
-    def test_none(self):
-        assert usd_minor_units(None) is None
-
-    def test_plain_dict(self):
-        assert usd_minor_units({"usd": 123456}) == 123456
-        assert usd_minor_units({"eur": 5}) is None
-
-    def test_real_stripe_object(self):
-        currency_map = stripe.StripeObject.construct_from({"usd": 200000}, "sk_test")
-        assert usd_minor_units(currency_map) == 200000
-
-    def test_object_without_usd(self):
-        empty = stripe.StripeObject.construct_from({}, "sk_test")
-        assert usd_minor_units(empty) is None
+    def test_a_failing_job_never_skips_the_rest_or_kills_the_worker(self):
+        broken = MagicMock(side_effect=RuntimeError("provider down"))
+        after = MagicMock()
+        with patch("app.maintenance_worker.JOBS", [("broken", broken), ("after", after)]):
+            run_cost_maintenance()  # must not raise
+        after.assert_called_once()

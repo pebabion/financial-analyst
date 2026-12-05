@@ -39,10 +39,10 @@ def has_pro(claims: dict) -> bool:
 
 
 def can_link_bank(claims: dict) -> bool:
-    """Whether the user may open a new Financial Connections link session.
+    """Whether the user may link a new bank.
 
     Free and expired-trial users keep the banks they already linked; they just
-    cannot add more. Enforced in ``api/stripe_fc.py``.
+    cannot add more. Enforced wherever bank linking is offered.
     """
     return has_pro(claims)
 

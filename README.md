@@ -13,8 +13,8 @@ Four surfaces share one Postgres database and one Clerk identity:
 | Frontend | Vite + React 19 + TypeScript + Tailwind 4 + shadcn/ui       | 5173 |
 | iOS      | Native SwiftUI app on `ios/FinancierKit`, a pure-Swift core | —    |
 
-Bank data arrives read-only through Stripe Financial Connections and is upserted
-from webhooks. The agent reaches it as a dedicated `chat_readonly` Postgres role
+Bank data is read-only. The provider is moving from Stripe Financial Connections
+(removed) to Plaid (in progress; see `docs/plaid-migration.md`). The agent reaches it as a dedicated `chat_readonly` Postgres role
 under row-level security, so tenant isolation is enforced by the database rather
 than by the model — see `backend/app/core/rls.py`.
 
@@ -41,7 +41,7 @@ just dev                # database, migrations, then the dev servers
 `just dev` runs the frontend, backend, maintenance worker, and agent together.
 Run `just` on its own to list every recipe.
 
-You need keys for Clerk (auth), Stripe (bank linking), and Anthropic (the agent);
+You need keys for Clerk (auth) and Anthropic (the agent);
 `LINKUP_API_KEY` enables the agent's web search. `.env.example` lists all of them,
 and both `backend/` and `agent/` read that one file.
 
@@ -66,7 +66,7 @@ Install the pre-commit hook with `git config core.hooksPath .githooks`.
 ## Layout
 
 ```
-├── backend/      FastAPI: routes, models, Stripe sync, RLS DDL, migrations
+├── backend/      FastAPI: routes, models, RLS DDL, migrations
 ├── agent/        LangGraph Server: the graph, the SQL tool, custom auth
 ├── frontend/     React app; design system in src/components/ui + src/styles
 ├── ios/          FinancierKit (Swift core) + Financier (app target)

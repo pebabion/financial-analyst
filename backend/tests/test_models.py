@@ -8,7 +8,6 @@ def test_user_model():
         "id",
         "email",
         "name",
-        "stripe_customer_id",
         "plan",
         "plan_synced_at",
         "last_active_at",
@@ -25,8 +24,6 @@ def test_enrollment_model():
         "institution_name",
         "created_at",
         "disconnected_at",
-        "transactions_subscribed",
-        "provider_authorization_id",
     }
 
 

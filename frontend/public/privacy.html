@@ -112,11 +112,13 @@
       <h2>Bank connections</h2>
       <div class="card">
         <p style="margin-top: 0">
-          Bank connections are handled by <strong>Stripe (Financial Connections)</strong>. Your
-          bank credentials are entered with the provider and are <strong>never seen or stored by
-          Monaire</strong> — we receive only a secure access token and the read-only account data
-          you authorize. You can disconnect a linked account at any time from within the app, which
-          revokes our ongoing access to that account.
+          Bank connections are handled by <strong>Plaid Inc.</strong>, which connects to your bank
+          and supplies your balances and transactions. Your bank credentials are entered with Plaid
+          and are <strong>never seen or stored by Monaire</strong> — we receive only a secure access
+          token and the read-only account data you authorize. You can disconnect a linked account at
+          any time from within the app, which revokes our ongoing access to that account. Plaid's
+          handling of your data is described in its
+          <a href="https://plaid.com/legal/#end-user-privacy-policy">End User Privacy Policy</a>.
         </p>
       </div>
 
@@ -135,7 +137,7 @@
         <thead><tr><th>Provider</th><th>Purpose</th></tr></thead>
         <tbody>
           <tr><td>Clerk</td><td>Account sign-in and identity</td></tr>
-          <tr><td>Stripe</td><td>Read-only bank account connections and data</td></tr>
+          <tr><td>Plaid</td><td>Read-only bank account connections and data</td></tr>
           <tr><td>Anthropic</td><td>AI processing of your questions</td></tr>
           <tr><td>LangChain (LangSmith)</td><td>Operational logging of assistant activity</td></tr>
           <tr><td>Linkup</td><td>Public web search (no personal financial data sent)</td></tr>

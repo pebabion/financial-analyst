@@ -7,8 +7,6 @@ from app.api.banking import router as banking_router
 from app.api.connections import router as connections_router
 from app.api.health import router as health_router
 from app.api.internal import router as internal_router
-from app.api.stripe_fc import router as stripe_fc_router
-from app.api.stripe_webhook import router as stripe_webhook_router
 from app.api.users import router as users_router
 from app.core.config import settings
 
@@ -35,8 +33,6 @@ app.add_middleware(
 app.include_router(banking_router, prefix="/api")
 app.include_router(connections_router, prefix="/api")
 app.include_router(health_router, prefix="/api")
-app.include_router(stripe_fc_router, prefix="/api")
-app.include_router(stripe_webhook_router, prefix="/api")
 app.include_router(users_router, prefix="/api")
 
 # Deliberately NOT under /api: Caddy proxies only /api/* and /agent/*, so this

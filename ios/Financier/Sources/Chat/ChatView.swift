@@ -196,7 +196,7 @@ struct ChatView: View {
       gatePanel(
         title: "Connect a bank to ask a new question",
         message:
-          "Your conversation history stays available. Link a bank in Settings › Bank connections before asking a new question.")
+          "Your conversation history stays available. New questions need a linked bank, and bank linking returns to the app soon.")
     } else {
       composer
     }

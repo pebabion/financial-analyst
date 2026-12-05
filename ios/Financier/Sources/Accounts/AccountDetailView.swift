@@ -64,7 +64,7 @@ struct AccountDetailView: View {
         .strokeBorder(Theme.border, lineWidth: 1))
   }
 
-  /// "StripeBank · Checking · ···· 6789" — the web's PageHeader description.
+  /// "Example Bank · Checking · ···· 6789" — the web's PageHeader description.
   private var description: String {
     var parts = [account.institution.name, formatAccountType(account)]
     if !account.lastFour.isEmpty { parts.append("···· \(account.lastFour)") }

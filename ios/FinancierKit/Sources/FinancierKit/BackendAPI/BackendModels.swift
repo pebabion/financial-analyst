@@ -143,19 +143,6 @@ public struct Enrollment: Codable, Sendable, Equatable, Identifiable {
   }
 }
 
-/// `POST /stripe/link-session` — a Stripe Financial Connections session. The
-/// `clientSecret` feeds `FinancialConnectionsSheet`; the `id` is posted back
-/// to `/stripe/link-session/complete` once the user has linked accounts.
-public struct LinkSession: Decodable, Sendable, Equatable {
-  public let id: String
-  public let clientSecret: String
-
-  public init(id: String, clientSecret: String) {
-    self.id = id
-    self.clientSecret = clientSecret
-  }
-}
-
 public struct UserProfile: Codable, Sendable, Equatable {
   public let id: String
   public let email: String

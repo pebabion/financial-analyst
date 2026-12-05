@@ -163,14 +163,7 @@ struct AccountsView: View {
     ContentUnavailableView {
       Label("No accounts yet", systemImage: "creditcard")
     } description: {
-      Text("Connect a bank to start tracking balances and transactions.")
-    } actions: {
-      NavigationLink {
-        ConnectionsView(backend: session.backend)
-      } label: {
-        Text("Connect a bank")
-      }
-      .buttonStyle(.borderedProminent)
+      Text("Linked bank accounts will appear here. Bank linking returns to the app soon.")
     }
   }
 
