@@ -41,8 +41,7 @@ services:
       timeout: 3s
       retries: 12
 
-  # Paid Stripe operations run independently from dashboard/API reads.
-  # Atomic balance claims prevent duplicate paid calls across overlapping workers.
+  # Paid bank-provider operations run independently from dashboard/API reads.
   maintenance-worker:
     build:
       context: ./backend
