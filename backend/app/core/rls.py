@@ -77,8 +77,8 @@ _ENROLLMENT_PREDICATE = f"""
 EXPOSED_TABLES: dict[str, set[str] | None] = {
     # Also enumerated, for the same reason as enrollments: accounts carries
     # sync bookkeeping (balance_refresh_requested_at /
-    # transactions_refresh_requested_at — when we last *asked* Stripe to
-    # refresh) that is ours, not the user's financial data. The agent has no
+    # transactions_refresh_requested_at — when we last *asked* the bank-data
+    # provider to refresh) that is ours, not the user's financial data. The agent has no
     # question it could answer with it, and it triggers refreshes through the
     # backend's internal API rather than by reading these stamps.
     "accounts": {
