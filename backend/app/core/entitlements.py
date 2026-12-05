@@ -42,7 +42,7 @@ def can_link_bank(claims: dict) -> bool:
     """Whether the user may link a new bank.
 
     Free and expired-trial users keep the banks they already linked; they just
-    cannot add more. Enforced wherever bank linking is offered.
+    cannot add more. Enforced by ``core.authorization.require_link_entitlement``.
     """
     return has_pro(claims)
 

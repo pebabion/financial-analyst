@@ -26,6 +26,24 @@ class Settings(BaseSettings):
         "https://financier.pebabion.com",
     ]
 
+    # Plaid (bank data; replaces Stripe Financial Connections). One client
+    # ID, a distinct secret per environment. PLAID_ENV picks the environment
+    # for *new* links only; every stored Item remembers the environment it was
+    # created in, so flipping PLAID_ENV never sends a Sandbox token to
+    # Production or the reverse.
+    PLAID_CLIENT_ID: str = ""
+    PLAID_ENV: str = "sandbox"
+    PLAID_SANDBOX_SECRET: str = ""
+    PLAID_PRODUCTION_SECRET: str = ""
+    # Fernet key(s) encrypting Item access tokens at rest. Comma-separated to
+    # rotate: the first key encrypts, every key decrypts. Generate one with
+    # `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
+    PLAID_TOKEN_ENCRYPTION_KEYS: str = ""
+    # Optional. The redirect URI must be registered in the Plaid Dashboard
+    # (OAuth banks); the webhook URL receives Item and transaction events.
+    PLAID_REDIRECT_URI: str = ""
+    PLAID_WEBHOOK_URL: str = ""
+
     # Password for the restricted `chat_readonly` DB login the agent's SQL
     # tool uses (role + RLS created by migration b7c1d9e2f4a8; the agent
     # service is the consumer). Empty is fine under local trust/peer auth;

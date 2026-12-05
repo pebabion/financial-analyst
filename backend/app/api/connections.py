@@ -1,13 +1,12 @@
-from datetime import UTC, datetime
-
 from fastapi import APIRouter, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.auth import CurrentUserId
 from app.core.database import CurrentDB
-from app.models.banking import Account, Enrollment, ProviderAccount
+from app.models.banking import Enrollment
 from app.schemas.banking import EnrollmentResponse
 from app.services.connections import connection_state, recovery_action
+from app.services.plaid_link import disconnect_enrollment
 
 router = APIRouter(prefix="/connections", tags=["connections"])
 
@@ -53,20 +52,7 @@ def delete_connection(
     if not enrollment:
         raise HTTPException(status_code=404, detail="Enrollment not found")
 
-    links = (
-        db.query(ProviderAccount)
-        .join(Account, ProviderAccount.account_id == Account.id)
-        .filter(
-            Account.enrollment_id == enrollment.id,
-            ProviderAccount.is_current.is_(True),
-        )
-        .all()
-    )
-    for link in links:
-        link.status = "disconnected"
-        account = db.get(Account, link.account_id)
-        if account is not None:
-            account.status = "disconnected"
-
-    enrollment.disconnected_at = datetime.now(UTC)
+    # Local disconnect, then remove the Plaid Item: removal is what stops
+    # Plaid's monthly charge. A failed removal is retried by the worker.
+    disconnect_enrollment(db, enrollment)
     db.commit()

@@ -4,8 +4,9 @@ The web API only reads stored financial data. This separate process owns the
 provider calls that cost money (refreshes, cleanup of billed connections), on
 a daily schedule. Each job is independent: one failing never skips the rest.
 
-Stripe's jobs were removed with Stripe; Plaid's are registered in ``JOBS`` as
-they land.
+Jobs register in ``JOBS``. Today there is one: retry removing the Plaid
+Items of disconnected connections, each billed monthly until Plaid confirms
+it is gone.
 """
 
 import asyncio
@@ -13,13 +14,24 @@ import logging
 from collections.abc import Callable
 from datetime import UTC, datetime, time, timedelta
 
+from app.core.database import SessionLocal
+from app.services.plaid_link import remove_pending_items
+
 logging.basicConfig(level=logging.INFO, format="%(levelname)s:%(name)s:%(message)s")
 logger = logging.getLogger(__name__)
 
 MAINTENANCE_AT_UTC = time(hour=12, minute=30)
 
+
+def _remove_pending_plaid_items() -> None:
+    with SessionLocal() as db:
+        remove_pending_items(db)
+
+
 # (name, job) pairs run in order by run_cost_maintenance.
-JOBS: list[tuple[str, Callable[[], None]]] = []
+JOBS: list[tuple[str, Callable[[], None]]] = [
+    ("plaid-item-removal", _remove_pending_plaid_items),
+]
 
 
 def seconds_until(target: time, now: datetime) -> float:
