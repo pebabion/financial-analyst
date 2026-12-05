@@ -22,6 +22,75 @@ class Enrollment(Base):
     disconnected_at: Mapped[datetime.datetime | None] = mapped_column(nullable=True)
 
 
+class PlaidItem(Base):
+    """One Plaid bank login behind one app connection (Enrollment).
+
+    Holds the Item's long-lived credential, so it is backend-only: never
+    granted to ``chat_readonly`` (see ``app.core.rls.EXPOSED_TABLES``) and
+    never serialized into an API response. The access token is stored
+    encrypted (``app.core.plaid``).
+    """
+
+    __tablename__ = "plaid_items"
+    __table_args__ = (
+        CheckConstraint(
+            "environment IN ('sandbox', 'production')",
+            name="ck_plaid_items_environment",
+        ),
+    )
+
+    # Plaid's item_id.
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    enrollment_id: Mapped[str] = mapped_column(
+        String, ForeignKey("enrollments.id"), nullable=False, unique=True
+    )
+    user_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    environment: Mapped[str] = mapped_column(String, nullable=False)
+    access_token_ciphertext: Mapped[str] = mapped_column(Text, nullable=False)
+    institution_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    # /transactions/sync position; written only together with the data it
+    # covers, so a failed sync retries from the last complete page set.
+    transactions_cursor: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Latest Item-level Plaid error code (e.g. ITEM_LOGIN_REQUIRED), or NULL.
+    error_code: Mapped[str | None] = mapped_column(String, nullable=True)
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        nullable=False, default=lambda: datetime.datetime.now(datetime.UTC)
+    )
+    # Set once /item/remove succeeds. A disconnected enrollment whose Item is
+    # not yet removed is still billed, so the worker retries until this is set.
+    removed_at: Mapped[datetime.datetime | None] = mapped_column(nullable=True)
+
+
+class PlaidLinkSession(Base):
+    """A Link token we issued, bound to the user and intent it was issued for.
+
+    Stores a SHA-256 of the token rather than the token itself; the exchange
+    request presents the token and we look it up by hash.
+    """
+
+    __tablename__ = "plaid_link_sessions"
+    __table_args__ = (
+        CheckConstraint("mode IN ('initial', 'update')", name="ck_plaid_link_sessions_mode"),
+        CheckConstraint(
+            "environment IN ('sandbox', 'production')",
+            name="ck_plaid_link_sessions_environment",
+        ),
+    )
+
+    link_token_sha256: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    enrollment_id: Mapped[str | None] = mapped_column(
+        String, ForeignKey("enrollments.id"), nullable=True
+    )
+    mode: Mapped[str] = mapped_column(String, nullable=False)
+    environment: Mapped[str] = mapped_column(String, nullable=False)
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        nullable=False, default=lambda: datetime.datetime.now(datetime.UTC)
+    )
+    expires_at: Mapped[datetime.datetime] = mapped_column(nullable=False)
+    completed_at: Mapped[datetime.datetime | None] = mapped_column(nullable=True)
+
+
 class Account(Base):
     __tablename__ = "accounts"
     __table_args__ = (

@@ -96,7 +96,7 @@ def test_supersession_bookkeeping_is_not_readable_by_the_agent(conn):
     assert operational.isdisjoint(_granted_columns(conn, "accounts"))
 
 
-@pytest.mark.parametrize("table", ["users", "llm_calls"])
+@pytest.mark.parametrize("table", ["users", "llm_calls", "plaid_items", "plaid_link_sessions"])
 def test_sensitive_tables_are_never_granted(conn, table):
     assert table not in EXPOSED_TABLES
     assert _granted_columns(conn, table) == set()
