@@ -67,14 +67,22 @@ jobs:
       - name: Seed E2E data
         run: cd backend && python scripts/seed_e2e.py
 
+      # The runner is shared and long-lived. A backend left by an earlier run
+      # keeps port 8000 and answers the health check with old code, so stop it
+      # first, and fail unless the backend this run started is the one serving.
       - name: Start backend
         run: |
+          pkill -f "uvicorn app.main:app --host 0.0.0.0 --port 8000" || true
+          sleep 1
           cd backend
           uvicorn app.main:app --host 0.0.0.0 --port 8000 &
+          echo $! > "$RUNNER_TEMP/e2e-backend.pid"
           for i in $(seq 1 30); do
-            curl -sf http://localhost:8000/api/health && break
+            kill -0 "$(cat "$RUNNER_TEMP/e2e-backend.pid")" || { echo "backend exited"; exit 1; }
+            curl -sf http://localhost:8000/api/health && exit 0
             sleep 1
           done
+          echo "backend never became healthy"; exit 1
 
       # ── Frontend ──
       - uses: pnpm/action-setup@v4
@@ -110,3 +118,7 @@ jobs:
           name: playwright-results
           path: frontend/test-results/
           retention-days: 14
+
+      - name: Stop backend
+        if: ${{ always() }}
+        run: kill "$(cat "$RUNNER_TEMP/e2e-backend.pid")" 2>/dev/null || true
