@@ -1,4 +1,7 @@
-FROM langchain/langgraph-api:3.11
+# Pinned: the floating 3.11 tag moved to a release whose constraints need
+# cryptography>=49, which clerk-backend-api 6.x rejects, and the build broke.
+# Bump on purpose, together with the deps it constrains.
+FROM langchain/langgraph-api:0.11.2-py3.11
 
 
 
