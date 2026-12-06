@@ -49,11 +49,19 @@ jobs:
             frontend/dist/ deploy@77.42.24.61:/opt/financial-analyst/frontend/dist/
 
           # Pull code and rebuild on server
+          # Stop on the first failure. Without this, a failed build fell through
+          # to `up -d`, the old containers kept running, and the job still
+          # passed: the 2026-12-05/06 backend deploys never took effect.
           ssh -i ~/.ssh/deploy_key deploy@77.42.24.61 << 'EOF'
+            set -euo pipefail
             cd /opt/financial-analyst
             git pull origin main
             docker compose build backend maintenance-worker agent
             docker compose up -d --remove-orphans
+            # The disk is small and shared with the CI runner, and a full disk
+            # fails builds too.
+            docker builder prune -f --filter until=72h || true
+            docker image prune -f || true
           EOF
 
       - name: Post-deploy smoke
