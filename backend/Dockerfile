@@ -7,7 +7,7 @@ RUN pip install --no-cache-dir \
     fastapi uvicorn[standard] 'sqlalchemy>=2.0,<2.1' alembic \
     psycopg2-binary pydantic pydantic-settings \
     clerk-backend-api httpx \
-    'plaid-python>=40.1.0,<41' 'cryptography>=43'
+    'plaid-python>=40.1.0,<41' 'cryptography>=43' 'pyjwt[crypto]>=2.8,<3'
 
 COPY . .
 
