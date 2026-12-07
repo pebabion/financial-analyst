@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { mockEntitlements, resetEntitlements, setFree } from "./entitlementsStub"
@@ -17,6 +17,28 @@ vi.mock("react-router-dom", () => ({
   Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
     <a href={to}>{children}</a>
   ),
+}))
+
+// Plaid Link is a third-party iframe; stand in for it. Tests drive Link's
+// callbacks through `plaidLink`, the way the real handler would.
+const plaidLink = vi.hoisted(() => ({
+  open: vi.fn(),
+  token: null as string | null,
+  onSuccess: null as null | ((publicToken: string) => void),
+  onExit: null as null | ((error: { display_message: string | null } | null) => void),
+}))
+
+vi.mock("react-plaid-link", () => ({
+  usePlaidLink: (config: {
+    token: string | null
+    onSuccess: (publicToken: string) => void
+    onExit: (error: { display_message: string | null } | null) => void
+  }) => {
+    plaidLink.token = config.token
+    plaidLink.onSuccess = config.onSuccess
+    plaidLink.onExit = config.onExit
+    return { open: plaidLink.open, ready: config.token !== null, error: null }
+  },
 }))
 
 // Mock fetch globally
@@ -135,17 +157,89 @@ describe("ConnectionsPage", () => {
     expect(screen.queryByRole("button", { name: /reconnect|connect again/i })).toBeNull()
   })
 
-  it("offers no way to link a bank while linking is unavailable", async () => {
+  it("links a bank: Link token, Plaid Link, exchange, then a fresh list", async () => {
+    const user = userEvent.setup()
+    plaidLink.open.mockReset()
+    mockFetch.mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve([]) })
+
+    render(<ConnectionsPage />)
+    await screen.findByText(/no bank connections yet/i)
+
     mockFetch.mockResolvedValueOnce({
       ok: true,
       status: 200,
-      json: () => Promise.resolve([]),
+      json: () => Promise.resolve({ link_token: "link-production-abc", expiration: "2026-12-08" }),
     })
+    await user.click(screen.getByRole("button", { name: /connect a bank/i }))
 
+    await waitFor(() => expect(plaidLink.open).toHaveBeenCalledTimes(1))
+    expect(mockFetch).toHaveBeenLastCalledWith(
+      expect.stringContaining("/plaid/link-token"),
+      expect.objectContaining({ method: "POST" }),
+    )
+
+    // The exchange, then the list reload with the new bank in it.
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 201,
+      json: () => Promise.resolve({ id: "enr_new", institution_name: "Chase" }),
+    })
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: () =>
+        Promise.resolve([
+          {
+            id: "enr_new",
+            institution_name: "Chase",
+            created_at: "2026-12-07T00:00:00",
+            disconnected_at: null,
+            state: "active",
+            recovery_action: null,
+          },
+        ]),
+    })
+    act(() => plaidLink.onSuccess?.("public-production-xyz"))
+
+    expect(await screen.findByText("Chase")).toBeInTheDocument()
+    const exchange = mockFetch.mock.calls.find(([url]) => String(url).includes("/plaid/exchange"))
+    expect(exchange).toBeDefined()
+    expect(JSON.parse(exchange?.[1].body)).toEqual({
+      link_token: "link-production-abc",
+      public_token: "public-production-xyz",
+    })
+  })
+
+  it("shows Plaid's message when Link exits with an error", async () => {
+    const user = userEvent.setup()
+    mockFetch.mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve([]) })
     render(<ConnectionsPage />)
+    await screen.findByText(/no bank connections yet/i)
 
-    expect(await screen.findByText(/linking a bank is unavailable/i)).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: /connect a bank/i })).toBeNull()
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ link_token: "link-production-abc", expiration: "2026-12-08" }),
+    })
+    await user.click(screen.getByRole("button", { name: /connect a bank/i }))
+    await waitFor(() => expect(plaidLink.token).toBe("link-production-abc"))
+
+    act(() => plaidLink.onExit?.({ display_message: "The bank is down. Try later." }))
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The bank is down. Try later.")
+    expect(screen.getByRole("button", { name: /connect a bank/i })).toBeEnabled()
+  })
+
+  it("says so when the Link token can't be fetched", async () => {
+    const user = userEvent.setup()
+    mockFetch.mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve([]) })
+    render(<ConnectionsPage />)
+    await screen.findByText(/no bank connections yet/i)
+
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 503, text: () => Promise.resolve("") })
+    await user.click(screen.getByRole("button", { name: /connect a bank/i }))
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/couldn't start linking/i)
   })
 
   it("shows a recoverable error state when the load fails", async () => {
@@ -258,6 +352,14 @@ describe("plan gating", () => {
     render(<ConnectionsPage />)
 
     expect(await screen.findByRole("button", { name: "Upgrade to Pro" })).toBeInTheDocument()
+  })
+
+  it("gives a free user no way to link a bank", async () => {
+    setFree()
+    render(<ConnectionsPage />)
+
+    await screen.findByText(/no bank connections yet/i)
+    expect(screen.queryByRole("button", { name: /connect a bank/i })).toBeNull()
   })
 
   it("tells a free user their connections stopped syncing", async () => {

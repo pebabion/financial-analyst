@@ -22,6 +22,9 @@ const ChatPage = lazy(() =>
 const ConnectionsPage = lazy(() =>
   import("@/pages/ConnectionsPage").then((module) => ({ default: module.ConnectionsPage })),
 )
+const PlaidOAuthPage = lazy(() =>
+  import("@/pages/PlaidOAuthPage").then((module) => ({ default: module.PlaidOAuthPage })),
+)
 const SubscriptionPage = lazy(() =>
   import("@/pages/SubscriptionPage").then((module) => ({ default: module.SubscriptionPage })),
 )
@@ -101,6 +104,17 @@ function ThemedApp() {
                 element={
                   <RouteSuspense>
                     <AccountsPage />
+                  </RouteSuspense>
+                }
+              />
+
+              {/* Plaid Link's return path for banks that sign in on their own
+                  site. Must match PLAID_REDIRECT_URI and the Plaid Dashboard. */}
+              <Route
+                path="/plaid/oauth"
+                element={
+                  <RouteSuspense>
+                    <PlaidOAuthPage />
                   </RouteSuspense>
                 }
               />

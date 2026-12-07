@@ -73,7 +73,7 @@ The pre-commit hook runs biome (frontend) and ruff (backend + agent) on staged f
 
 ## Architecture
 
-Full-stack financial dashboard over read-only bank data. **The bank-data provider is being replaced:** Stripe Financial Connections was removed on 2026-12-04 (bank data wiped; nobody used the app yet) and Plaid is being built in its place (`docs/plaid-migration.md`). The backend can link a Plaid Item; until the Plaid Link UI and sync land, no client can link a bank and nothing syncs transactions.
+Full-stack financial dashboard over read-only bank data. **The bank-data provider is being replaced:** Stripe Financial Connections was removed on 2026-12-04 (bank data wiped; nobody used the app yet) and Plaid is being built in its place (`docs/plaid-migration.md`). The web app links banks with Plaid Link (`frontend/src/hooks/useBankLink.ts`; banks that sign in on their own site return to `/plaid/oauth`, which must match `PLAID_REDIRECT_URI`). Until sync lands, a new link brings accounts and balances but no transactions.
 
 **Backend** (`backend/app/`): FastAPI app on port 8000. All routes are under `/api`.
 - `core/config.py` — Pydantic Settings, reads `.env` from project root. DB and Redis URLs auto-detected from `.db_url`/`.redis_url` files written by pgserver/redis scripts.

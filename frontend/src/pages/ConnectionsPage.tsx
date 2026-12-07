@@ -1,4 +1,5 @@
 import { useAuth } from "@clerk/clerk-react"
+import { Plus } from "lucide-react"
 import { useCallback, useState } from "react"
 import { ErrorState } from "@/components/ErrorState"
 import { InstitutionLogo } from "@/components/InstitutionLogo"
@@ -18,6 +19,7 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useApi } from "@/hooks/useApi"
+import { useBankLink } from "@/hooks/useBankLink"
 import { useEntitlements } from "@/hooks/useEntitlements"
 import { usePageTitle } from "@/hooks/usePageTitle"
 import { apiFetch } from "@/lib/api"
@@ -41,6 +43,7 @@ export function ConnectionsPage() {
   const refresh = useCallback(() => setRefreshKey((k) => k + 1), [])
 
   const { isPro, isLoaded: entitlementsLoaded } = useEntitlements()
+  const bankLink = useBankLink({ onLinked: refresh })
 
   const disconnect = useCallback(
     async (enrollmentId: string) => {
@@ -82,14 +85,28 @@ export function ConnectionsPage() {
         }
         // Nothing until the plan is known: rendering the default (not-Pro)
         // branch first would flash "Upgrade to Pro" at a paying customer on
-        // every visit. Linking a bank is unavailable while the app moves from
-        // one bank-data provider to another, so Pro users get no action here.
+        // every visit. Linking a bank needs Pro or a trial.
         action={
-          entitlementsLoaded && !isPro ? (
+          !entitlementsLoaded ? null : isPro ? (
+            <Button size="sm" onClick={() => void bankLink.start()} disabled={bankLink.busy}>
+              <Plus data-icon="inline-start" />
+              {bankLink.status === "saving"
+                ? "Saving…"
+                : bankLink.busy
+                  ? "Opening…"
+                  : "Connect a bank"}
+            </Button>
+          ) : (
             <UpgradePrompt compact title="" description="" onComplete={refresh} />
-          ) : null
+          )
         }
       />
+
+      {bankLink.error && (
+        <p className="type-body text-destructive" role="alert">
+          {bankLink.error}
+        </p>
+      )}
 
       {loading ? (
         <Card className="gap-0 py-0">
@@ -108,8 +125,9 @@ export function ConnectionsPage() {
       ) : isEmpty ? (
         <div className="flex flex-col items-center rounded-xl border border-dashed py-12 text-center">
           <p className="max-w-sm type-body text-muted-foreground">
-            No bank connections yet. Linking a bank is unavailable for now while we move to a new
-            bank-data provider.
+            {isPro
+              ? "No bank connections yet. Connect a bank to see your balances and transactions here."
+              : "No bank connections yet."}
           </p>
         </div>
       ) : (
