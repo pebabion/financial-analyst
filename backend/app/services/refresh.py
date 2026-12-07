@@ -1,7 +1,8 @@
 """User-initiated bank-data refresh (the chat agent's ``refresh_bank_data``).
 
-Stripe's refresh path is gone and Plaid's is not built yet, so every request
-reports the provider as unavailable. The agent tool turns that into an honest
+Transactions already sync by Plaid webhook and once a day. An on-demand
+refresh (Plaid's /transactions/refresh, a paid add-on) is not wired, so every
+request reports the provider as unavailable. The agent tool turns that into an honest
 "refreshing isn't available right now" instead of claiming fresh data. The
 outcome shape is the internal API's contract with the agent; keep it when the
 Plaid refresh fills this in.

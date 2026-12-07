@@ -13,16 +13,16 @@ describe("SectionHeading", () => {
     render(
       <SectionHeading
         title="Connections"
-        description="Banks linked through Teller."
+        description="Your linked banks."
         action={<button type="button">Connect a bank</button>}
       />,
     )
-    expect(screen.getByText("Banks linked through Teller.")).toBeInTheDocument()
+    expect(screen.getByText("Your linked banks.")).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Connect a bank" })).toBeInTheDocument()
   })
 
   it("omits the description when not provided", () => {
     render(<SectionHeading title="Environment" />)
-    expect(screen.queryByText("Banks linked through Teller.")).not.toBeInTheDocument()
+    expect(screen.queryByText("Your linked banks.")).not.toBeInTheDocument()
   })
 })
