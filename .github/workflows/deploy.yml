@@ -74,3 +74,11 @@ jobs:
           # Agent is up AND its auth wall is enforced
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST https://financier.pebabion.com/agent/threads/search -H 'Content-Type: application/json' -d '{}')" = "401"
           echo "smoke OK"
+
+      # The runner is shared and long-lived (and today lives on the prod host).
+      # A key left on disk can be read by any later job or package install
+      # script, so keep it only for the length of a deploy. The next deploy
+      # writes a fresh copy from the SSH_PRIVATE_KEY secret.
+      - name: Remove deploy key
+        if: ${{ always() }}
+        run: rm -f ~/.ssh/deploy_key
