@@ -4,8 +4,7 @@
 Rows are shaped like real sync output: amounts in dollars, money out
 negative, enrichment fields (category, details) NULL. The 2026-07
 serialization 500 came from hand-shaped fixtures that prod rows did not
-match. Stripe's sync is gone and Plaid's is not built yet; once it is, write
-transactions through its upsert again instead of constructing rows here.
+match. Keep these rows shaped like what services/plaid_sync.py writes.
 
 Requires: DATABASE_URL, CLERK_SECRET_KEY, E2E_CLERK_USER_EMAIL (the user id
 is resolved via Clerk so the browser session and the seed agree).
