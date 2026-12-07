@@ -17,7 +17,7 @@ jobs:
   deploy:
     name: Deploy to VPS
     needs: [ci]
-    runs-on: [self-hosted, financier]
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
@@ -42,7 +42,10 @@ jobs:
           mkdir -p ~/.ssh
           echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -H 77.42.24.61 >> ~/.ssh/known_hosts
+          # Pinned host key, not ssh-keyscan: from a GitHub-hosted runner,
+          # trusting whatever answers on first contact would let a
+          # man-in-the-middle receive the deploy.
+          echo "77.42.24.61 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMkPkW5gIyYc5AYRQFBeZajW8D+CXkbq9yPtgLHr22mo" >> ~/.ssh/known_hosts
 
           # Sync frontend build
           rsync -avz --delete -e "ssh -i ~/.ssh/deploy_key" \
@@ -75,10 +78,10 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST https://financier.pebabion.com/agent/threads/search -H 'Content-Type: application/json' -d '{}')" = "401"
           echo "smoke OK"
 
-      # The runner is shared and long-lived (and today lives on the prod host).
-      # A key left on disk can be read by any later job or package install
-      # script, so keep it only for the length of a deploy. The next deploy
-      # writes a fresh copy from the SSH_PRIVATE_KEY secret.
+      # Keep the key only for the length of a deploy. Hosted runners are thrown
+      # away after each job, but this costs nothing and still holds if the job
+      # ever moves to a long-lived runner. The next deploy writes a fresh copy
+      # from the SSH_PRIVATE_KEY secret.
       - name: Remove deploy key
         if: ${{ always() }}
         run: rm -f ~/.ssh/deploy_key
