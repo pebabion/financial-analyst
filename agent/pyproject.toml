@@ -10,6 +10,10 @@ dependencies = [
     "sqlparse>=0.5.0",
     "sqlalchemy>=2.0.0",
     "psycopg2-binary>=2.9.0",
+    # SQLAlchemy 2.1 maps postgresql:// to psycopg 3. Prod gets it from the
+    # langgraph-api base image (2.1 + psycopg 3 there); declare it so fresh
+    # installs (CI) match prod instead of failing to import.
+    "psycopg[binary]>=3.2,<4",
     "pydantic>=2.0.0",
     "pydantic-settings>=2.0.0",
     "clerk-backend-api>=6.0.0,<7",
