@@ -1,0 +1,43 @@
+# Log shipping to Grafana Cloud. An OVERLAY, deliberately not part of the
+# default stack — `docker compose up -d` and the deploy workflow do not start
+# it, so a misconfigured collector can never take the application down.
+#
+# Run it explicitly, from the project root:
+#   docker compose -f docker-compose.yml -f observability/docker-compose.alloy.yml up -d alloy
+#
+# Relative paths resolve against the first compose file's directory, i.e. the
+# project root — hence ./observability/... below.
+services:
+  alloy:
+    # Pin this to a released tag once you have confirmed a version works;
+    # `latest` on a log collector is how a quiet morning becomes a loud one.
+    image: grafana/alloy:latest
+    restart: unless-stopped
+    command:
+      - run
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    environment:
+      - GRAFANA_LOKI_URL=${GRAFANA_LOKI_URL}
+      - GRAFANA_LOKI_USER=${GRAFANA_LOKI_USER}
+      - GRAFANA_CLOUD_TOKEN=${GRAFANA_CLOUD_TOKEN}
+    volumes:
+      - ./observability/alloy-config.alloy:/etc/alloy/config.alloy:ro
+      # SECURITY: read the note in observability/README.md before enabling.
+      # Mounting the Docker socket grants full Docker API access, which is
+      # root-equivalent on the host. `:ro` restricts writes to the socket file,
+      # not the API calls made through it — it is not a meaningful control.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy_data:/var/lib/alloy/data
+    # The box has 4GB and already runs Postgres and the LangGraph server. A
+    # capped collector that gets OOM-killed on its own is a far better outcome
+    # than an uncapped one that takes Postgres with it.
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  alloy_data:

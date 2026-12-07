@@ -1,0 +1,73 @@
+// Grafana Alloy: collect container logs and ship them to Grafana Cloud Loki.
+//
+// UNVERIFIED END TO END — written without Grafana Cloud credentials, so the
+// pipeline has never actually run. Treat the first `docker compose ... up` as
+// the real test and expect to adjust.
+//
+// Credentials come from the environment (see observability/README.md):
+//   GRAFANA_LOKI_URL   https://logs-prod-XXX.grafana.net/loki/api/v1/push
+//   GRAFANA_LOKI_USER  the numeric stack/user id
+//   GRAFANA_CLOUD_TOKEN  an access policy token with logs:write
+
+discovery.docker "containers" {
+	host             = "unix:///var/run/docker.sock"
+	refresh_interval = "15s"
+}
+
+// Container names arrive as "/financial-analyst-backend-1"; strip the slash so
+// the label reads the way it does in `docker compose ps`.
+discovery.relabel "containers" {
+	targets = discovery.docker.containers.targets
+
+	rule {
+		source_labels = ["__meta_docker_container_name"]
+		regex         = "/(.*)"
+		target_label  = "container"
+	}
+
+	rule {
+		target_label = "app"
+		replacement  = "financier"
+	}
+}
+
+loki.source.docker "containers" {
+	host       = "unix:///var/run/docker.sock"
+	targets    = discovery.relabel.containers.output
+	labels     = {}
+	forward_to = [loki.process.structured.receiver]
+}
+
+// The backend, worker, and agent all emit JSON with the same field names
+// (timestamp/level/logger/event — see backend/app/core/logging.py). Promote
+// `level` to a label so you can filter by it; leave everything else in the
+// line, since high-cardinality labels are what make Loki expensive.
+//
+// Caddy and Postgres log plain text, so the json stage no-ops for them and
+// their lines pass through unchanged.
+loki.process "structured" {
+	stage.json {
+		expressions = {
+			level = "level",
+		}
+	}
+
+	stage.labels {
+		values = {
+			level = "",
+		}
+	}
+
+	forward_to = [loki.write.grafana_cloud.receiver]
+}
+
+loki.write "grafana_cloud" {
+	endpoint {
+		url = sys.env("GRAFANA_LOKI_URL")
+
+		basic_auth {
+			username = sys.env("GRAFANA_LOKI_USER")
+			password = sys.env("GRAFANA_CLOUD_TOKEN")
+		}
+	}
+}
