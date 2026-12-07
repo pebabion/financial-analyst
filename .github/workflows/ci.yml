@@ -1,5 +1,9 @@
 name: CI
 
+# Every Linux job runs on GitHub-hosted runners, in parallel. The repo is
+# public, so standard hosted runners cost nothing. (A single self-hosted
+# runner on the prod box ran jobs one at a time: ~8 min of work took ~20.)
+
 on:
   workflow_call:
   workflow_dispatch:
@@ -13,7 +17,7 @@ concurrency:
 jobs:
   changes:
     name: Detect changes
-    runs-on: [self-hosted, financier]
+    runs-on: ubuntu-24.04
     outputs:
       ios: ${{ steps.filter.outputs.ios }}
     steps:
@@ -40,7 +44,7 @@ jobs:
 
   frontend-lint:
     name: Frontend Lint
-    runs-on: [self-hosted, financier]
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: frontend
@@ -60,7 +64,7 @@ jobs:
 
   frontend-test:
     name: Frontend Test
-    runs-on: [self-hosted, financier]
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: frontend
@@ -86,7 +90,7 @@ jobs:
 
   frontend-build:
     name: Frontend Build
-    runs-on: [self-hosted, financier]
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: frontend
@@ -112,7 +116,7 @@ jobs:
 
   frontend-storybook:
     name: Frontend Storybook
-    runs-on: [self-hosted, financier]
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: frontend
@@ -131,7 +135,7 @@ jobs:
 
   frontend-typecheck:
     name: Frontend Typecheck
-    runs-on: [self-hosted, financier]
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: frontend
@@ -150,7 +154,7 @@ jobs:
 
   agent-lint:
     name: Agent Lint
-    runs-on: [self-hosted, financier]
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: agent
@@ -165,7 +169,7 @@ jobs:
 
   agent-test:
     name: Agent Test
-    runs-on: [self-hosted, financier]
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: agent
@@ -199,7 +203,7 @@ jobs:
 
   agent-platform-e2e:
     name: Agent Platform E2E
-    runs-on: [self-hosted, financier]
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: agent
@@ -241,9 +245,9 @@ jobs:
   ios:
     name: iOS (FinancierKit)
     needs: changes
-    # Stays on GitHub-hosted macOS (a Linux self-hosted runner can't run
-    # `swift test`), but only when iOS-relevant code changed — or on a manual
-    # run, so it can always be exercised on demand.
+    # macOS is the slowest runner to start and the costliest if the repo ever
+    # goes private, so run only when iOS-relevant code changed — or on a
+    # manual run, so it can always be exercised on demand.
     if: needs.changes.outputs.ios == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: macos-15
     steps:
@@ -266,7 +270,7 @@ jobs:
 
   backend-lint:
     name: Backend Lint
-    runs-on: [self-hosted, financier]
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: backend
@@ -281,7 +285,7 @@ jobs:
 
   backend-test:
     name: Backend Test
-    runs-on: [self-hosted, financier]
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: backend
@@ -321,7 +325,7 @@ jobs:
 
   patch-coverage:
     name: Patch Coverage
-    runs-on: [self-hosted, financier]
+    runs-on: ubuntu-24.04
     needs: [backend-test, frontend-test]
     if: github.event_name == 'pull_request'
     steps:

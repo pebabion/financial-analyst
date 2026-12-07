@@ -12,7 +12,7 @@ concurrency:
 jobs:
   e2e:
     name: Playwright E2E
-    runs-on: [self-hosted, financier]
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
 
     services:
@@ -67,9 +67,9 @@ jobs:
       - name: Seed E2E data
         run: cd backend && python scripts/seed_e2e.py
 
-      # The runner is shared and long-lived. A backend left by an earlier run
-      # keeps port 8000 and answers the health check with old code, so stop it
-      # first, and fail unless the backend this run started is the one serving.
+      # Fail unless the backend this run started is the one serving. (On the
+      # old long-lived self-hosted runner, a backend left by an earlier run
+      # kept port 8000 and answered with old code; the pkill guards reruns.)
       - name: Start backend
         run: |
           pkill -f "uvicorn app.main:app --host 0.0.0.0 --port 8000" || true
@@ -101,10 +101,8 @@ jobs:
       - name: Build frontend
         run: cd frontend && pnpm build
 
-      # System libs (--with-deps) are installed once on the self-hosted host
-      # (they need root); the per-run browser download needs no privileges.
       - name: Install Playwright browsers
-        run: cd frontend && pnpm exec playwright install chromium
+        run: cd frontend && pnpm exec playwright install --with-deps chromium
 
       - name: Run E2E tests
         run: cd frontend && pnpm exec playwright test
