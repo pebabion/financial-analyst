@@ -6,10 +6,11 @@ required, while each side was tested only against its own fixtures. These
 tests run the two together. Plaid is mocked at its API boundary only, with the
 shapes Plaid actually returns (floats in currency units, nullable balances).
 
-Transactions join this seam with the Plaid sync PR.
+Transactions come from the real /transactions/sync path and are read back
+through the real transactions endpoint.
 """
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -17,6 +18,7 @@ import pytest
 from cryptography.fernet import Fernet
 
 import app.services.plaid_link as plaid_link
+import app.services.plaid_sync as plaid_sync
 from app.core.config import settings
 
 
@@ -67,7 +69,11 @@ def plaid(monkeypatch, auth_claims, user_factory):
             _account("p_loan", "Loan", "loan", "student", None, None, None),
         ],
     )
+    client.transactions_sync.return_value = SimpleNamespace(
+        added=[], modified=[], removed=[], accounts=[], next_cursor="cursor-0", has_more=False
+    )
     monkeypatch.setattr(plaid_link, "plaid_client", lambda environment: client)
+    monkeypatch.setattr(plaid_sync, "plaid_client", lambda environment: client)
     return client
 
 
@@ -116,3 +122,54 @@ class TestPlaidExchangeThenGet:
         assert [c["id"] for c in connections] == [linked["id"]]
         assert connections[0]["state"] == "active"
         assert connections[0]["recovery_action"] is None
+
+
+def _plaid_txn(transaction_id, account_id, amount, *, pending=False, name="Grocer"):
+    return SimpleNamespace(
+        transaction_id=transaction_id,
+        account_id=account_id,
+        amount=amount,
+        date=date(2026, 12, 2),
+        name=name,
+        merchant_name=None,
+        pending=pending,
+    )
+
+
+class TestPlaidSyncThenGet:
+    def test_transactions_serve_what_sync_wrote(self, client, plaid):
+        # Exchange runs the first sync in the background with this page.
+        plaid.transactions_sync.return_value = SimpleNamespace(
+            added=[
+                _plaid_txn("t_grocer", "p_chk", 54.32),
+                _plaid_txn("t_salary", "p_chk", -3000.0, name="Payroll"),
+                _plaid_txn("t_card", "p_card", 19.99, pending=True, name="Streaming"),
+            ],
+            modified=[],
+            removed=[],
+            accounts=[],
+            next_cursor="c1",
+            has_more=False,
+        )
+        client.post("/api/plaid/link-token")
+        assert (
+            client.post(
+                "/api/plaid/exchange",
+                json={"link_token": "link-seam", "public_token": "public-seam"},
+            ).status_code
+            == 201
+        )
+
+        accounts = {a["name"]: a["id"] for a in client.get("/api/banking/accounts").json()}
+        checking = client.get(f"/api/banking/accounts/{accounts['Checking']}/transactions")
+        assert checking.status_code == 200
+        by_id = {t["id"]: t for t in checking.json()}
+        assert set(by_id) == {"t_grocer", "t_salary"}
+        assert float(by_id["t_grocer"]["amount"]) == -54.32
+        assert float(by_id["t_salary"]["amount"]) == 3000.0
+        assert by_id["t_grocer"]["date"] == "2026-12-02"
+        assert by_id["t_grocer"]["category"] is None
+        assert by_id["t_grocer"]["details"] is None
+
+        card = client.get(f"/api/banking/accounts/{accounts['Card']}/transactions").json()
+        assert [(t["id"], t["status"]) for t in card] == [("t_card", "pending")]

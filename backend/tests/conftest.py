@@ -17,6 +17,9 @@ from app.models.user import User
 
 TEST_USER_ID = "user_test123"
 
+# Plaid fixtures live in their own module; importing them here shares them.
+from tests.plaid_fixtures import plaid_mock, plaid_settings, pro  # noqa: E402, F401
+
 # Use DATABASE_URL from env (CI), or fall back to local pgserver's .db_url
 _db_url_file = os.path.join(os.path.dirname(__file__), "..", "..", ".db_url")
 if os.environ.get("DATABASE_URL"):
@@ -72,12 +75,20 @@ def auth_claims() -> dict:
 
 
 @pytest.fixture
-def client(db: Session, auth_claims: dict) -> TestClient:
+def client(db: Session, auth_claims: dict, monkeypatch) -> TestClient:
     def _override_db():
         try:
             yield db
         finally:
             pass
+
+    # Background work (Plaid sync, webhooks) opens its own sessions; point
+    # them at the test database, not the app's.
+    import app.api.plaid as plaid_api
+    import app.services.plaid_sync as plaid_sync
+
+    monkeypatch.setattr(plaid_sync, "SessionLocal", TestSession)
+    monkeypatch.setattr(plaid_api, "SessionLocal", TestSession)
 
     app.dependency_overrides[get_db] = _override_db
     app.dependency_overrides[ensure_user_synced] = lambda: TEST_USER_ID
