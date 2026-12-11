@@ -30,6 +30,14 @@ class ScriptedChatModel(BaseChatModel):
         return self
 
 
+@pytest.fixture(autouse=True)
+def scripted_title_model(monkeypatch):
+    """No test here reaches the real title model (see test_title.py for it)."""
+    model = ScriptedChatModel(responses=[AIMessage(content="Scripted title")])
+    monkeypatch.setattr(graph_module, "build_title_model", lambda: model)
+    return model
+
+
 def build_sql_placeholder():
     """A stand-in SQL tool with the real tool's name — lets the tool-surface
     test assemble the graph without a database."""
@@ -108,6 +116,8 @@ class TestMakeGraph:
         assert not any("Secret" in m.content for m in tool_messages)
         assert result["messages"][-1].content == "Just one coffee."
         assert model.calls == 2
+        # The title middleware is wired in: the thread is named on its first turn.
+        assert result["title"] == "Scripted title"
 
     def test_refuses_to_build_without_auth_context(self):
         with pytest.raises(ValueError, match="authenticated user"):

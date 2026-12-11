@@ -77,9 +77,19 @@ export function titleFromText(text: string): string {
   return title.length > 60 ? `${title.slice(0, 59)}…` : title
 }
 
-/** Human-readable title for a thread: its first user message, truncated. */
-export function threadTitle(thread: Thread): string {
-  const messages = (thread.values as { messages?: Message[] } | null)?.messages ?? []
-  const first = messages.find((m) => m.type === "human")
+/**
+ * Human-readable title. The agent writes `title` into thread state during the
+ * first turn (`agent/agent_graph/title.py`); until it lands, and for threads
+ * older than that feature, fall back to the first user message, truncated.
+ */
+export function conversationTitle(values: unknown): string {
+  const { title, messages } = (values ?? {}) as { title?: unknown; messages?: Message[] }
+  if (typeof title === "string" && title.trim()) return titleFromText(title)
+  const first = (messages ?? []).find((m) => m.type === "human")
   return titleFromText(first ? messageText(first) : "")
+}
+
+/** Human-readable title for a thread in the list. */
+export function threadTitle(thread: Thread): string {
+  return conversationTitle(thread.values)
 }

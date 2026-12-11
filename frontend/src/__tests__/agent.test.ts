@@ -107,6 +107,27 @@ describe("threadTitle", () => {
     expect(threadTitle(t).endsWith("…")).toBe(true)
   })
 
+  it("prefers the agent's generated title over the first message", () => {
+    const t = {
+      thread_id: "t",
+      values: {
+        title: "June spending",
+        messages: [{ type: "human", content: "how much in june" }],
+      },
+      metadata: {},
+    } as unknown as Thread
+    expect(threadTitle(t)).toBe("June spending")
+  })
+
+  it("ignores a blank generated title", () => {
+    const t = {
+      thread_id: "t",
+      values: { title: "  ", messages: [{ type: "human", content: "how much in june" }] },
+      metadata: {},
+    } as unknown as Thread
+    expect(threadTitle(t)).toBe("how much in june")
+  })
+
   it("falls back when the thread has no messages", () => {
     expect(threadTitle({ thread_id: "t", values: null, metadata: {} } as unknown as Thread)).toBe(
       "New conversation",

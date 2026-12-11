@@ -143,6 +143,10 @@ class TestGraphIntegration:
             ]
         )
         monkeypatch.setattr(graph_module, "build_model", lambda: model)
+        title_model = ScriptedChatModel(
+            responses=[AIMessage(content="A title", response_metadata={"model_name": "titler"})]
+        )
+        monkeypatch.setattr(graph_module, "build_title_model", lambda: title_model)
 
         agent = graph_module.make_graph(_config())
         await agent.ainvoke(
@@ -150,7 +154,12 @@ class TestGraphIntegration:
             config={"metadata": {"thread_id": "t-int", "owner": TEST_USER_ID}},
         )
 
-        (row,) = _rows(db)
+        # The first turn makes two calls, and both are billed to the thread:
+        # the answer and the thread title (agent_graph.title).
+        rows = _rows(db)
+        assert len(rows) == 2
+        assert {r["thread_id"] for r in rows} == {"t-int"}
+        (row,) = [r for r in rows if r["total_tokens"] == 1540]
         assert row["thread_id"] == "t-int"
         assert row["user_id"] == TEST_USER_ID
         assert row["total_tokens"] == 1540
