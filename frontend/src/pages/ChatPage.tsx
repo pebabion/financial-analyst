@@ -24,6 +24,7 @@ import ReactMarkdown from "react-markdown"
 import { Link, useSearchParams } from "react-router-dom"
 import remarkGfm from "remark-gfm"
 import { ChartBlock } from "@/components/chat/ChartBlock"
+import { HomeSnapshot } from "@/components/chat/HomeSnapshot"
 import {
   type Step,
   StepsTimeline,
@@ -49,6 +50,7 @@ import {
   titleFromText,
 } from "@/lib/agent"
 import { cn } from "@/lib/utils"
+import type { Account, Balance } from "@/types/banking"
 
 const SUGGESTIONS: { text: string; icon: LucideIcon }[] = [
   { text: "How much did I spend last month?", icon: Receipt },
@@ -189,7 +191,9 @@ export function ChatPage() {
     loading: accountsLoading,
     error: accountsError,
     refetch: refetchAccounts,
-  } = useApi<{ id: string }[]>(isPro ? "/banking/accounts" : null)
+  } = useApi<Account[]>(isPro ? "/banking/accounts" : null)
+  // Only for the home snapshot; the chat works without it.
+  const { data: balances } = useApi<Balance[]>(isPro ? "/banking/balances" : null)
   const accountsLoaded = isPro && !accountsLoading && accounts !== null
   const hasAccounts = (accounts?.length ?? 0) > 0
   const canStartRun = entitlementsLoaded && isPro && accountsLoaded && hasAccounts
@@ -288,7 +292,7 @@ export function ChatPage() {
 
   const composer = (
     <form
-      className="rounded-2xl border border-input bg-card shadow-raised transition-[box-shadow,border-color] motion-fast focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/40"
+      className="rounded-3xl border border-input bg-card shadow-raised transition-[box-shadow,border-color] motion-fast focus-within:border-ring/70 focus-within:ring-4 focus-within:ring-ring/15"
       onSubmit={(e) => {
         e.preventDefault()
         send(input)
@@ -309,11 +313,17 @@ export function ChatPage() {
         // otherwise the box grows with the message up to max-h-60.
         rows={2}
         aria-label="Message"
-        className="block max-h-60 min-h-[3.25rem] w-full field-sizing-content resize-none bg-transparent px-4 pt-3.5 type-body-lg outline-none placeholder:text-muted-foreground"
+        className="block max-h-60 min-h-[3.25rem] w-full field-sizing-content resize-none bg-transparent px-5 pt-4 type-body-lg outline-none placeholder:text-muted-foreground"
       />
       {/* There used to be an "Add attachment" button here wired to nothing. A
        * control that does nothing is worse than no control. */}
-      <div className="flex items-center justify-end px-3 pb-2.5">
+      <div className="flex items-center justify-between gap-3 py-2.5 pr-3 pl-5">
+        {/* Hidden on touch, where Enter inserts a newline. */}
+        <span className="hidden type-caption md:block">
+          <kbd className="font-sans">Enter</kbd> to send ·{" "}
+          <kbd className="font-sans">Shift + Enter</kbd> for a new line
+        </span>
+        <span className="md:hidden" />
         <Button
           type="submit"
           size="icon"
@@ -325,15 +335,6 @@ export function ChatPage() {
         </Button>
       </div>
     </form>
-  )
-
-  // Outside the box: inside it, the hint sat where typed text goes and read as
-  // content. Hidden on touch, where Enter inserts a newline.
-  const composerHint = (
-    <p className="mt-2 hidden text-center type-caption md:block">
-      <kbd className="font-sans">Enter</kbd> to send ·{" "}
-      <kbd className="font-sans">Shift + Enter</kbd> for a new line
-    </p>
   )
 
   // History is always readable for authenticated owners. Only the composer is
@@ -398,43 +399,57 @@ export function ChatPage() {
 
   if (!hasThread) {
     return (
-      <div className="flex h-full min-h-0 flex-col">
+      <div className="relative flex h-full min-h-0 flex-col">
         {rail}
-        <div className="enter-fade flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-4 py-8">
-          <div className="w-full max-w-2xl">
-            <h1 className="type-headline">
-              {greeting}, {firstName}
-            </h1>
-            {accessLoading ? (
-              <Skeleton className="mt-2 h-6 w-72 max-w-full" data-testid="chat-intro-loading" />
-            ) : (
-              <p className="mt-1.5 type-body-lg text-muted-foreground">
-                {canStartRun
-                  ? "Ask anything about your accounts, spending, or what's safe to spend."
-                  : "Your previous conversations are still available."}
-              </p>
-            )}
-            <div className="mt-6">
-              {composerOrGate}
-              {runGate === null && composerHint}
+        {/* One soft wash of the accent behind the greeting. It gives the first
+         * screen a light source without putting a coloured surface next to a
+         * figure, and it is decoration only: nothing depends on seeing it. */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 top-0 h-[28rem] bg-[radial-gradient(60%_100%_at_50%_0%,var(--brand)_0%,transparent_70%)] opacity-[0.07] dark:opacity-[0.11]"
+        />
+        <div className="enter-fade relative flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-4 py-10">
+          {/* my-auto, not justify-center: a centred column taller than the
+           * viewport would have its top cut off above the scroll origin. */}
+          <div className="my-auto w-full max-w-2xl">
+            <div className="text-center">
+              <h1 className="type-display text-balance font-[560]">
+                {greeting}, {firstName}
+              </h1>
+              {accessLoading ? (
+                <Skeleton
+                  className="mx-auto mt-3 h-6 w-72 max-w-full"
+                  data-testid="chat-intro-loading"
+                />
+              ) : (
+                <p className="mt-2.5 type-body-lg text-muted-foreground">
+                  {canStartRun
+                    ? "Ask anything about your accounts, spending, or what's safe to spend."
+                    : "Your previous conversations are still available."}
+                </p>
+              )}
             </div>
+            <div className="mt-8">{composerOrGate}</div>
             {canStartRun && (
-              <div className="mt-4 grid gap-2 sm:grid-cols-2">
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
                 {SUGGESTIONS.map(({ text, icon: Icon }) => (
                   <button
                     key={text}
                     type="button"
                     onClick={() => send(text)}
-                    className="group flex items-center gap-3 rounded-xl border bg-card px-3.5 py-3 text-left type-body shadow-card outline-none transition-[border-color,box-shadow] motion-fast hover:border-ring/50 hover:shadow-raised focus-visible:ring-2 focus-visible:ring-ring"
+                    className="group flex items-center gap-2 rounded-full border bg-card/60 px-3.5 py-2 type-body text-muted-foreground outline-none transition-colors motion-fast hover:border-ring/50 hover:bg-card hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <Icon
                       aria-hidden
-                      className="size-4 shrink-0 text-muted-foreground transition-colors motion-fast group-hover:text-primary"
+                      className="size-3.5 shrink-0 transition-colors motion-fast group-hover:text-primary"
                     />
                     {text}
                   </button>
                 ))}
               </div>
+            )}
+            {canStartRun && accounts && balances && (
+              <HomeSnapshot accounts={accounts} balances={balances} className="mt-10" />
             )}
           </div>
         </div>
@@ -507,10 +522,7 @@ export function ChatPage() {
         </div>
       </div>
       <div className="shrink-0 bg-gradient-to-t from-background via-background to-transparent px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6">
-        <div className="mx-auto w-full max-w-3xl">
-          {composerOrGate}
-          {runGate === null && composerHint}
-        </div>
+        <div className="mx-auto w-full max-w-3xl">{composerOrGate}</div>
       </div>
     </div>
   )

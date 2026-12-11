@@ -16,23 +16,24 @@
   --duration-base: 200ms;
   --duration-slow: 320ms;
 
-  /* ── Brand ramp — deep green, the Financier identity ────────────────────
-   * Hue 158 (pine), deliberately lower-chroma than the gain/loss hues below.
-   * The brand is spent on *fill and stroke* (nav selection, primary buttons,
-   * focus rings, the mark); gains and losses are spent on *numerals*. Those
-   * two jobs never share a surface, which is what keeps a green brand from
-   * being read as "this figure went up". */
-  --brand-50: oklch(0.97 0.018 158);
-  --brand-100: oklch(0.938 0.038 158);
-  --brand-200: oklch(0.88 0.062 158);
-  --brand-300: oklch(0.795 0.085 158);
-  --brand-400: oklch(0.7 0.1 158);
-  --brand-500: oklch(0.61 0.103 158);
-  --brand-600: oklch(0.52 0.098 158);
-  --brand-700: oklch(0.425 0.085 158);
-  --brand-800: oklch(0.34 0.068 158);
-  --brand-900: oklch(0.272 0.052 158);
-  --brand-950: oklch(0.196 0.038 158);
+  /* ── Brand ramp — emerald, the Financier identity ───────────────────────
+   * Hue 158 at full chroma. The earlier ramp was the same hue held under 0.1
+   * chroma ("pine"), which on a dark canvas read as murky rather than calm.
+   * The brand is spent on *action*: primary buttons, send, focus rings, links,
+   * the mark. Selection is a neutral wash, and gains and losses colour
+   * *numerals* — so the accent never sits on a surface next to a figure, which
+   * is what keeps a green brand from being read as "this went up". */
+  --brand-50: oklch(0.975 0.02 158);
+  --brand-100: oklch(0.95 0.045 158);
+  --brand-200: oklch(0.905 0.08 158);
+  --brand-300: oklch(0.85 0.12 158);
+  --brand-400: oklch(0.79 0.15 158);
+  --brand-500: oklch(0.7 0.16 158);
+  --brand-600: oklch(0.6 0.15 158);
+  --brand-700: oklch(0.515 0.132 158);
+  --brand-800: oklch(0.41 0.1 158);
+  --brand-900: oklch(0.3 0.07 158);
+  --brand-950: oklch(0.2 0.045 158);
 
   /* Finance hue primitives (gain / loss / caution), OKLCH.
    * Gain sits at hue 145 with markedly higher chroma than the brand ramp so
