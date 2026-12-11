@@ -7,11 +7,12 @@ export function formatCurrency(value: string | number) {
   return currencyFormatter.format(Number(value))
 }
 
+/** Calendar date for prose and lists: "Aug 13, 2026" — never a locale numeric date. */
 export function formatDate(iso: string | null) {
   if (!iso) return "—"
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
-  return d.toLocaleDateString()
+  return dayMonthYearFormatter.format(d)
 }
 
 const dayMonthFormatter = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" })
@@ -40,9 +41,22 @@ export function formatLedgerDate(iso: string | null, now: Date = new Date()) {
     : dayMonthYearFormatter.format(d)
 }
 
-export function formatDateTime(iso: string | null) {
+const timeFormatter = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" })
+
+/**
+ * How long ago something happened, in the words a person would use: "just now",
+ * "12 min ago", "3 hr ago", "yesterday at 4:10 PM", then a plain date. A balance
+ * stamped "12/11/2026, 7:53:12 AM" makes the reader do the subtraction; the
+ * question they have is only "is this fresh?".
+ */
+export function formatRelativeTime(iso: string | null, now: Date = new Date()) {
   if (!iso) return "—"
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
-  return d.toLocaleString()
+  const minutes = Math.floor((now.getTime() - d.getTime()) / 60_000)
+  if (minutes < 1) return "just now"
+  if (minutes < 60) return `${minutes} min ago`
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} hr ago`
+  if (minutes < 48 * 60) return `yesterday at ${timeFormatter.format(d)}`
+  return formatLedgerDate(iso, now)
 }

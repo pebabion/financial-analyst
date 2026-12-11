@@ -1,6 +1,8 @@
+import { Wallet } from "lucide-react"
 import { useMemo } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { AccountList, formatAccountType } from "@/components/accounts/AccountList"
+import { EmptyState } from "@/components/EmptyState"
 import { ErrorState } from "@/components/ErrorState"
 import { InstitutionLogo } from "@/components/InstitutionLogo"
 import { Page, PageHeader, PageScroll } from "@/components/Page"
@@ -9,15 +11,43 @@ import { TransactionList } from "@/components/TransactionList"
 import { UpgradePrompt } from "@/components/UpgradePrompt"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { StatCard } from "@/components/ui/stat-card"
 import { useApi } from "@/hooks/useApi"
 import { useEntitlements } from "@/hooks/useEntitlements"
 import { usePageTitle } from "@/hooks/usePageTitle"
-import { formatCurrency, formatDateTime } from "@/lib/formatters"
+import { formatCurrency, formatRelativeTime } from "@/lib/formatters"
+import { cn } from "@/lib/utils"
 import type { Account, Balance, Transaction } from "@/types/banking"
 
-function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? "" : "s"}`
+interface Figure {
+  label: string
+  value: string
+}
+
+/**
+ * The balances worth showing for one account, in the words a person uses.
+ *
+ * The lead figure is the one the account is *about*: what you can spend from a
+ * bank account, what you owe on a card, what an investment is worth. "Ledger" is
+ * the bank's word; on screen it is the current balance. A card's debt is shown
+ * as a magnitude under a label that already says "owed".
+ */
+function accountFigures(account: Account, balance?: Balance): Figure[] {
+  if (!balance) return []
+  const money = (v: string | null) => (v == null ? null : formatCurrency(v))
+  const owed = balance.ledger == null ? null : formatCurrency(Math.abs(Number(balance.ledger)))
+  const pairs: [string, string | null][] =
+    account.type === "credit"
+      ? [
+          ["Balance owed", owed],
+          ["Available credit", money(balance.available)],
+        ]
+      : account.type === "investment"
+        ? [["Value", money(balance.ledger ?? balance.available)]]
+        : [
+            ["Available", money(balance.available)],
+            ["Current balance", money(balance.ledger)],
+          ]
+  return pairs.flatMap(([label, value]) => (value == null ? [] : [{ label, value }]))
 }
 
 export function AccountsPage() {
@@ -53,30 +83,10 @@ export function AccountsPage() {
     selectedAccountId ? `/banking/accounts/${selectedAccountId}/transactions` : null,
   )
 
+  const figures = selectedAccount ? accountFigures(selectedAccount, selectedBalance) : []
+
   // Tab title tracks the open account, so multiple tabs are tellable apart.
   usePageTitle(selectedAccount ? selectedAccount.name : "Accounts")
-
-  // Honest split: cash you hold vs. what you owe on cards. Only sum what we
-  // have. `owed` is kept positive — it's a magnitude, and a minus sign in front
-  // of a debt reads as a double negative.
-  const totals = useMemo(() => {
-    let cash = 0
-    let cashCount = 0
-    let owed = 0
-    let cardCount = 0
-    for (const account of accounts ?? []) {
-      const bal = balances[account.id]
-      if (account.type === "credit") {
-        cardCount++
-        if (bal?.ledger != null) owed += Math.abs(Number(bal.ledger))
-      } else {
-        cashCount++
-        const v = bal?.available ?? bal?.ledger
-        if (v != null) cash += Number(v)
-      }
-    }
-    return { cash, cashCount, owed, cardCount, net: cash - owed }
-  }, [accounts, balances])
 
   const rail = (
     <RailSection>
@@ -112,15 +122,9 @@ export function AccountsPage() {
         {rail}
         <PageHeader title="Accounts" />
         <PageScroll>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {["s1", "s2", "s3"].map((s) => (
-              <div key={s} className="rounded-xl border bg-card p-5 shadow-card">
-                <Skeleton className="h-3 w-16" />
-                <Skeleton className="mt-3 h-9 w-32" />
-              </div>
-            ))}
-          </div>
-          <div className="mt-8 flex flex-col gap-3 rounded-xl border bg-card p-4 shadow-card">
+          <Skeleton className="h-3 w-20" />
+          <Skeleton className="mt-3 h-10 w-56" />
+          <div className="mt-10 flex flex-col gap-4 rounded-xl border bg-card p-4 shadow-card">
             {["r1", "r2", "r3", "r4"].map((r) => (
               <div key={r} className="flex items-center gap-4">
                 <Skeleton className="h-4 w-20" />
@@ -139,15 +143,17 @@ export function AccountsPage() {
       <Page>
         {rail}
         <PageHeader title="Accounts" />
-        <PageScroll width="prose">
-          <div className="flex flex-col items-center gap-4 rounded-xl border border-dashed py-16 text-center">
-            <p className="max-w-sm type-body-lg text-muted-foreground">
-              No accounts yet. Connect a bank to start tracking balances and transactions.
-            </p>
-            <Button nativeButton={false} render={<Link to="/settings/connections" />}>
-              Connect a bank
-            </Button>
-          </div>
+        <PageScroll width="prose" className="flex min-h-full items-center justify-center">
+          <EmptyState
+            icon={Wallet}
+            title="No accounts yet"
+            description="Connect a bank and its balances and transactions show up here."
+            action={
+              <Button nativeButton={false} render={<Link to="/settings/connections" />}>
+                Connect a bank
+              </Button>
+            }
+          />
         </PageScroll>
       </Page>
     )
@@ -175,26 +181,6 @@ export function AccountsPage() {
                 .join(" · ")
             : undefined
         }
-        meta={
-          selectedBalance && (
-            <dl className="flex flex-wrap gap-x-8 gap-y-1">
-              {selectedBalance.available != null && (
-                <div>
-                  <dt className="type-eyebrow">Available</dt>
-                  <dd className="numeric type-heading">
-                    {formatCurrency(selectedBalance.available)}
-                  </dd>
-                </div>
-              )}
-              {selectedBalance.ledger != null && (
-                <div>
-                  <dt className="type-eyebrow">Ledger</dt>
-                  <dd className="numeric type-heading">{formatCurrency(selectedBalance.ledger)}</dd>
-                </div>
-              )}
-            </dl>
-          )
-        }
       />
 
       <PageScroll>
@@ -212,34 +198,26 @@ export function AccountsPage() {
             </div>
           )}
 
-          {(totals.cashCount > 0 || totals.cardCount > 0) && (
-            <section>
-              <h2 className="type-eyebrow">All accounts</h2>
-              <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {totals.cashCount > 0 && (
-                  <StatCard
-                    label="Cash"
-                    value={formatCurrency(totals.cash)}
-                    hint={plural(totals.cashCount, "account")}
-                  />
-                )}
-                {totals.cardCount > 0 && (
-                  <StatCard
-                    label="Owed on cards"
-                    value={formatCurrency(totals.owed)}
-                    hint={plural(totals.cardCount, "card")}
-                  />
-                )}
-                {totals.cashCount > 0 && totals.cardCount > 0 && (
-                  <StatCard
-                    label="Net"
-                    value={formatCurrency(totals.net)}
-                    hint="Cash minus card balances"
-                    tone={totals.net < 0 ? "negative" : "default"}
-                  />
-                )}
-              </div>
-            </section>
+          {/* The account's own figures lead its page. The first is the one the
+              account is about; the rest qualify it. */}
+          {figures.length > 0 && (
+            <dl className="flex flex-wrap items-end gap-x-12 gap-y-4">
+              {figures.map((figure, i) => (
+                <div key={figure.label}>
+                  <dt className="type-eyebrow">{figure.label}</dt>
+                  <dd
+                    className={cn(
+                      "numeric",
+                      i === 0
+                        ? "mt-1 type-display"
+                        : "mt-1 pb-1 type-heading text-muted-foreground",
+                    )}
+                  >
+                    {figure.value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
           )}
 
           {selectedAccount && (
@@ -247,8 +225,8 @@ export function AccountsPage() {
               <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
                 <h2 className="type-eyebrow">Transactions</h2>
                 {selectedBalance && (
-                  <span className="type-caption">
-                    Balance updated {formatDateTime(selectedBalance.updated_at)}
+                  <span className="type-caption" title={selectedBalance.updated_at}>
+                    Updated {formatRelativeTime(selectedBalance.updated_at)}
                   </span>
                 )}
               </div>

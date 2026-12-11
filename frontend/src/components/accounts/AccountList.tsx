@@ -40,6 +40,84 @@ export function primaryBalance(account: Account, balance?: Balance): string | nu
   return raw == null ? null : formatCurrency(raw)
 }
 
+export interface PortfolioTotals {
+  cash: number
+  cashCount: number
+  invested: number
+  investedCount: number
+  owed: number
+  owedCount: number
+  net: number
+}
+
+/**
+ * What the linked accounts add up to, split the way the money actually differs:
+ * cash you can spend, investments you can't spend today, and what you owe.
+ * Brokerage balances used to be summed into "Cash", which overstated spendable
+ * money by the whole portfolio.
+ *
+ * Only known balances are summed. `owed` is kept positive — it is a magnitude,
+ * and a minus sign in front of a debt reads as a double negative. Credit covers
+ * cards and loans alike (the backend maps both to `credit`). Exported for tests.
+ */
+export function portfolioTotals(
+  accounts: Account[],
+  balances: Record<string, Balance> = {},
+): PortfolioTotals {
+  const t = { cash: 0, cashCount: 0, invested: 0, investedCount: 0, owed: 0, owedCount: 0 }
+  for (const account of accounts) {
+    const bal = balances[account.id]
+    if (account.type === "credit") {
+      t.owedCount++
+      if (bal?.ledger != null) t.owed += Math.abs(Number(bal.ledger))
+    } else if (account.type === "investment") {
+      t.investedCount++
+      const v = bal?.ledger ?? bal?.available
+      if (v != null) t.invested += Number(v)
+    } else {
+      t.cashCount++
+      const v = bal?.available ?? bal?.ledger
+      if (v != null) t.cash += Number(v)
+    }
+  }
+  return { ...t, net: t.cash + t.invested - t.owed }
+}
+
+function SummaryRow({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <dt className="type-caption">{label}</dt>
+      <dd className="numeric type-body">{formatCurrency(value)}</dd>
+    </div>
+  )
+}
+
+/**
+ * The total of the list, kept with the list. These figures used to sit in the
+ * main pane as three 40px tiles between an account's header and its own
+ * transactions — portfolio numbers in the middle of one account's page. The
+ * rail is where "all accounts" lives, so the sum of them lives here too.
+ */
+function PortfolioSummary({ totals }: { totals: PortfolioTotals }) {
+  return (
+    <section
+      aria-label="All accounts"
+      data-slot="portfolio-summary"
+      className="mx-1 mb-1 rounded-lg border border-sidebar-border bg-card p-3 shadow-card"
+    >
+      <div className="type-caption">Net worth</div>
+      <div className={cn("numeric type-title", totals.net < 0 && "text-negative")}>
+        {formatCurrency(totals.net)}
+      </div>
+      <dl className="mt-2 flex flex-col gap-1 border-sidebar-border border-t pt-2">
+        {totals.cashCount > 0 && <SummaryRow label="Cash" value={totals.cash} />}
+        {totals.investedCount > 0 && <SummaryRow label="Investments" value={totals.invested} />}
+        {totals.owedCount > 0 && <SummaryRow label="Owed" value={totals.owed} />}
+      </dl>
+    </section>
+  )
+}
+
 interface AccountListProps {
   accounts: Account[]
   balances?: Record<string, Balance>
@@ -88,12 +166,16 @@ export function AccountList({ accounts, balances, activeId, loading, onSelect }:
         <p className="px-2 py-1 type-caption">Your linked accounts will appear here.</p>
       )}
 
+      {/* Wait for balances: a net worth of $0.00 that jumps to the real figure a
+       * moment later is a wrong number, however briefly it shows. */}
+      {!loading && accounts.length > 0 && balances && Object.keys(balances).length > 0 && (
+        <PortfolioSummary totals={portfolioTotals(accounts, balances)} />
+      )}
+
       {!loading &&
         groupAccounts(accounts).map((group) => (
           <Fragment key={group.name}>
-            <h3 className="truncate px-2 pt-3 pb-1 type-caption first-of-type:pt-1">
-              {group.name}
-            </h3>
+            <h3 className="truncate px-2 pt-3 pb-1 type-caption">{group.name}</h3>
             <ul className="flex w-full min-w-0 flex-col gap-0.5">
               {group.accounts.map((account) => {
                 const active = account.id === activeId

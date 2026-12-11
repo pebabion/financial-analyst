@@ -1,7 +1,16 @@
 import { useAuth, useUser } from "@clerk/clerk-react"
 import type { Message, Thread } from "@langchain/langgraph-sdk"
 import { useStream } from "@langchain/langgraph-sdk/react"
-import { ArrowUp } from "lucide-react"
+import {
+  ArrowUp,
+  CalendarClock,
+  Landmark,
+  type LucideIcon,
+  Receipt,
+  TrendingUp,
+  TriangleAlert,
+  Wallet,
+} from "lucide-react"
 import {
   type ComponentProps,
   isValidElement,
@@ -23,6 +32,7 @@ import {
 } from "@/components/chat/StepsTimeline"
 import { TableCard } from "@/components/chat/TableCard"
 import { ThreadList } from "@/components/chat/ThreadList"
+import { EmptyState } from "@/components/EmptyState"
 import { RailSection } from "@/components/shell/rail-slot"
 import { UpgradePrompt } from "@/components/UpgradePrompt"
 import { Button } from "@/components/ui/button"
@@ -38,13 +48,26 @@ import {
   thinkingTexts,
   titleFromText,
 } from "@/lib/agent"
+import { cn } from "@/lib/utils"
 
-const SUGGESTIONS = [
-  "How much did I spend last month?",
-  "How has my net worth changed over time?",
-  "What's safe to spend before my next paycheck?",
-  "Summarize my account balances.",
+const SUGGESTIONS: { text: string; icon: LucideIcon }[] = [
+  { text: "How much did I spend last month?", icon: Receipt },
+  { text: "How has my net worth changed over time?", icon: TrendingUp },
+  { text: "What's safe to spend before my next paycheck?", icon: CalendarClock },
+  { text: "Summarize my account balances.", icon: Wallet },
 ]
+
+/**
+ * Typography for the assistant's markdown. Headings step *up* from the 16px
+ * body: h3 used to be set at 14px, so a section title inside an answer was
+ * smaller than the paragraph under it. Lists hang inside the measure and get
+ * the same line spacing as paragraphs.
+ */
+const PROSE =
+  "space-y-3 [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-2 [&_blockquote]:border-l-2 [&_blockquote]:pl-4 [&_blockquote]:text-muted-foreground [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-[0.875em] [&_h1]:mt-6 [&_h1]:type-heading [&_h2]:mt-6 [&_h2]:type-heading [&_h3]:mt-5 [&_h3]:font-semibold [&_hr]:my-5 [&_li]:pl-1 [&_ol]:list-decimal [&_ol]:space-y-1.5 [&_ol]:pl-5 [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5 [&_ul]:marker:text-muted-foreground [&>*:first-child]:mt-0"
+
+/** The surface a gate takes when it stands where the composer would be. */
+const GATE_PANEL = "rounded-2xl border bg-card shadow-card"
 
 const ERROR_REPLY = "Something went wrong answering that. Please try again."
 
@@ -319,7 +342,7 @@ export function ChatPage() {
   // before the plan/account decision is known.
   const runGate = accessLoading ? (
     <div
-      className="flex flex-col gap-3 rounded-xl border border-dashed px-6 py-8"
+      className={cn("flex flex-col gap-3 px-6 py-8", GATE_PANEL)}
       data-testid="chat-access-loading"
     >
       <Skeleton className="h-5 w-48" />
@@ -332,26 +355,29 @@ export function ChatPage() {
       description="Your conversation history stays available. Upgrade to ask new questions grounded in your accounts and transactions."
     />
   ) : accountsError ? (
-    <div className="flex flex-col items-center rounded-xl border border-dashed px-6 py-8 text-center">
-      <h3 className="type-heading">Couldn't verify your bank connection</h3>
-      <p className="mt-2 max-w-sm type-body text-muted-foreground">
-        Your history is still available. Try the account check again before asking a new question.
-      </p>
-      <Button variant="outline" className="mt-5" onClick={() => void refetchAccounts()}>
-        Try again
-      </Button>
-    </div>
+    <EmptyState
+      icon={TriangleAlert}
+      title="Couldn't verify your bank connection"
+      description="Your history is still available. Try the account check again before asking a new question."
+      action={
+        <Button variant="outline" onClick={() => void refetchAccounts()}>
+          Try again
+        </Button>
+      }
+      className={GATE_PANEL}
+    />
   ) : !hasAccounts ? (
-    <div className="flex flex-col items-center rounded-xl border border-dashed px-6 py-8 text-center">
-      <h3 className="type-heading">Connect a bank to ask a new question</h3>
-      <p className="mt-2 max-w-sm type-body text-muted-foreground">
-        Your conversation history stays available. The assistant needs financial data before it can
-        start another run.
-      </p>
-      <Button nativeButton={false} className="mt-5" render={<Link to="/settings/connections" />}>
-        Connect a bank
-      </Button>
-    </div>
+    <EmptyState
+      icon={Landmark}
+      title="Connect a bank to ask a new question"
+      description="Your conversation history stays available. The assistant needs financial data before it can start another run."
+      action={
+        <Button nativeButton={false} render={<Link to="/settings/connections" />}>
+          Connect a bank
+        </Button>
+      }
+      className={GATE_PANEL}
+    />
   ) : null
   const composerOrGate = runGate ?? composer
 
@@ -394,14 +420,18 @@ export function ChatPage() {
             </div>
             {canStartRun && (
               <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                {SUGGESTIONS.map((s) => (
+                {SUGGESTIONS.map(({ text, icon: Icon }) => (
                   <button
-                    key={s}
+                    key={text}
                     type="button"
-                    onClick={() => send(s)}
-                    className="rounded-xl border bg-card px-3.5 py-3 text-left type-body shadow-card outline-none transition-colors motion-fast hover:border-ring/40 hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
+                    onClick={() => send(text)}
+                    className="group flex items-center gap-3 rounded-xl border bg-card px-3.5 py-3 text-left type-body shadow-card outline-none transition-[border-color,box-shadow] motion-fast hover:border-ring/50 hover:shadow-raised focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    {s}
+                    <Icon
+                      aria-hidden
+                      className="size-4 shrink-0 text-muted-foreground transition-colors motion-fast group-hover:text-primary"
+                    />
+                    {text}
                   </button>
                 ))}
               </div>
@@ -441,7 +471,7 @@ export function ChatPage() {
                 className="type-body-lg motion-safe:fade-in motion-safe:animate-in motion-safe:duration-300"
               >
                 {stepsBefore !== undefined && <StepsTimeline steps={stepsBefore} />}
-                <div className="space-y-3 [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-2 [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:text-[0.9em] [&_h1]:type-heading [&_h2]:type-heading [&_h3]:type-label [&_li]:ml-5 [&_ol]:list-decimal [&_ol]:space-y-1 [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:space-y-1">
+                <div className={PROSE}>
                   <ReactMarkdown
                     remarkPlugins={[remarkGfm]}
                     components={{ table: TableCard, code: MarkdownCode, pre: MarkdownPre }}

@@ -66,7 +66,7 @@ export function AppSidebar({ railSlotRef }: { railSlotRef: Ref<HTMLDivElement> }
           className="flex items-center gap-2.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
         >
           <BrandMark className="size-6" />
-          <span className="type-label tracking-[-0.01em]">Financier</span>
+          <span className="font-semibold text-[0.9375rem] tracking-[-0.015em]">Financier</span>
         </NavLink>
       </SidebarHeader>
 
@@ -83,7 +83,9 @@ export function AppSidebar({ railSlotRef }: { railSlotRef: Ref<HTMLDivElement> }
         </SidebarMenu>
       </SidebarGroup>
 
-      <SidebarSeparator className="mx-3 my-2" />
+      {/* data-horizontal:w-auto — the base Separator sets its width under the same
+       * variant, so a bare w-auto loses and the line overhangs the rail. */}
+      <SidebarSeparator className="mx-3 my-2 data-horizontal:w-auto" />
 
       {/* Contextual: threads under Chat, accounts under Accounts, sections
        * under Settings. Scrolls on its own so the footer stays put. */}
