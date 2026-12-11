@@ -31,30 +31,34 @@ index.css       → imports the above, then @theme bridges semantics → utiliti
 
 ### Brand
 
-The brand is a deep green (`--brand-*`, hue 158). There is exactly **one**
-accent, wired through `--primary`, and it is spent on *interaction*: rail
-selection, primary buttons, focus rings, links, and the mark. It is deliberately
-lower-chroma than the gain/loss hues.
+The brand is emerald (`--brand-*`, hue 158 at full chroma). There is exactly
+**one** accent, wired through `--primary`, and it is spent on *action*: primary
+buttons, send, focus rings, links, and the mark. Rail selection is a neutral
+wash, not a brand fill.
 
-**Brand fills; gains and losses colour numerals.** A green brand in a finance app
+**Brand acts; gains and losses colour numerals.** A green brand in a finance app
 only works if those two jobs never share a surface — the moment an accent block
 sits next to a figure, the accent reads as "this went up". Chat's user bubble is a
 neutral card for exactly this reason, and `StatCard`'s `tone` is reserved for
 values whose *sign* is the point (a delta), never for a balance.
+
+The ramp was once the same hue held under 0.1 chroma ("pine"), with green-tinted
+greys and green selection fills. On a dark canvas that read as murky, and the
+accent had nothing to stand out against.
 
 ### Surfaces
 
 Surfaces form an elevation ladder, and the rail must never share `--background`:
 
 ```
-dark    background 0.155  <  sidebar 0.195  <  card 0.212  <  popover 0.24
-light   sidebar 0.968     <  background 0.988  <  card 1   =  popover 1
+dark    background 0.13   <  sidebar 0.16   <  card 0.185  <  popover 0.215
+light   sidebar 0.968     <  background 0.985  <  card 1   =  popover 1
 ```
 
 In light mode the canvas sits just under white, so a card is a surface you can
-see the edge of without leaning on its border. Neutrals carry a trace of the
-brand hue (chroma ≤ 0.012 at hue 158): pure grey beside a green brand reads as
-two palettes.
+see the edge of without leaning on its border. Neutrals are cool (hue 264,
+chroma ≤ 0.012) and carry none of the brand hue, so the emerald is the only
+colour on screen until a number gains or loses.
 
 A rail with the canvas's own value reads as text floating in a void rather than a
 panel — that, plus navigation ordering, is most of what made the app feel
