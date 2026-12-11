@@ -41,6 +41,7 @@ from agent_graph.config import settings
 from agent_graph.llm_usage import LLMUsageLogger
 from agent_graph.refresh_tool import build_refresh_tool
 from agent_graph.sql_tool import _MAX_ROWS, build_sql_tool
+from agent_graph.title import ThreadTitleMiddleware
 from agent_graph.web_search_tool import build_web_search_tool
 
 # Built-in filesystem tools deepagents injects by default; a read-only SQL agent
@@ -256,6 +257,18 @@ def build_model() -> BaseChatModel:
     )
 
 
+def build_title_model() -> BaseChatModel:
+    """The small model that names a thread (see ``agent_graph.title``)."""
+    return ChatAnthropic(
+        model=settings.TITLE_MODEL,
+        api_key=settings.ANTHROPIC_API_KEY,
+        max_tokens=64,
+        # A title needs no reasoning; thinking would only add wait and cost.
+        thinking={"type": "disabled"},
+        max_retries=1,
+    )
+
+
 def make_graph(config: RunnableConfig):
     """Per-run graph factory (see langgraph.json). No checkpointer is attached
     here — the platform injects its own Postgres-backed one per thread."""
@@ -269,6 +282,8 @@ def make_graph(config: RunnableConfig):
         # No subagents: this belt-and-suspenders with the harness profile's
         # disabled general-purpose subagent keeps the `task` tool off the model.
         subagents=[],
+        # Names the thread while the first answer is being written.
+        middleware=[ThreadTitleMiddleware(build_title_model())],
     )
     # Graph-level callback: propagates to every child runnable, so each model
     # call (subagents included) is metered exactly once into llm_calls.

@@ -69,6 +69,22 @@ import Testing
     #expect(title.hasSuffix("…"))
   }
 
+  @Test func threadTitlePrefersGeneratedTitle() throws {
+    let json = """
+      {
+        "thread_id": "t1",
+        "created_at": "2026-07-18T10:00:00Z",
+        "metadata": {"owner": "user_1"},
+        "values": {
+          "title": "June spending",
+          "messages": [{"type": "human", "content": "How much did I spend in June?"}]
+        }
+      }
+      """
+    let thread = try JSONCoding.decoder().decode(AgentThread.self, from: Data(json.utf8))
+    #expect(thread.title == "June spending")
+  }
+
   @Test func threadTitleUsesFirstHumanMessage() throws {
     let json = """
       {

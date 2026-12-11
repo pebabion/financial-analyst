@@ -43,11 +43,11 @@ import { useApi } from "@/hooks/useApi"
 import { useEntitlements } from "@/hooks/useEntitlements"
 import { usePageTitle } from "@/hooks/usePageTitle"
 import {
+  conversationTitle,
   createAgentClient,
   FINANCE_ASSISTANT_ID,
   messageText,
   thinkingTexts,
-  titleFromText,
 } from "@/lib/agent"
 import { cn } from "@/lib/utils"
 import type { Account, Balance } from "@/types/banking"
@@ -233,9 +233,13 @@ export function ChatPage() {
     }
   }, [client])
 
+  // Also re-runs when the agent names the thread mid-run (the title arrives
+  // in stream values), so the sidebar shows it without waiting for the answer.
+  const generatedTitle = (stream.values as { title?: string } | undefined)?.title
+  // biome-ignore lint/correctness/useExhaustiveDependencies: generatedTitle is the trigger
   useEffect(() => {
     void refreshThreads()
-  }, [refreshThreads])
+  }, [refreshThreads, generatedTitle])
 
   // Opening a different thread re-pins: it should land on its latest message.
   const lastThreadId = useRef(threadId)
@@ -282,13 +286,10 @@ export function ChatPage() {
   const firstName = user?.firstName ?? "there"
   const greeting = greetingForHour(new Date().getHours())
 
-  // Tab title tracks the open conversation (its first message), so multiple
-  // chat tabs are tellable apart; the empty screen just shows the app name.
-  // titleFromText("") yields "New conversation" for a thread with no message yet.
-  const firstHumanMessage = turns.find((t) => t.message.type === "human")?.message
-  usePageTitle(
-    hasThread ? titleFromText(firstHumanMessage ? messageText(firstHumanMessage) : "") : null,
-  )
+  // Tab title tracks the open conversation (its generated title, or its first
+  // message until that exists), so multiple chat tabs are tellable apart; the
+  // empty screen just shows the app name.
+  usePageTitle(hasThread ? conversationTitle(stream.values) : null)
 
   const composer = (
     <form

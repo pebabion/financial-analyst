@@ -101,6 +101,8 @@ public struct AgentThread: Sendable, Decodable, Identifiable {
 
   public struct ThreadValues: Sendable, Decodable {
     public let messages: [AgentMessage]?
+    /// Written by the agent during the first turn; absent on older threads.
+    public let title: String?
   }
 
   public var id: String { threadId }
@@ -109,15 +111,22 @@ public struct AgentThread: Sendable, Decodable, Identifiable {
     values?.messages ?? []
   }
 
-  /// Human-readable title: the first user message, normalized and truncated
-  /// (port of `threadTitle`).
+  /// Human-readable title: the agent's generated title, else the first user
+  /// message, normalized and truncated (port of `conversationTitle`).
   public var title: String {
+    if let generated = values?.title, !ChatTitle.isBlank(generated) {
+      return ChatTitle.from(generated)
+    }
     let first = messages.first { $0.type == "human" }
     return ChatTitle.from(first?.text ?? "")
   }
 }
 
 public enum ChatTitle {
+  static func isBlank(_ text: String) -> Bool {
+    text.allSatisfy(\.isWhitespace)
+  }
+
   /// Normalize text into a short, single-line title (port of `titleFromText`).
   public static func from(_ text: String, maxLength: Int = 60) -> String {
     let title = text

@@ -30,6 +30,8 @@ class Settings(BaseSettings):
 
     ANTHROPIC_API_KEY: str = ""
     CHAT_MODEL: str = "claude-opus-4-8"
+    # Small, fast model that writes thread titles (agent_graph.title).
+    TITLE_MODEL: str = "claude-haiku-5-5"
     # Linkup Search API key used by the agent's public-web search tool.
     LINKUP_API_KEY: str = ""
     # Password for the restricted `chat_readonly` DB login the SQL tool uses.
