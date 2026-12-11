@@ -47,9 +47,14 @@ values whose *sign* is the point (a delta), never for a balance.
 Surfaces form an elevation ladder, and the rail must never share `--background`:
 
 ```
-dark    background 0.145  <  sidebar 0.202  <  card 0.205  <  popover 0.225
-light   sidebar 0.985     <  background 1   =  card 1      =  popover 1
+dark    background 0.155  <  sidebar 0.195  <  card 0.212  <  popover 0.24
+light   sidebar 0.968     <  background 0.988  <  card 1   =  popover 1
 ```
+
+In light mode the canvas sits just under white, so a card is a surface you can
+see the edge of without leaning on its border. Neutrals carry a trace of the
+brand hue (chroma ≤ 0.012 at hue 158): pure grey beside a green brand reads as
+two palettes.
 
 A rail with the canvas's own value reads as text floating in a void rather than a
 panel — that, plus navigation ordering, is most of what made the app feel
@@ -187,6 +192,21 @@ header, and the single scroll container. Width is named by what the content is
 Capping a data module at `prose` is what left Accounts as a narrow strip floating
 mid-canvas with the rail orphaned at the far left. Reading text needs a measure;
 data does not.
+
+### Lists and their totals
+
+A figure that sums a list lives with the list. Net worth, cash, investments, and
+debt sit at the top of the accounts rail (`PortfolioSummary` in
+`components/accounts/AccountList.tsx`); the main pane belongs to the open
+account and leads with that account's own balance. Portfolio tiles used to sit
+between an account's header and its transactions, which made one page about two
+things.
+
+### Empty states
+
+Use `EmptyState` (`components/EmptyState.tsx`): an icon, what is missing, and the
+one action that fixes it, centred in the space it is given. Don't pin a dashed
+box with one grey sentence to the top of a blank canvas.
 
 Every module gets a `PageHeader`, so the subject of the screen is never
 ambiguous — Accounts used to open with portfolio totals and no page title, which

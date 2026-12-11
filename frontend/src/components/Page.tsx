@@ -88,12 +88,14 @@ export function PageScroll({
   className?: string
 }) {
   return (
-    <div data-slot="page-scroll" className="min-h-0 flex-1 overflow-y-auto">
-      <div
-        className={cn("mx-auto w-full px-4 py-6 sm:px-6 lg:px-8 lg:py-8", WIDTHS[width], className)}
-      >
-        {children}
-      </div>
+    // Padding sits on the scroller and the measure on the inner box, the same
+    // split PageHeader uses. With both on one element the content ran a gutter
+    // narrower than the header above it, so the two left edges never lined up.
+    <div
+      data-slot="page-scroll"
+      className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8 lg:py-8"
+    >
+      <div className={cn("mx-auto w-full", WIDTHS[width], className)}>{children}</div>
     </div>
   )
 }

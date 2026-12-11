@@ -1,8 +1,8 @@
-import { render, screen } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
 import { describe, expect, it, vi } from "vitest"
-import { AccountList } from "@/components/accounts/AccountList"
+import { AccountList, portfolioTotals } from "@/components/accounts/AccountList"
 import { SidebarProvider } from "@/components/ui/sidebar"
 import type { Account, Balance } from "@/types/banking"
 
@@ -144,10 +144,57 @@ describe("AccountList", () => {
       },
     }
     renderRail({ balances })
-    expect(screen.getByText("$1,200.50")).toBeInTheDocument()
-    expect(screen.getByText("$80.00")).toBeInTheDocument()
-    expect(screen.getByText("$2,416.00")).toBeInTheDocument()
+    const row = (name: RegExp) => within(screen.getByRole("button", { name }))
+    expect(row(/Everyday Checking/).getByText("$1,200.50")).toBeInTheDocument()
+    expect(row(/Rainy Day Savings/).getByText("$80.00")).toBeInTheDocument()
+    expect(row(/Platinum Card/).getByText("$2,416.00")).toBeInTheDocument()
     expect(screen.queryByText("$9,000.00")).not.toBeInTheDocument()
+  })
+
+  it("sums the list into a net worth, with debt as a magnitude", () => {
+    const balances: Record<string, Balance> = {
+      acc_1: { account_id: "acc_1", available: "1000.00", ledger: "1100.00", updated_at: "" },
+      acc_3: { account_id: "acc_3", available: null, ledger: "-250.00", updated_at: "" },
+    }
+    renderRail({ balances })
+    const summary = within(screen.getByRole("region", { name: "All accounts" }))
+    expect(summary.getByText("Net worth")).toBeInTheDocument()
+    expect(summary.getByText("$750.00")).toBeInTheDocument()
+    // Owed is "$250.00", not "-$250.00" — the label already says it is a debt.
+    expect(summary.getByText("$250.00")).toBeInTheDocument()
+  })
+
+  it("holds the summary back until balances have loaded", () => {
+    renderRail({ balances: {} })
+    expect(screen.queryByRole("region", { name: "All accounts" })).not.toBeInTheDocument()
+  })
+})
+
+describe("portfolioTotals", () => {
+  const account = (id: string, type: string): Account => ({ ...accounts[0], id, type })
+  const balance = (id: string, available: string | null, ledger: string | null): Balance => ({
+    account_id: id,
+    available,
+    ledger,
+    updated_at: "",
+  })
+
+  it("keeps investments out of cash and nets all three", () => {
+    const totals = portfolioTotals(
+      [account("c", "cash"), account("i", "investment"), account("d", "credit")],
+      {
+        c: balance("c", "100.00", "120.00"),
+        i: balance("i", null, "5000.00"),
+        d: balance("d", null, "-40.00"),
+      },
+    )
+    expect(totals).toMatchObject({ cash: 100, invested: 5000, owed: 40, net: 5060 })
+    expect(totals).toMatchObject({ cashCount: 1, investedCount: 1, owedCount: 1 })
+  })
+
+  it("counts an account with no balance without inventing a figure", () => {
+    const totals = portfolioTotals([account("c", "cash"), account("i", "investment")], {})
+    expect(totals).toMatchObject({ cash: 0, cashCount: 1, invested: 0, investedCount: 1, net: 0 })
   })
 
   it("calls onSelect when an account is clicked", async () => {

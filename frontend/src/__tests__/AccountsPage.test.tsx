@@ -157,24 +157,24 @@ describe("AccountsPage", () => {
       "true",
     )
 
-    // Honest split, at portfolio level and labelled as such: cash held, debt
-    // owed as a positive magnitude, and the net of the two.
-    expect(screen.getByText("All accounts")).toBeInTheDocument()
-    expect(screen.getByText("Cash")).toBeInTheDocument()
-    expect(screen.getByText("Net")).toBeInTheDocument()
-    // Debt is shown as a magnitude, not "-$2,416.00" — scoped to the tile
-    // because the same figure is also the card's balance in the rail.
-    const owedTile = screen.getByText("Owed on cards").closest('[data-slot="stat-card"]')
-    expect(owedTile).not.toBeNull()
-    expect(within(owedTile as HTMLElement).getByText("$2,416.00")).toBeInTheDocument()
+    // The totals belong to the list, so they sit with it in the rail: cash
+    // held, debt owed as a positive magnitude, and the net of the two.
+    const summary = within(within(rail()).getByRole("region", { name: "All accounts" }))
+    expect(summary.getByText("Net worth")).toBeInTheDocument()
+    expect(summary.getByText("Cash")).toBeInTheDocument()
+    // Debt is shown as a magnitude, not "-$2,416.00".
+    expect(summary.getByText("Owed").parentElement).toHaveTextContent("$2,416.00")
+    expect(summary.getByText("-$1,215.50")).toHaveClass("text-negative")
 
     // The first account is open by default, so transactions load without a click.
     await waitFor(() => {
       expect(screen.getByText("Coffee Shop")).toBeInTheDocument()
     })
     expect(openAccountHeading()).toHaveTextContent("Everyday Checking")
-    expect(screen.getByText("Available")).toBeInTheDocument()
-    expect(screen.getByText(/Balance updated/)).toHaveTextContent("3/2/2026")
+    // The open account leads with its own figures, in plain words.
+    expect(screen.getByText("Available").nextElementSibling).toHaveTextContent("$1,200.50")
+    expect(screen.getByText("Current balance").nextElementSibling).toHaveTextContent("$1,250.00")
+    expect(screen.getByText(/^Updated/)).toHaveTextContent("Mar 2")
   })
 
   it("keeps the account identifier legible instead of truncating it away", async () => {
@@ -196,6 +196,24 @@ describe("AccountsPage", () => {
 
     await waitFor(() => expect(openAccountHeading()).toHaveTextContent("Platinum Card"))
     expect(await screen.findByText("Airline Ticket")).toBeInTheDocument()
+  })
+
+  it("leads a card with what is owed, as a magnitude", async () => {
+    mockFetch.mockImplementation((url: string) => {
+      if (url.includes("/transactions")) return jsonRes(mockCardTransactions)
+      if (url.includes("/banking/balances")) {
+        return jsonRes([{ ...mockBalances[1], available: null, ledger: "-2416.00" }])
+      }
+      if (url.includes("/banking/accounts")) return jsonRes(mockAccounts)
+      return jsonRes([])
+    })
+    renderPage("/accounts?account=acc_2")
+
+    const label = await screen.findByText("Balance owed")
+    expect(label.nextElementSibling).toHaveTextContent("$2,416.00")
+    expect(label.nextElementSibling).not.toHaveTextContent("-")
+    // A card has no "available" figure worth showing when the bank sends none.
+    expect(screen.queryByText("Available credit")).not.toBeInTheDocument()
   })
 
   it("falls back to the first account when the URL names an unknown one", async () => {

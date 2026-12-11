@@ -1,4 +1,6 @@
 import { CheckoutButton } from "@clerk/clerk-react/experimental"
+import { Sparkles } from "lucide-react"
+import { EmptyState } from "@/components/EmptyState"
 import { Button } from "@/components/ui/button"
 import { useEntitlements } from "@/hooks/useEntitlements"
 
@@ -36,10 +38,12 @@ export function UpgradePrompt({
   if (compact) return action
 
   return (
-    <div className="flex flex-col items-center rounded-xl border border-dashed px-6 py-12 text-center">
-      <h3 className="type-title">{title}</h3>
-      <p className="mt-2 max-w-sm type-body text-muted-foreground">{description}</p>
-      <div className="mt-5">{action}</div>
-    </div>
+    <EmptyState
+      icon={Sparkles}
+      title={title}
+      description={description}
+      action={action}
+      className="rounded-2xl border bg-card shadow-card"
+    />
   )
 }

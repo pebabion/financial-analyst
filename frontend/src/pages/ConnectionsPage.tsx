@@ -1,6 +1,7 @@
 import { useAuth } from "@clerk/clerk-react"
-import { Plus } from "lucide-react"
+import { Landmark, Plus } from "lucide-react"
 import { useCallback, useState } from "react"
+import { EmptyState } from "@/components/EmptyState"
 import { ErrorState } from "@/components/ErrorState"
 import { InstitutionLogo } from "@/components/InstitutionLogo"
 import { SectionHeading } from "@/components/SectionHeading"
@@ -123,13 +124,14 @@ export function ConnectionsPage() {
       ) : error ? (
         <ErrorState title="Couldn't load connections" message={error} onRetry={refresh} />
       ) : isEmpty ? (
-        <div className="flex flex-col items-center rounded-xl border border-dashed py-12 text-center">
-          <p className="max-w-sm type-body text-muted-foreground">
-            {isPro
-              ? "No bank connections yet. Connect a bank to see your balances and transactions here."
-              : "No bank connections yet."}
-          </p>
-        </div>
+        <EmptyState
+          icon={Landmark}
+          title="No bank connections yet"
+          description={
+            isPro ? "Connect a bank to see your balances and transactions here." : undefined
+          }
+          className="rounded-xl border bg-card shadow-card"
+        />
       ) : (
         <div className="enter-fade flex flex-col gap-6">
           {active.length > 0 && (

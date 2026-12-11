@@ -56,6 +56,10 @@ interface InstitutionLogoProps {
  * overscanned — but a mask discards colour, so such artwork resolved to a
  * single solid shape filling the tile. Amex rendered as a plain white square.
  * Masking and self-coloured artwork are mutually exclusive; the mask wins.
+ *
+ * The URL is quoted inside `url("…")`. Vite inlines small SVGs as data URIs
+ * that contain spaces and single quotes; unquoted, the browser throws the
+ * whole declaration away and the tile paints as a solid square.
  */
 export function InstitutionLogo({ name, className }: InstitutionLogoProps) {
   const url = logosBySlug[slugify(name)]
@@ -74,11 +78,11 @@ export function InstitutionLogo({ name, className }: InstitutionLogoProps) {
           data-logo-src={url}
           className="size-full bg-current"
           style={{
-            maskImage: `url(${url})`,
+            maskImage: `url("${url}")`,
             maskSize: "contain",
             maskRepeat: "no-repeat",
             maskPosition: "center",
-            WebkitMaskImage: `url(${url})`,
+            WebkitMaskImage: `url("${url}")`,
             WebkitMaskSize: "contain",
             WebkitMaskRepeat: "no-repeat",
             WebkitMaskPosition: "center",

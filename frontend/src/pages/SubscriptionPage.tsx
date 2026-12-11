@@ -4,6 +4,7 @@ import {
   SubscriptionDetailsButton,
   useSubscription,
 } from "@clerk/clerk-react/experimental"
+import { Check } from "lucide-react"
 import { SectionHeading } from "@/components/SectionHeading"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -11,9 +12,15 @@ import { Card } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useEntitlements } from "@/hooks/useEntitlements"
 import { usePageTitle } from "@/hooks/usePageTitle"
-import { cn } from "@/lib/utils"
+import { formatDate } from "@/lib/formatters"
 
 const PRO_PLAN_ID = import.meta.env.VITE_CLERK_PRO_PLAN_ID ?? ""
+
+const PRO_FEATURES = [
+  "Unlimited bank connections",
+  "Daily balance and transaction syncing",
+  "The finance assistant, with charts and web research",
+]
 
 function SubLabel({ children }: { children: string }) {
   return <h3 className="type-eyebrow">{children}</h3>
@@ -77,7 +84,7 @@ export function SubscriptionPage() {
                   </p>
                   <p className="mt-1 type-body text-muted-foreground">
                     Subscribe to keep your bank syncing and your assistant available
-                    {trialEndsAt ? ` after ${trialEndsAt.toLocaleDateString()}` : ""}.
+                    {trialEndsAt ? ` after ${formatDate(trialEndsAt.toISOString())}` : ""}.
                   </p>
                 </div>
                 <CheckoutButton
@@ -91,82 +98,69 @@ export function SubscriptionPage() {
             </Card>
           )}
 
-          {/* Current plan */}
+          {/* One panel, one row per fact. This used to be three cards under
+              three eyebrows — plan, payment, manage — each holding a line of
+              text, with the manage button stretched the full width of its card. */}
           <div className="flex flex-col gap-3">
             <SubLabel>Current plan</SubLabel>
-            <Card className="p-5">
-              <div className="flex items-center gap-3">
-                <Badge variant="warning" className="px-2.5 py-0.5 text-sm">
-                  Pro
-                </Badge>
-                <span
-                  className={cn(
-                    "type-body",
-                    subscription.status === "active" ? "text-positive" : "text-muted-foreground",
-                  )}
-                >
-                  {isTrialing
-                    ? "Free trial"
-                    : subscription.status === "active"
-                      ? "Active"
-                      : subscription.status}
-                </span>
+            <Card className="gap-0 py-0">
+              <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 p-5">
+                <div>
+                  <div className="flex items-center gap-2.5">
+                    <span className="type-heading">Pro</span>
+                    <Badge variant={subscription.status === "active" ? "positive" : "secondary"}>
+                      {isTrialing
+                        ? "Free trial"
+                        : subscription.status === "active"
+                          ? "Active"
+                          : subscription.status}
+                    </Badge>
+                  </div>
+                  <p className="mt-1 type-body text-muted-foreground">
+                    Member since {formatDate(subscription.activeAt.toISOString())}
+                  </p>
+                </div>
+                <SubscriptionDetailsButton onSubscriptionCancel={() => revalidate()}>
+                  <Button variant="outline" size="sm">
+                    Manage subscription
+                  </Button>
+                </SubscriptionDetailsButton>
               </div>
-              <p className="mt-3 type-body text-muted-foreground">
-                Member since {subscription.activeAt.toLocaleDateString()}
-              </p>
-            </Card>
-          </div>
-
-          {/* Next payment */}
-          {subscription.nextPayment && (
-            <div className="flex flex-col gap-3">
-              <SubLabel>Next payment</SubLabel>
-              <Card className="p-5">
-                <div className="flex items-center justify-between">
-                  <span className="type-title numeric">
-                    {subscription.nextPayment.amount.amountFormatted}
-                  </span>
-                  <span className="type-body text-muted-foreground">
-                    {subscription.nextPayment.date.toLocaleDateString()}
+              {subscription.nextPayment && (
+                <div className="flex items-baseline justify-between gap-6 border-t px-5 py-4">
+                  <span className="type-body text-muted-foreground">Next payment</span>
+                  <span className="type-body">
+                    <span className="numeric type-label">
+                      {subscription.nextPayment.amount.amountFormatted}
+                    </span>{" "}
+                    <span className="text-muted-foreground">
+                      on {formatDate(subscription.nextPayment.date.toISOString())}
+                    </span>
                   </span>
                 </div>
-              </Card>
-            </div>
-          )}
+              )}
+            </Card>
+            <p className="type-caption">
+              Manage subscription opens billing details, where you can also cancel.
+            </p>
+          </div>
 
           {subscription.pastDueAt && (
             <Card className="gap-0 border-destructive/50 bg-destructive/5 p-4 shadow-none">
               <p className="type-body text-destructive">
-                Your subscription is past due since {subscription.pastDueAt.toLocaleDateString()}.
-                Please update your payment method.
+                Your subscription is past due since{" "}
+                {formatDate(subscription.pastDueAt.toISOString())}. Please update your payment
+                method.
               </p>
             </Card>
           )}
-
-          {/* Manage / Cancel */}
-          <div className="flex flex-col gap-3">
-            <SubLabel>Manage</SubLabel>
-            <Card className="p-5">
-              <p className="type-body text-muted-foreground">
-                View billing details or cancel your subscription.
-              </p>
-              <SubscriptionDetailsButton onSubscriptionCancel={() => revalidate()}>
-                <Button variant="outline" size="sm" className="mt-3">
-                  Manage subscription
-                </Button>
-              </SubscriptionDetailsButton>
-            </Card>
-          </div>
         </div>
       ) : (
         <div className="flex flex-col gap-6">
           <div className="flex flex-col gap-3">
             <SubLabel>Current plan</SubLabel>
-            <Card className="p-5">
-              <Badge variant="secondary" className="px-2.5 py-0.5 text-sm">
-                Free
-              </Badge>
+            <Card className="gap-0 p-5">
+              <span className="type-heading">Free</span>
               <p className="mt-3 type-body text-muted-foreground">
                 Your linked accounts and their history stay readable, but they've stopped syncing
                 and the finance assistant is unavailable.
@@ -176,25 +170,26 @@ export function SubscriptionPage() {
 
           <div className="flex flex-col gap-3">
             <SubLabel>{canStartTrial ? "Free trial" : "Upgrade"}</SubLabel>
-            <Card className="p-5">
-              <Badge variant="warning" className="px-2.5 py-0.5 text-sm">
-                Pro
-              </Badge>
+            <Card className="gap-0 p-5">
+              <span className="type-heading">Pro</span>
               <p className="mt-3 type-body text-muted-foreground">
                 Connect your banks, keep balances and transactions in sync, and ask the assistant
                 anything about your money.
               </p>
-              <ul className="mt-3 flex flex-col gap-1 type-body text-muted-foreground">
-                <li>• Unlimited bank connections</li>
-                <li>• Daily balance and transaction syncing</li>
-                <li>• The finance assistant, with charts and web research</li>
+              <ul className="mt-4 flex flex-col gap-2 type-body">
+                {PRO_FEATURES.map((feature) => (
+                  <li key={feature} className="flex items-start gap-2.5">
+                    <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" />
+                    {feature}
+                  </li>
+                ))}
               </ul>
               <CheckoutButton
                 planId={PRO_PLAN_ID}
                 planPeriod="month"
                 onSubscriptionComplete={() => revalidate()}
               >
-                <Button className="mt-4">
+                <Button className="mt-5 self-start">
                   {canStartTrial ? "Start free trial" : "Upgrade to Pro"}
                 </Button>
               </CheckoutButton>

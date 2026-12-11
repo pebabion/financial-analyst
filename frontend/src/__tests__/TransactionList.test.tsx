@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 import { TransactionList } from "@/components/TransactionList"
 import type { Transaction } from "@/types/banking"
@@ -75,20 +75,22 @@ describe("TransactionList", () => {
     expect(screen.getByText("Starbucks")).toBeInTheDocument()
   })
 
-  it("drops the status column when every row is posted", () => {
+  it("says nothing about status when every row is posted", () => {
     render(<TransactionList transactions={transactions} loading={false} />)
-    // A column reading "Posted" on every row spends width to say nothing.
+    // "Posted" on every row spends width to say nothing.
+    expect(screen.queryByText("Posted")).not.toBeInTheDocument()
     expect(screen.queryByRole("columnheader", { name: "Status" })).not.toBeInTheDocument()
   })
 
-  it("shows the status column once a row is not posted", () => {
+  it("flags a pending row beside its description, without a status column", () => {
     const withPending: Transaction[] = [
       { ...transactions[0], id: "txn_3", status: "pending" },
       transactions[1],
     ]
     render(<TransactionList transactions={withPending} loading={false} />)
-    expect(screen.getByRole("columnheader", { name: "Status" })).toBeInTheDocument()
-    expect(screen.getByText("Pending")).toBeInTheDocument()
+    expect(screen.queryByRole("columnheader", { name: "Status" })).not.toBeInTheDocument()
+    const row = screen.getByText("Coffee Shop").closest("tr") as HTMLElement
+    expect(within(row).getByText("Pending")).toBeInTheDocument()
   })
 
   it("drops the category column when no row has one", () => {
