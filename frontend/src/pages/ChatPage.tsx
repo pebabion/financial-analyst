@@ -216,6 +216,11 @@ export function ChatPage() {
     client,
     assistantId: FINANCE_ASSISTANT_ID,
     threadId,
+    // Without this the SDK cancels the run when the page goes away, and a
+    // refresh mid-answer reloads a dead thread. With it the run keeps going
+    // on the server, its id is kept in sessionStorage, and the hook rejoins
+    // the stream on mount.
+    reconnectOnMount: true,
     // A new thread is minted on first submit: swap it into the URL without a
     // history entry, so Back from a fresh conversation returns home.
     onThreadId: (id) => setSearchParams({ thread: id }, { replace: true }),

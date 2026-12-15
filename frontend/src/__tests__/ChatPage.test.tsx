@@ -310,6 +310,17 @@ describe("ChatPage", () => {
     expect(screen.queryByText(INTRO_COPY)).not.toBeInTheDocument()
   })
 
+  it("asks the SDK to keep runs alive and rejoin them after a refresh", async () => {
+    // Off, the SDK cancels the run when the page unloads: a refresh mid-answer
+    // killed it and the reloaded thread showed an error.
+    renderPage("/?thread=t42")
+    await waitFor(() =>
+      expect(mockUseStream).toHaveBeenLastCalledWith(
+        expect.objectContaining({ reconnectOnMount: true }),
+      ),
+    )
+  })
+
   it("puts a freshly minted thread id into the URL", async () => {
     renderPage()
     const options = mockUseStream.mock.calls.at(-1)?.[0] as { onThreadId: (id: string) => void }
